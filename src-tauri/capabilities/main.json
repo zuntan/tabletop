@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Only the local main editor may use desktop commands.",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-close", "core:window:allow-set-title"]
+}

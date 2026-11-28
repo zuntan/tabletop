@@ -66,5 +66,11 @@
   "fileBusy": "A file operation is in progress",
   "loadComplete": "Loaded",
   "renderTimeout": "The diagrams did not finish rendering in time",
-  "changedPdf": "PDF display stopped because the desk changed"
+  "changedPdf": "PDF display stopped because the desk changed",
+  "desktopPathMessage": "Enter an absolute path to a .tabletop file on this computer.",
+  "desktopReady": "Desktop ready",
+  "desktopCloseBusy": "Finish editing before closing the application",
+  "desktopCloseMessage": "Close the application? There are unsaved changes.",
+  "desktopSaveClose": "Save and close",
+  "desktopDiscardClose": "Close without saving"
 }

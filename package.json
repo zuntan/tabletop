@@ -14,7 +14,11 @@
     "locales:check": "node --import tsx scripts/check-locales.ts",
     "build:pages": "npm run wireloom:prepare && npm run locales:check && npm run licenses && tsc --noEmit && vite build --mode pages && node scripts/prepare-pages.mjs",
     "preview:pages": "vite preview --mode pages --host 127.0.0.1",
-    "wireloom:prepare": "node scripts/prepare-wireloom.mjs"
+    "wireloom:prepare": "node scripts/prepare-wireloom.mjs",
+    "build:desktop": "npm run wireloom:prepare && npm run locales:check && npm run licenses && tsc --noEmit && vite build --mode desktop",
+    "desktop:build": "npm run build:desktop && cargo build --manifest-path src-tauri/Cargo.toml",
+    "desktop:start": "cargo run --manifest-path src-tauri/Cargo.toml",
+    "start:desktop-mcp": "tsx src/desktop-server.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

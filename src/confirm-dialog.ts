@@ -68,8 +68,8 @@ export const confirmUnsavedChanges=()=>choiceDialog({
   choices:[{value:'save',label:t('files:saveSwitch')},{value:'discard',label:t('files:discardSwitch'),danger:true},{value:'cancel',label:t('files:cancel')}],
 });
 
-export async function askFilePath(title:string,value:string){
+export async function askFilePath(title:string,value:string,message=t('files:pathMessage')){
   let path='';
-  const choice=await choiceDialog({title,message:t('files:pathMessage'),cancel:'cancel',choices:[{value:'accept',label:t('files:accept')},{value:'cancel',label:t('files:cancel')}],input:{label:t('files:pathLabel'),value,onAccept:value=>{path=value.trim();return !!path&&path.endsWith('.tabletop');}}});
+  const choice=await choiceDialog({title,message,cancel:'cancel',choices:[{value:'accept',label:t('files:accept')},{value:'cancel',label:t('files:cancel')}],input:{label:t('files:pathLabel'),value,onAccept:value=>{path=value.trim();return !!path&&path.endsWith('.tabletop');}}});
   return choice==='accept'?path:null;
 }

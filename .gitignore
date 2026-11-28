@@ -3,6 +3,9 @@ dist/
 *.log
 .env
 dist-pages/
+dist-desktop/
+src-tauri/target/
+src-tauri/gen/
 release-info.json
 release-artifacts/
 tmp/

@@ -1,3 +1,5 @@
+import { desktopMode } from './runtime-mode';
+import { desktopSuggestedPath } from './desktop-host';
 import { uiErrorMessage } from './i18n/errors';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
 import { FILE_EXISTS_MESSAGE, isFileExistsError } from './file-errors';
@@ -50,10 +52,11 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   let storage:Storage|null=null;try{storage=localStorage;}catch{}
   const history=new DeskFileHistory(storage);
   const snapshot=()=>({sessionId:desk.sessionId,revision:desk.revision,generation:desk.documentGeneration,objects:desk.snapshot(),settings:desk.settingsSnapshot()});
+  const pathDialog=(title:string,value:string)=>askFilePath(title,desktopMode?desktopSuggestedPath(value):value,desktopMode?t('files:desktopPathMessage'):undefined);
   async function saveNormal(as=false){
     if(!remote)throw new Error(t('files:needMcp'));
     const generation=desk.documentGeneration;
-    const path=as?await askFilePath(t('files:saveAsTitle'),(desk.filePath??desk.fileNameHint)||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled'))):desk.filePath??await askFilePath(t('files:saveLocation'),desk.fileNameHint||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled')));
+    const path=as?await pathDialog(t('files:saveAsTitle'),(desk.filePath??desk.fileNameHint)||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled'))):desk.filePath??await pathDialog(t('files:saveLocation'),desk.fileNameHint||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled')));
     if(!path)return null;
     if(desk.documentGeneration!==generation)throw new Error(t('files:switchedSaving'));
     const overwrite=!as&&!!desk.filePath;
@@ -100,8 +103,8 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   }
   const startSave=(as=false)=>{menu.hidePopover();if(normalBusy||loading||saving||!canLoad())return;normalBusy=true;void saveNormal(as).catch(error=>report(t('files:saveFailed', { error: uiErrorMessage(error) }),true)).finally(()=>{normalBusy=false;});};
   normalSave.onclick=()=>startSave();saveAs.onclick=()=>startSave(true);
-  normalLoad.onclick=()=>{menu.hidePopover();if(normalBusy||loading||!canLoad())return;void askFilePath(t('files:askLoad'),desk.filePath??'').then(path=>{if(path)return loadPath(path);}).catch(error=>report(String(error),true));};
-  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addDeskLink?.(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
+  normalLoad.onclick=()=>{menu.hidePopover();if(normalBusy||loading||!canLoad())return;void pathDialog(t('files:askLoad'),desk.filePath??'').then(path=>{if(path)return loadPath(path);}).catch(error=>report(String(error),true));};
+  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;void pathDialog(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addDeskLink?.(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
   recent.onclick=async()=>{
     menu.hidePopover();if(normalBusy||!canLoad())return;
     const entries=history.list();
@@ -169,6 +172,13 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     finally { loading=false;load.disabled = false; }
   });
   return {
+    saveForClose:async()=>{
+      if(normalBusy||loading||saving||!canLoad())return false;
+      normalBusy=true;
+      try{return await saveNormal()!==null&&!desk.hasUnsavedChanges();}
+      catch(error){report(t('files:saveFailed',{error:uiErrorMessage(error)}),true);return false;}
+      finally{normalBusy=false;}
+    },
     open:loadPath,
     openInitial:(path:string)=>loadPath(path,true),
     openPdfHere:async()=>{

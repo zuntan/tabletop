@@ -1,0 +1,3 @@
+html[data-app-mode="desktop"] :is(#tab-connection,#panel-connection,#desk-bell,#desk-bell-options,#bell-led,#bell-note-panel,#download-desk,#upload-desk,#open-desk-pdf,#open-desk-png) {
+  display: none !important;
+}
