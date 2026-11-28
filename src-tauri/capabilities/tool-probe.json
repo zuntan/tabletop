@@ -1,0 +1,6 @@
+{
+  "identifier": "tool-probe",
+  "description": "Event-only access for the explicit debug window probe; no file or desktop commands.",
+  "windows": ["tool-probe"],
+  "permissions": ["core:event:default", "core:window:allow-close"]
+}

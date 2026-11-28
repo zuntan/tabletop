@@ -57,13 +57,42 @@ fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
     window.destroy().map_err(|e| e.to_string())
 }
 
+// Deliberately small, opt-in window experiment; not a production docking system.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn desktop_probe_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main"
+        || std::env::var("TABLETOP_DESKTOP_TOOL_PROBE").as_deref() != Ok("true")
+    {
+        return Err("Window probe is disabled".into());
+    }
+    if let Some(existing) = window.app_handle().get_webview_window("tool-probe") {
+        return existing.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(
+        window.app_handle(),
+        "tool-probe",
+        tauri::WebviewUrl::App("desktop-tool-probe.html".into()),
+    )
+    .title("Tabletop — ツール別窓の検証")
+    .inner_size(300.0, 230.0)
+    .parent(&window)
+    .map_err(|e| e.to_string())?
+    .skip_taskbar(true)
+    .build()
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             desktop_file,
             desktop_ready,
             desktop_reply,
-            desktop_close
+            desktop_close,
+            #[cfg(debug_assertions)]
+            desktop_probe_window
         ])
         .setup(|app| {
             let state = bridge::Bridge::new();
@@ -72,6 +101,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if !window
                     .state::<bridge::Bridge>()
