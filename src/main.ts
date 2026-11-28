@@ -32,6 +32,7 @@ import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './rule
 import {drawRuler} from './ruler-drawing';
 import {pagesMode, desktopMode} from './runtime-mode';
 import {desktopFileRequest,startDesktopHost} from './desktop-host';
+import {createDesktopTabsPrototype} from './desktop-tabs-prototype';
 import './desktop-mode.css';
 import {pagesFileRequest} from './pages-desk';
 import './pages-mode.css';
@@ -1585,6 +1586,7 @@ const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add=
  ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()),notify,()=>desk.snapshot().filter(pinIsVisible).map(o=>pinScreenObject(o,camera.zoom)));
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
 createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
+if(desktopMode)createDesktopTabsPrototype(app);
 render();
 
 if(pagesMode){

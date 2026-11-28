@@ -170,3 +170,10 @@ npx tsx --test tests/desktop-markdown-checkbox.e2e.ts
 ```
 
 It leaves its two sample cards in the test window for inspection and writes diagnostic artifacts under `/tmp/tabletop-checkbox-*`. Samples in this run include `fixed-screen.png`, `fixed-export.png`, `fixed.pdf` and `fixed-pdf.png` with that prefix. It must not be aimed at a nonempty working desk.
+# 11/29：机タブの表示試作
+
+`desktop-tabs-prototype.ts` はアプリ版だけに下側の机タブを表示する小さな見本。
+実際の机は最初のタブだけで、残りと追加ボタンは無効な表示用。タブ名は現在の机名に追従する。
+固定のブランド名・説明は省き、机名と既存の操作を残す。共通のツールバー・プロパティ・ステータスバーはそのまま。
+複数机の管理、タブ切替、配置の保存は未実装。ツールのフロート・ドッキングも今後の確認候補で、今回は作り込まない。
+
