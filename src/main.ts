@@ -31,7 +31,7 @@ import {createLineInput} from './line-input';
 import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './ruler-layout';
 import {drawRuler} from './ruler-drawing';
 import {pagesMode, desktopMode} from './runtime-mode';
-import {desktopFileRequest,startDesktopHost} from './desktop-host';
+import {desktopFileRequest,startDesktopHost,desktopPasteContent} from './desktop-host';
 import {createDesktopTabsPrototype} from './desktop-tabs-prototype';
 import './desktop-mode.css';
 import {pagesFileRequest} from './pages-desk';
@@ -1409,10 +1409,15 @@ window.addEventListener('paste', event => {
   const data = event.clipboardData;
   const content: ClipboardContent = { text: data.getData('text/plain'), html: data.getData('text/html'),
     token: data.getData(partClipboardType), files: [...data.files] };
-  if (!content.text && !content.files.length && !partClipboardToken(content.token,content.html)) return;
+  if (!desktopMode && !content.text && !content.files.length && !partClipboardToken(content.token,content.html)) return;
   event.preventDefault();
   busy = true;
-  void pasteClipboard(content).catch(error => notify(uiErrorMessage(error), true))
+  const revision=desk.revision,generation=desk.documentGeneration;
+  const pasted=desktopMode?desktopPasteContent(content).then(value=>{
+    if(desk.revision!==revision||desk.documentGeneration!==generation)throw new Error(t('messages:pasteReadChanged'));
+    return pasteClipboard(value);
+  }):pasteClipboard(content);
+  void pasted.catch(error => notify(uiErrorMessage(error), true))
     .finally(() => { busy = false; });
 });
 

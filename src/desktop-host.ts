@@ -1,4 +1,21 @@
 /** Native shell adapter only. Documents, validation and rendering stay shared. */
+import {installDesktopTextInput} from './desktop-text-input';
+import {readClipboardContent,type ClipboardContent} from './clipboard';
+import {partClipboardToken} from './clipboard-transfer';
+
+/** WebKitGTK can omit image files from a paste event even when the OS has PNG.
+ * Called only by an explicit canvas paste; keep rich in-app markers when present.
+ */
+export async function desktopPasteContent(eventContent:ClipboardContent):Promise<ClipboardContent>{
+  if(eventContent.files.length||partClipboardToken(eventContent.token,eventContent.html))return eventContent;
+  try{
+    const content=await readClipboardContent();
+    return content.files.length||!eventContent.text&&!eventContent.html?content:eventContent;
+  }catch(error){
+    if(eventContent.text||eventContent.html)return eventContent;
+    throw error;
+  }
+}
 type NativeApi = {
   core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> };
   event: { listen<T>(event: string, callback: (event: { payload: T }) => void): Promise<() => void> };
@@ -37,7 +54,8 @@ export async function startDesktopHost(options: {
     void options.close().then(approved => approved && native.core.invoke('desktop_close'))
       .catch(error => options.report(String(error))).finally(() => { closing = false; });
   });
-  const info = await native.core.invoke<{ deskId: string; saveDirectory: string }>('desktop_ready');
+  const info = await native.core.invoke<{ deskId: string; saveDirectory: string; platform:string }>('desktop_ready');
+  if(info.platform==='linux')installDesktopTextInput(document,error=>options.report(error instanceof Error?error.message:String(error)));
   saveDirectory=info.saveDirectory;
   options.ready(info.deskId);
 }

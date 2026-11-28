@@ -25,7 +25,7 @@ fn desktop_ready(
         .ok_or("Missing user directory")?
         .home_dir()
         .to_path_buf();
-    Ok(json!({"deskId":state.desk_id,"saveDirectory":home}))
+    Ok(json!({"deskId":state.desk_id,"saveDirectory":home,"platform":std::env::consts::OS}))
 }
 
 #[tauri::command]
@@ -95,6 +95,10 @@ fn main() {
             desktop_probe_window
         ])
         .setup(|app| {
+            // Grant clipboard access only to the local editor WebView, not every window.
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .enable_clipboard_access()
+                .build()?;
             let state = bridge::Bridge::new();
             app.manage(state.clone());
             bridge::start(app.handle().clone(), state)?;

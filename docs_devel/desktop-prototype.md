@@ -2,7 +2,7 @@
 
 Branch: `feature/tauri-prototype`. This is a development prototype, not a release package.
 
-Latest correction (2026-11-29): the Markdown checkbox screen/export defect recorded below is fixed. Earlier observations are retained as investigation history; see the checkbox correction at the end.
+Latest corrections (2026-11-29): the Markdown checkbox screen/export defect is fixed. Linux native text-field Undo/Redo and external image/text paste are also corrected and verified; see the final correction section. Earlier failures below are investigation history, not the current result. Windows/macOS remain unverified.
 
 ## Architecture
 
@@ -219,4 +219,51 @@ npx tsx scripts/desktop-card-input-probe.mts --state /path/to/private-session.js
 今回はここまで。入力欄Undoショートカットの回避、候補位置の原因追究、画像クリップボードのネイティブ実装、ドッキングUIの完成は別の作業として扱う。
 
 採用評価：Undoは日本語・IMEに限定されない基本入力機能として扱う。軽微な見た目の差は許容する一方、既知の基本操作の問題をアプリで補う必要があることは減点材料。小さな回避が可能でも、回避策が積み重なる保守負担とOS別分岐の散らばりを重視する。別窓・入力の検証コードは `fbf5e60`、先行するタブ表示試作は `56d6fe5`。
+
+## 11/29：入力Undoと外部画像・文字コピペの修正
+
+ユーザーから継続・修正の指示を受けて実施。Linuxの接続部分へまとめ、文書モデル・描画・書式・ファイル形式を変更していない。追加のRust／JSライブラリやOSパッケージ、GPU／IME設定の変更はない。
+
+### 修正範囲
+
+- `desktop-text-input.ts`：Linuxアプリの標準テキスト入力欄だけでCtrl+Z／Ctrl+Shift+Z／Ctrl+YをWebViewのUndo／Redoへ接続。IME変換中、読み取り専用・無効な欄、独自エディタには介入しない。机全体のUndoは既存処理のまま。
+- Tauriのmainウィンドウだけを既存設定から作成し、公式の `enable_clipboard_access()` を有効にする。別窓に一律付与する設定ではない。以前のClipboard API read拒否はこの許可なしの条件で観察したもの。
+- キャンバスへの明示的な貼り付けでWebKitが画像ファイルを省略する場合、`desktop-host.ts` から既存のClipboard API読取を利用する。構造化された机内コピーのマーカーや既に届いているファイルを保持。待機中に文書が入れ替わった場合は貼り付けを中止する。
+- Linuxの標準入力欄でも明示的なpasteイベントが空の場合だけreadTextで補い、`execCommand('insertText')` で入力履歴を保持する。待機中に値・選択範囲・フォーカス・変換状態が変わった場合は挿入しない。OSクリップボードを監視・定期取得する処理ではない。
+
+### 確認した結果
+
+UbuntuのWayland／WebKitGTK上で、外部プロセスwl-copyが所有する48×32 PNGを実際のOSクリップボードから読み戻し、バイト一致を確認してからテストした。Ctrl+Vと既存の貼り付けボタンの両方で画像カードができ、左右の色・サイズが元と一致し、貼り付けUndoも成功。Chromeでコピーした同じ画像もCtrl+Vで入り、画素一致を確認した。画像のwrite Promiseの成功だけでは合格にしていない。
+
+日本語入りの固有テキストを外部から実カード編集欄へCtrl+Vし、入力Undo／Redoとコピー後Undoを確認。OSクリップボードを別の文字列に置き換えてからカードの選択文字をCtrl+Cし、OS側が正しい文字列へ変わることも確認した。貼付読取の待機中に追加入力した下書きは保持される。
+
+外部Webカードと同じ `sandbox="allow-scripts"` 条件の検証ページからはClipboard API readがNotAllowedErrorとなることも確認した。今回のmain編集画面への許可が、埋込みページでの読み取り成功を意味するものではない。
+
+実行したチェック：
+
+- デスクトップ・ブラウザ両ビルドとTypeScript検査：成功。
+- ブラウザ版の関連テスト17件：成功（机内・机間コピー、書式、カード編集・プレビュー、文字選択、desktop読取補完のデータ優先順位）。
+- ネイティブUndo回帰：成功（Undo／Redo、コピー後、IME変換中の非介入、机履歴との分離）。
+- ネイティブ画像・文字クリップボード回帰：成功（外部OSデータ、画素、入力履歴、OSへのコピー、新しい下書きの保護）。
+
+```sh
+# それぞれ空の使い捨てアプリで実行。通常の作業机は使わない。
+TABLETOP_INPUT_UNDO_STATE=/path/to/private-session.json npx tsx --test tests/desktop-input-undo.e2e.ts
+TABLETOP_CLIPBOARD_STATE=/path/to/private-session.json npx tsx --test tests/desktop-clipboard.e2e.ts
+```
+
+画像fixtureは `tests/fixtures/clipboard-two-colors.png`。画像／文字テストは既存のwl-copy／wl-pasteを利用し、OSクリップボードを検証データへ置き換える。画像テストの出力例：`/tmp/tabletop-external-clipboard-m5EYf6/`。テスト側ではwl-copyの常駐子プロセスが持つパイプを待ち続けないようにしている。
+
+ユーザーの入力済み旧検証机は、内容と保存リビジョンを確認してから別名保存して閉じた：
+
+- `docs_devel/desktop-prototype-input-check.tabletop`（3オブジェクト）
+- `docs_devel/desktop-prototype-window-check.tabletop`（3オブジェクト）
+
+これらはローカルの入力記録として保管し、コードのコミットには含めない。元からあったtrial／before-debug机も残す。
+
+### 残る範囲
+
+IME候補位置の一時的な違和感は他の入力欄でも発生しており、原因未確定のまま。今回の貼り付け検証は実IMEの全動作や候補位置を保証しない。Linuxの通常X11ログイン、Windows／macOS、他の表示倍率・モニター、画像のアプリ外へのコピー、ブラウザ／アプリ間の書式付きオブジェクト転送は別途確認する。
+
+今回の2点は小さな接続部の補完で収まったので、Tauriの試作を続ける根拠は増えた。ただし専用アプリ化・Tauri採用・リリース番号はまだ確定していない。
 
