@@ -110,3 +110,44 @@ node --import tsx --test tests/desktop-input.e2e.ts
 It intentionally reports failure while clipboard round-trip is broken, after recording the other results. It refuses to start if a form/editor has focus. Do not replay failed mutations automatically. The test writes `/tmp/tabletop-desktop-input-report.json` and screenshots. The trial export files are diagnostic artifacts under `/tmp`, not approved release outputs.
 
 Conclusion: native observation and basic input are technically feasible on this Linux setup, but parity with Chrome DevTools and unchanged development speed are not yet established. The reusable helper removes repeated connection setup; coordinate handling and clipboard behavior still need work. Keep the prototype decision open.
+
+## Follow-up: Linux display backends and support scope
+
+The supported development/test targets are Linux and Windows. macOS is best effort: it may work, but no Mac-specific validation or fixes are promised at this stage. Windows has not yet been tested for this prototype. Linux needs checks under both Wayland and X11. Distinguish a native X11 login from an X11 client using XWayland inside a Wayland desktop.
+
+The follow-up used Ubuntu 24.04.5 LTS, GNOME Shell 46.0-0ubuntu6~24.04.17, GTK 3.24.41-4ubuntu1.3, WebKitGTK/JavaScriptCore 2.52.6-0ubuntu0.24.04.2 and Wry 0.57.4. GNOME text scaling was 1.10; observed devicePixelRatio was about 1.10. No system setting, package or driver was changed.
+
+Two disposable native windows were driven with the same script, using `GDK_BACKEND=wayland` and `GDK_BACKEND=x11`. Both ran in the existing Wayland desktop session. A normal X11 login is still untested. The human's existing app window and desk were left unchanged.
+
+| Probe | Wayland backend | X11 backend through XWayland |
+| --- | --- | --- |
+| Unique text copied with Ctrl+A/C/V | Failed | Passed |
+| Same test with Tabletop DOM/listeners removed | Failed | Passed |
+| Clipboard API text write followed by keyboard paste | Failed despite resolved write promise | Passed |
+| PNG write followed by paste-event files/types | No image exposed | No image exposed |
+| Raw pointer coordinates at DPR 1.10 | Offset | Offset |
+| Coordinates multiplied by DPR | Within 0.5 CSS px on each axis at measured points | Same |
+| WebDriver element-click endpoint | Offset too | Offset too |
+
+Every clipboard attempt used a fresh random test string so a stale clipboard could not produce a false success. Key input was compared with/without WebDriver release-actions and with element send-keys. These checks establish a backend-dependent automation problem, not that human copy/paste necessarily fails. A positive PNG write promise alone does not prove the OS clipboard changed; reading PNG through the asynchronous clipboard API remains to be tested. Do not attribute the entire issue to Wayland, Ubuntu, WebKit or Tabletop without further evidence.
+
+Pointer measurements used 1440x960 and 1100x800 window sizes at three interior positions (20%, 50%, 90% of each viewport dimension). DPR correction was stable there. Other scale factors, monitor changes and mixed-DPI configurations remain untested. Element-click does not avoid this issue on the current stack.
+
+Minimal checkbox controls, including controls inside an SVG foreignObject, can display check marks in an isolated document. The actual Tabletop card/export defect remains unresolved; it is not evidence that WebKit universally cannot render checkbox pseudo-elements. A data-SVG background is also a possible rendering alternative, not an implemented fix.
+
+The reproducible probe is intentionally destructive to its disposable window's DOM and refuses a nonempty desk:
+
+```sh
+node scripts/desktop-compat-probe.mjs \
+  --state /path/to/disposable-session.json --disposable-window
+```
+
+It leaves ordinary working windows alone and produces a private report plus a screenshot under a new `/tmp/tabletop-native-compat-*` directory. Clipboard mismatches are reported as booleans/lengths rather than publishing the clipboard's actual contents. The main results of this run are under `/tmp/tabletop-native-compat-jaL9J7` (Wayland) and `/tmp/tabletop-native-compat-bl0gZI` (X11 backend). No release behavior was changed by these experiments.
+
+Remaining validation priorities: actual IME composition/candidates/commit/cancel and candidate positioning at different desk zoom/scroll positions; a true X11 login; Windows input/capture/export; mixed display scale; image clipboard input and formatted object transfer; full document checkbox rendering and export. The human's report about Wayland candidate windows obscuring input was general desktop experience, not a reproduced Tabletop defect. Do not mark it as a confirmed Tabletop bug.
+
+Engine choices remain open. The current prototype uses Tauri 2. Tauri 3 alpha adds a Chromium CEF runtime, but it is not a Tauri 2 switch and is still prerelease; the official guide recommends production apps remain on 2.x. Electron bundles Chromium and Node.js and is a comparison candidate if developer tooling/maintenance cost is better. No migration or Electron implementation has been authorized by the discussion alone.
+
+References: [Tauri 3 CEF](https://v3.tauri.app/develop/cef/), [Tauri 3 migration status](https://v3.tauri.app/start/migrate/from-tauri-2/), [Electron](https://www.electronjs.org/docs/latest/).
+
+Authorization is also an unresolved production requirement. Loopback plus a user-private connection file does not distinguish an approved agent from another agent running as the same OS user with access to that file. The trial checks the token but has no per-connector approval, connection list or revocation UI. A future design must reject unapproved readers before exposing desk names/content/images and support individual approval/revocation. Per-connector tokens stored as ordinary same-user-readable files alone do not solve isolation from another process of that user. No claim of protection against such an agent is made by this trial.
