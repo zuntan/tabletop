@@ -18,7 +18,8 @@
     "build:desktop": "npm run wireloom:prepare && npm run locales:check && npm run licenses && tsc --noEmit && vite build --mode desktop",
     "desktop:build": "npm run build:desktop && cargo build --manifest-path src-tauri/Cargo.toml",
     "desktop:start": "cargo run --manifest-path src-tauri/Cargo.toml",
-    "start:desktop-mcp": "tsx src/desktop-server.ts"
+    "start:desktop-mcp": "tsx src/desktop-server.ts",
+    "desktop:debug": "node scripts/desktop-debug.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

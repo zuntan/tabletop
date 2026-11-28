@@ -53,10 +53,60 @@ Before further compatibility work, establish screenshot and WebDriver pointer/ke
 Adoption criterion from the human trial: avoiding a substantial slowdown in agent development/debugging takes priority over small improvements in interaction feel. Evaluate the capture/inspect/reproduce loop first; reconsider Tauri if maintaining it imposes a persistent development burden.
 
 - One desk/window per application instance. Multiple instances need separate discovery paths; the default file does not provide an instance chooser.
-- The intended future model is **multiple desks in one process**, with one app listener routing requests by desk ID. A separate process or port for every desk is not the desired final design. This is a design requirement, not implemented in the trial.
+- The intended future model is **multiple desks in one process**, with one app listener routing requests by desk ID. Tabs switch desk contents; toolbars and status bars are shared across tabs. A separate process or port for every desk is not the desired final design. This is a design requirement, not implemented in the trial.
 - Node.js is required by the trial MCP adapter. Node-free distribution remains a separate design decision. A Rust adapter could consume tool schemas generated from TypeScript at build time; asset/file handling must also be accounted for.
 - Human file dialogs currently request an absolute `.tabletop` path. Native OS file pickers are deferred. Native file size limit is 250 MB; bridge request bodies currently have a 2 MiB limit, restricting large MCP payloads.
 - Browser launch, pairing, LAN, bell and sharing tools are not exposed by the desktop adapter. Browser popup-based PNG/PDF actions are hidden pending desktop export UX verification.
 - Real Japanese IME composition, OS clipboard behavior, X11, Windows and macOS have not yet been verified. Programmatic Japanese input is not an IME test.
 - Discovery files can remain after app exit; the adapter reports the app as unavailable rather than silently connecting elsewhere.
 - Installers, release packaging, session restoration and desktop-specific toolbar redesign are outside this trial.
+
+## Persistent-window debugging experiment
+
+The first manually launched window did not allow automation. Tauri/Wry reads `TAURI_WEBVIEW_AUTOMATION=true` when creating its WebKit context; the current integration cannot attach WebDriver later to that window. Its desk was copied without deleting the original into a driver-launched window, titled `Tabletop — 操作検証（この窓を使用）`. The new window remains open for human use: screenshots, DOM/style inspection and input tests all address that same window.
+
+The following is a Linux development setup. The driver and matching WebKitGTK version must be available. Start the driver with a dedicated discovery path; this environment is inherited by the app it launches:
+
+```sh
+TAURI_WEBVIEW_AUTOMATION=true \
+TABLETOP_DESKTOP_CONNECTION=/tmp/tabletop-dev-connection.json \
+GDK_BACKEND=wayland \
+WebKitWebDriver --host=127.0.0.1 --port=18474
+```
+
+In another terminal:
+
+```sh
+npm run desktop:debug -- start \
+  --url http://127.0.0.1:18474 \
+  --binary /absolute/path/to/tabletop-desktop \
+  --connection /tmp/tabletop-dev-connection.json
+npm run desktop:debug -- inspect
+npm run desktop:debug -- capture --out /tmp/tabletop-window.png
+npm run desktop:debug -- eval --file /absolute/path/to/inspection.js
+npm run desktop:debug -- actions --file /absolute/path/to/actions.json
+```
+
+The private session file defaults to `/tmp/tabletop-desktop-debug/session.json`; use `--state` to choose another file. `eval` takes a WebDriver script body (use `return` for results); `actions` takes a standard WebDriver Actions JSON body. Reuse this session rather than creating a new window for each check. The helper records recent pointer/key/paste events and uncaught JavaScript errors; `inspect` returns them with viewport, focus and UI state. It does not provide the full Chrome network/profiler/debugger experience.
+
+Automation is opt-in and controls the application with powerful script access. Keep the driver loopback-only, use a development window, and stop the driver when done. The app's ordinary launch remains automation-disabled; this work does not disable its sandbox or expose an unauthenticated debug endpoint in the production app. WebDriver's local port has no app pairing-token protection and should not be treated as equivalent to the authenticated MCP bridge.
+
+### Observed results
+
+- Screenshot and DOM/computed-style inspection: successful in the persistent native window. Missing Markdown checkbox marks can be seen directly; no dependence on the human describing them.
+- Trusted click, typing, scroll, shape drag and Ctrl+Z: successful. The test adds/removes its own shape and does not move human objects.
+- Coordinate issue: with devicePixelRatio about 1.10, this WebKitGTK/Wry combination delivered raw driver coordinates divided by that scale. Multiplying CSS coordinates by DPR restored correct targeting. `actions --css-coordinates` enables this explicit workaround for absolute viewport coordinates. It is not assumed to be needed on every OS or display configuration.
+- Clipboard: trusted copy/paste events arrive, but the temporary input's expected text did not round-trip. The target's Ctrl+A selection was also inconsistent. This remains a failing check, not a successful clipboard test. Event delivery is established; complete shortcut/clipboard semantics are not.
+- PNG region and full-desk PDF: existing renderers produced outputs through the native connection without changing the app code. Japanese, PNG/SVG, Mermaid and Wireloom were visible after rendering the PDF back to PNG. Markdown checkbox appearance/state was defective (the screen view was also defective). A Web iframe used the documented placeholder. Native file-menu export UX remains unimplemented.
+- Actual Japanese IME and OS dialogs remain untested. The development-only driver approach on other platforms remains unverified; do not infer macOS WebDriver availability from Linux success.
+
+Run the opt-in input diagnostic only while the human is not interacting with the window:
+
+```sh
+TABLETOP_DEBUG_STATE=/tmp/tabletop-desktop-debug/session.json \
+node --import tsx --test tests/desktop-input.e2e.ts
+```
+
+It intentionally reports failure while clipboard round-trip is broken, after recording the other results. It refuses to start if a form/editor has focus. Do not replay failed mutations automatically. The test writes `/tmp/tabletop-desktop-input-report.json` and screenshots. The trial export files are diagnostic artifacts under `/tmp`, not approved release outputs.
+
+Conclusion: native observation and basic input are technically feasible on this Linux setup, but parity with Chrome DevTools and unchanged development speed are not yet established. The reusable helper removes repeated connection setup; coordinate handling and clipboard behavior still need work. Keep the prototype decision open.
