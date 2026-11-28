@@ -2,6 +2,8 @@
 
 Branch: `feature/tauri-prototype`. This is a development prototype, not a release package.
 
+Latest correction (2026-11-29): the Markdown checkbox screen/export defect recorded below is fixed. Earlier observations are retained as investigation history; see the checkbox correction at the end.
+
 ## Architecture
 
 Tauri 2 hosts the existing TypeScript editor. Rust owns the window, local connection listener and native file I/O. Document encoding, validation, rendering and editing remain shared with Browser Edition. The window can be used without an agent.
@@ -151,3 +153,20 @@ Engine choices remain open. The current prototype uses Tauri 2. Tauri 3 alpha ad
 References: [Tauri 3 CEF](https://v3.tauri.app/develop/cef/), [Tauri 3 migration status](https://v3.tauri.app/start/migrate/from-tauri-2/), [Electron](https://www.electronjs.org/docs/latest/).
 
 Authorization is also an unresolved production requirement. Loopback plus a user-private connection file does not distinguish an approved agent from another agent running as the same OS user with access to that file. The trial checks the token but has no per-connector approval, connection list or revocation UI. A future design must reject unapproved readers before exposing desk names/content/images and support individual approval/revocation. Per-connector tokens stored as ordinary same-user-readable files alone do not solve isolation from another process of that user. No claim of protection against such an agent is made by this trial.
+
+## Markdown checkbox correction (2026-11-29)
+
+The checkbox state was correct. In the native app, relatively positioned checkbox elements inside transformed SVG foreignObjects were painted incorrectly: boxes could disappear on screen and checks could disappear from export. Setting a regular HTML container to position:relative also visibly displaced its contents in this test, which narrowed the issue to positioned HTML in the SVG view, rather than a missing font glyph.
+
+The fix keeps native checkbox semantics/events but uses static positioning, resets inherited form padding, and paints the tick as a small self-contained SVG background. Its stroke follows the Markdown text color. The preview uses the same decoration. No Markdown syntax, document format, click/Undo behavior or logical text-position/copy representation changes. The obsolete pseudo-element export reconstruction was removed; the existing computed-style capture retains the SVG background.
+
+Validation: Markdown unit tests (7) and Chrome regressions for Markdown, preview, text selection/copy and AI text selection (8) passed. Desktop and browser builds and TypeScript checking passed. A native WebKit regression checked actual screenshot pixels for checked and unchecked boxes at font sizes 18/28 and zooms 40/70/100/140 percent; it also checked PNG pixels, real pointer toggling and Undo. PDF output was rendered back to PNG and visually confirmed. Windows and macOS were not tested.
+
+The native regression requires an empty disposable app window:
+
+```sh
+TABLETOP_CHECKBOX_STATE=/path/to/disposable-session.json \
+npx tsx --test tests/desktop-markdown-checkbox.e2e.ts
+```
+
+It leaves its two sample cards in the test window for inspection and writes diagnostic artifacts under `/tmp/tabletop-checkbox-*`. Samples in this run include `fixed-screen.png`, `fixed-export.png`, `fixed.pdf` and `fixed-pdf.png` with that prefix. It must not be aimed at a nonempty working desk.

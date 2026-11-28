@@ -52,10 +52,11 @@ test('Markdown memo keeps source editing, independent colors and safe links with
     assert.equal(await memo.locator('input:enabled').count(), 2);
     assert.equal(await memo.locator('input:checked').count(), 1);
     const checkboxStyle = await memo.locator('input:checked').evaluate(element => {
-      const box = getComputedStyle(element), tick = getComputedStyle(element, '::after');
-      return { appearance: box.appearance, opacity: box.opacity, color: box.color, tickColor: tick.borderRightColor };
+      const box = getComputedStyle(element);
+      return { appearance: box.appearance, opacity: box.opacity, color: box.color,
+        position: box.position, padding: box.padding, tick: decodeURIComponent(box.backgroundImage).includes('stroke="#7f1d1d"') };
     });
-    assert.deepEqual(checkboxStyle, { appearance: 'none', opacity: '1', color: 'rgb(127, 29, 29)', tickColor: 'rgb(127, 29, 29)' });
+    assert.deepEqual(checkboxStyle, { appearance: 'none', opacity: '1', color: 'rgb(127, 29, 29)', position: 'static', padding: '0px', tick: true });
     assert.equal(await memo.locator('a').getAttribute('href'), 'https://example.com/');
     const beforeToggle = await call('desk_get', { id: 'memo' });
     const beforeSelection = await call('desk_selection');
