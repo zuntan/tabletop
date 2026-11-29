@@ -13,7 +13,7 @@ type Point={x:number;y:number};
 type Drag={id:number;mode:string;start:Point;last:Point;selection:PixelRect|null;origin:Point;view:Point};
 export function createImageTrim(desk:Desk,anchor:HTMLElement,hooks:{ready:()=>boolean;before:()=>void;commit:(operations:Operation[],id:string)=>void;report:(message:string,error?:boolean)=>void}){
  let active=false;
- const trigger=document.createElement('button');trigger.id='image-trim';trigger.type='button';iconButton(trigger,'▣',t('editing:trim.title'));uiText(trigger.querySelector('.tool-caption')!,'editing:trim.title');uiAttribute(trigger,'title','editing:trim.title');uiAttribute(trigger,'aria-label','editing:trim.title');anchor.after(trigger);
+ const trigger=document.createElement('button');trigger.id='image-trim';trigger.type='button';iconButton(trigger,'▣',t('editing:trim.title'));uiText(trigger.querySelector('.tool-caption')!,'editing:trim.title');uiAttribute(trigger,'title','editing:trim.title');uiAttribute(trigger,'aria-label','editing:trim.title');anchor.before(trigger);
  function update(){const ids=desk.selected();const target=ids.length===1?desk.get(ids[0]):undefined;trigger.disabled=!target||!trimTarget(target)||target.height<=34;}
  trigger.onclick=()=>{if(!hooks.ready())return;const ids=desk.selected();if(ids.length===1){const source=desk.get(ids[0]);if(trimTarget(source)){hooks.before();open(source);}}};
  function open(source:DeskObject){
