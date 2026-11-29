@@ -84,3 +84,103 @@ test('angle-compatible loop closure previews its actual origin even with a neare
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('Ctrl uses the visible fixed pin anchor at zoom levels above and below 100 percent',{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('line-angle-pin-zoom');
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},
+   {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+   {kind:'add',object:{id:'line',type:'line',x:118,y:124,x2:250,y2:180,startBinding:{objectId:'pin',anchor:'center'}}}]});
+  for(const zoom of [.5,2]){
+   await call('desk_camera_move',{center:{x:200,y:180},zoom,durationMs:0});await call('desk_select',{ids:['line']});
+   const before=await call('desk_get',{id:'line'}),fixed=await handlePoint(page,'line','start');
+   const h=await page.locator('[data-connector=line][data-endpoint=end]').boundingBox();assert.ok(h);
+   const target=await screen(page,265,fixed.y+5);
+   await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.mouse.move(target.x,target.y,{steps:4});await page.keyboard.down('Control');
+   near((await handlePoint(page,'line')).y,fixed.y);near((await handlePoint(page,'line','start')).y,fixed.y);
+   await page.mouse.up();await page.keyboard.up('Control');
+   near((await handlePoint(page,'line')).y,(await handlePoint(page,'line','start')).y);
+   const after=await call('desk_get',{id:'line'});assert.deepEqual(after.startBinding,before.startBinding);assert.equal(after.y,before.y);
+   await call('desk_undo');assert.deepEqual(await call('desk_get',{id:'line'}),before);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('a one-pixel drag updates on Ctrl immediately, while a modifier click alone remains a no-op',{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('line-angle-small-drag');
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},
+   {kind:'add',object:{id:'line',type:'line',x:100,y:100,x2:200,y2:160}}]});
+  await call('desk_camera_move',{center:{x:200,y:150},zoom:2,durationMs:0});await call('desk_select',{ids:['line']});
+  const before=await call('desk_get',{id:'line'}),revision=(await call('desk_summary')).revision;
+  await page.keyboard.down('Control');await page.locator('[data-connector=line][data-endpoint=end]').click();await page.keyboard.up('Control');
+  assert.equal((await call('desk_summary')).revision,revision);assert.deepEqual(await call('desk_get',{id:'line'}),before);
+  const h=await page.locator('[data-connector=line][data-endpoint=end]').boundingBox();assert.ok(h);
+  await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x+h.width/2+1,h.y+h.height/2);
+  await page.keyboard.down('Control');const p=await handlePoint(page,'line');near(p.y,100);near(p.x,200.5);
+  await page.mouse.up();await page.keyboard.up('Control');const after=await call('desk_get',{id:'line'});near(after.x2,p.x);near(after.y2,p.y);
+  await call('desk_undo');assert.deepEqual(await call('desk_get',{id:'line'}),before);assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('line-input pointer moves do not clone the scene once per already-created segment',{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('line-angle-clone-budget',`
+  window.__sceneClones=0;
+  const originalClone=window.structuredClone;
+  window.structuredClone=function(value,options){
+   if(Array.isArray(value)&&value.length>=200&&value[0]?.id&&value[0]?.type)window.__sceneClones++;
+   return originalClone.call(this,value,options);
+  };
+ `);
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},
+   ...Array.from({length:210},(_,i)=>({kind:'add',object:{id:'base-'+i,type:'line',x:5000+i*30,y:5000,x2:5010+i*30,y2:5100}}))]});
+  await call('desk_camera_move',{center:{x:450,y:300},zoom:1,durationMs:0});
+  await page.locator('#line-input-open').click();await page.getByRole('menuitem',{name:'連続線',exact:true}).click();
+  for(let i=0;i<=40;i++){const p=await screen(page,100+i*20,200+(i%2)*40);await page.mouse.click(p.x,p.y);}
+  assert.equal((await call('desk_summary')).count,250);
+  for(let i=0;i<3;i++){
+   await page.evaluate(()=>{(window as unknown as {__sceneClones:number}).__sceneClones=0;});
+   const p=await screen(page,920+i*10,300);await page.mouse.move(p.x,p.y);
+   assert.ok(await page.evaluate(()=>(window as unknown as {__sceneClones:number}).__sceneClones)<=2);
+  }
+  await page.keyboard.press('Escape');assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+for(const zoom of [.5,2])test(`connected lines share a visible pin vertex at zoom ${zoom}`,{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('line-angle-pin-junction-'+zoom);
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},
+   {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100}]});
+  await call('desk_camera_move',{center:{x:160,y:140},zoom,durationMs:0});
+  await page.locator('#line-input-open').click();await page.getByRole('menuitem',{name:'連続線',exact:true}).click();
+  const py=148-24/zoom;
+  for(const [x,y]of [[0,py-80],[118,py]]){const p=await screen(page,x,y);await page.mouse.click(p.x,p.y);}
+  const target=await screen(page,225,py+5);await page.mouse.move(target.x,target.y);await page.keyboard.down('Control');
+  const preview=await previewEnd(page);near(preview.y,py);await page.mouse.click(target.x,target.y);await page.keyboard.up('Control');await page.keyboard.press('Escape');
+  const state=await call('desk_state'),lines=state.objects.filter((o:any)=>o.type==='line');assert.equal(lines.length,2);
+  assert.equal(lines[0].endJunction,lines[1].startJunction);
+  await call('desk_select',{ids:[lines[0].id]});const firstEnd=await handlePoint(page,lines[0].id);
+  await call('desk_select',{ids:[lines[1].id]});const secondStart=await handlePoint(page,lines[1].id,'start'),secondEnd=await handlePoint(page,lines[1].id);
+  near(firstEnd.y,py);near(secondStart.y,firstEnd.y);near(secondStart.x,firstEnd.x);near(secondEnd.y,py);near(secondEnd.x,preview.x);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('off-angle pin-bound line endpoints cannot be joined using their hidden model position',{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('line-angle-pin-target');
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},
+   {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+   {kind:'add',object:{id:'bound',type:'line',x:-100,y:180,x2:118,y2:124,endBinding:{objectId:'pin',anchor:'center'}}},
+   {kind:'add',object:{id:'line',type:'line',x:0,y:124,x2:50,y2:200}}]});
+  await call('desk_camera_move',{center:{x:100,y:160},zoom:2,durationMs:0});await call('desk_select',{ids:['line']});
+  const h=await page.locator('[data-connector=line][data-endpoint=end]').boundingBox();assert.ok(h);const target=await screen(page,118,124);
+  await page.mouse.move(h.x+h.width/2,h.y+h.height/2);await page.mouse.down();await page.keyboard.down('Control');await page.mouse.move(target.x,target.y,{steps:4});
+  assert.equal(await page.locator('.snap-target.active').count(),0);
+  await page.mouse.up();await page.keyboard.up('Control');const line=await call('desk_get',{id:'line'});
+  near(line.y2,124);assert.ok(!line.endJunction);assert.ok(!line.endBinding);assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

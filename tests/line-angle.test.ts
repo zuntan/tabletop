@@ -5,6 +5,7 @@ import {constrainLineAngle,acceptsLineAngle,lineAngleStep} from '../src/line-ang
 import {snapLinePoint} from '../src/continuous-lines';
 import {gestureOperations,gesturePreview,endpointSnap,type Gesture} from '../src/diagram-gestures';
 import {endpoints} from '../src/geometry';
+import {connectorViewEndpoints} from '../src/connector-view';
 const grid={enabled:true,interval:24,origin:{x:0,y:0}};
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 
@@ -81,4 +82,36 @@ test('endpoint target resolver and preview use the same angle-compatible connect
  const snap=endpointSnap(g,d.get('line'),p,1),preview=gesturePreview(g,p,1).find(o=>o.id==='line')!;
  assert.equal(snap.shape?.binding.objectId,'good');assert.deepEqual(preview.endBinding,snap.shape!.binding);
  near(preview.x2!,snap.position.x);near(preview.y2!,snap.position.y);
+});
+
+for(const side of ['start','end'] as const)test(`dragging a pin-bound ${side} uses the visible handle position before detaching`,()=>{
+ for(const zoom of [.5,2]){
+  const d=new Desk();d.execute({operations:[
+   {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+   {kind:'add',object:{id:'line',type:'line',x:side==='start'?118:300,y:side==='start'?124:200,
+    x2:side==='end'?118:300,y2:side==='end'?124:200,
+    ...(side==='start'?{startBinding:{objectId:'pin',anchor:'center' as const}}:{endBinding:{objectId:'pin',anchor:'center' as const}})}},
+  ]});
+  const before=d.snapshot(),g=drag(d,side,90,true);
+  g.start=connectorViewEndpoints(d.get('line'),g.scene,zoom)[side];
+  const p={x:120,y:210},preview=gesturePreview(g,p,zoom),line=preview.find(o=>o.id==='line')!;
+  const points=endpoints(line);near(points[side].x,120);near(points[side].y,200);
+  assert.deepEqual(points[side==='start'?'end':'start'],{x:300,y:200});
+  assert.equal(line[side==='start'?'startBinding':'endBinding'],null);
+  d.execute({actor:'human',snap:'exact',operations:gestureOperations(g,p,zoom)});assert.deepEqual(d.snapshot(),preview);
+  d.undo();assert.deepEqual(d.snapshot(),before);
+ }
+});
+
+test('joined endpoints inherit a pin anchor for display and angle-compatible candidate selection',()=>{
+ const d=new Desk();d.execute({operations:[
+  {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+  {kind:'add',object:{id:'bound',type:'line',x:0,y:50,x2:118,y2:124,endBinding:{objectId:'pin',anchor:'center'},endJunction:'j'}},
+  {kind:'add',object:{id:'joined',type:'line',x:118,y:124,x2:300,y2:160,startJunction:'j'}},
+  {kind:'add',object:{id:'line',type:'line',x:0,y:124,x2:50,y2:200}},
+ ]});
+ const scene=d.snapshot();
+ for(const zoom of [.5,2])assert.deepEqual(connectorViewEndpoints(d.get('joined'),scene,zoom).start,connectorViewEndpoints(d.get('bound'),scene,zoom).end);
+ const g=drag(d,'end',90),target=endpointSnap(g,d.get('line'),{x:118,y:124},2);
+ assert.equal(target.line,null);assert.equal(target.shape,null);assert.deepEqual(target.position,{x:118,y:124});
 });

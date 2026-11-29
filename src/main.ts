@@ -1,5 +1,6 @@
 import { alignmentUnits } from './alignment';
 import {lineAngleStep} from './line-angle';
+import {connectorViewEndpoints} from './connector-view';
 import { createAlignmentPanel } from './alignment-panel';
 import {drawWireloomCard,renderWireloom} from './wireloom-card';
 import {resizeHandles, type ResizeHandle} from './resize-handles';
@@ -586,12 +587,7 @@ function connectorForView(object: DeskObject): DeskObject {
     const binding = object.callout?.binding, target = binding && renderedById.get(binding.objectId);
     return target?.type === 'label' ? { ...object, callout: { ...object.callout!, ...anchorPoint(pinScreenObject(target, camera.zoom), binding!.anchor) } } : object;
   }
-  const points = endpoints(object);
-  for (const side of ['start', 'end'] as const) {
-    const binding = object[side === 'start' ? 'startBinding' : 'endBinding'];
-    const target = binding && renderedById.get(binding.objectId);
-    if (target?.type === 'label') points[side] = anchorPoint(pinScreenObject(target, camera.zoom), binding!.anchor);
-  }
+  const points = connectorViewEndpoints(object,renderedScene,camera.zoom);
   return { ...object, x: points.start.x, y: points.start.y, x2: points.end.x, y2: points.end.y };
 }
 function refreshPinPresentation() {
@@ -1217,7 +1213,7 @@ function previewGesture(current: Gesture, point: { x: number; y: number }) {
       { x: pin.x + attachmentOffset(pin).x, y: pin.y + attachmentOffset(pin).y }, camera.zoom);
   }
   if (!current.detach && (current.mode === 'start' || current.mode === 'end')) {
-    const pointOnLine = endpointDragPoint(current, point);
+    const pointOnLine = endpointDragPoint(current, point,camera.zoom);
     const resolved = endpointSnap(current, current.originals[0], pointOnLine, camera.zoom);
     drawSnapTargets(overlays, resolved.objects, resolved.point, camera.zoom, resolved);
   }
@@ -1285,7 +1281,7 @@ window.addEventListener('blur', () => { alignmentClick=undefined;space = false; 
 function updateEndpointAngleKeys(event:KeyboardEvent){
   if(!['Control','Shift','Alt'].includes(event.key)||!gesture||!['start','end'].includes(gesture.mode))return;
   gesture.angleStep=lineAngleStep(event);gesture.detach=event.altKey;
-  if(gesture.endpointMoved&&gesture.currentPoint)previewGesture(gesture,gesture.currentPoint);
+  if(gesture.currentPoint)previewGesture(gesture,gesture.currentPoint);
 }
 window.addEventListener('keydown',updateEndpointAngleKeys);
 window.addEventListener('keyup',updateEndpointAngleKeys);
@@ -1630,7 +1626,7 @@ if (location.hash&&!standaloneStartup) {
   void connectUrl(initialUrl, false).catch(error => notify(uiErrorMessage(error), true));
 }
 const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add="line"]'),desk,world,()=>camera.zoom,
- ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()),notify,()=>desk.snapshot().filter(pinIsVisible).map(o=>pinScreenObject(o,camera.zoom)));
+ ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
 createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();

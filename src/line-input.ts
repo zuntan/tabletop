@@ -3,7 +3,7 @@ import { uiText, uiAttribute } from './i18n/dom';
 import { t } from './i18n';
 import type {Desk,DeskObject} from './model';
 import {createIcon} from './icons';
-import {endpoints,type Point} from './geometry';
+import {anchorPoint,endpoints,type Point} from './geometry';
 import {element as svg} from './diagram-drawing';
 import {snapLinePoint,simplifyStroke,continuousLineOperations,type LinePoint} from './continuous-lines';
 import {lineAngleStep,acceptsLineAngle} from './line-angle';
@@ -16,7 +16,14 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  const menu=document.createElement('div');menu.id='line-input-menu';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','actions:lineInput');document.body.append(menu);trigger.popoverTargetElement=menu;
  const layer=svg('g',{'pointer-events':'none','aria-hidden':'true','data-line-input-preview':''});viewport.append(layer);
  let mode:Mode|null=null,tail:LinePoint|undefined,origin:LinePoint|undefined,created:string[]=[],revision=0,generation='',pointer:number|undefined,stroke:Point[]=[],strokeZoom=1,space=false;
- const existing=()=>created.filter(id=>desk.snapshot().some(o=>o.id===id));
+ let cachedRevision=-1,cachedGeneration='',cachedCreated:string[]|undefined,cachedExisting:string[]=[];
+ const existing=()=>{
+  if(cachedRevision!==desk.revision||cachedGeneration!==desk.documentGeneration||cachedCreated!==created){
+   const ids=new Set(created.length?desk.snapshot().map(o=>o.id):[]);
+   cachedExisting=created.filter(id=>ids.has(id));cachedRevision=desk.revision;cachedGeneration=desk.documentGeneration;cachedCreated=created;
+  }
+  return cachedExisting;
+ };
  let hover:Point|undefined;
  function finish(message=true){const ids=existing();mode=null;tail=origin=undefined;stroke=[];const captured=pointer;pointer=undefined;if(captured!==undefined&&canvas.hasPointerCapture(captured))canvas.releasePointerCapture(captured);layer.replaceChildren();delete canvas.dataset.lineInput;trigger.removeAttribute('data-active');document.querySelector('#selection-mode')?.setAttribute('aria-pressed','true');if(ids.length)desk.select(ids);created=[];refresh();if(message)report(ids.length?t('actions:linesCreated',{count:ids.length}):t('actions:linesFinished'));}
  const valid=()=>{if(desk.documentGeneration===generation&&desk.revision===revision)return true;finish(false);report(t('actions:linesChanged'),true);return false;};
@@ -28,7 +35,15 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  function preview(points:Point[]){layer.replaceChildren();if(!points.length)return;const style=appearance(),stroke=style.stroke??'#334155';if(points.length>1)layer.append(svg('polyline',{points:points.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke,'stroke-width':style.strokeWidth??2,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.65}));for(const p of [points[0],points.at(-1)!])layer.append(svg('circle',{cx:p.x,cy:p.y,r:4/zoom(),fill:'#fff',stroke,'stroke-width':1.5/zoom()}));}
  function commit(points:Point[],start:LinePoint,end:LinePoint){const result=continuousLineOperations(desk.snapshot(),points,appearance(),start,end);if(!result.ids.length)return false;desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations:result.operations});revision=desk.revision;created.push(...result.ids);refresh();return true;}
  function pointAt(raw:Point,keys:{ctrlKey:boolean;shiftKey:boolean;altKey:boolean}){
-  const end=snapLinePoint(raw,snapScene(),zoom(),desk.settingsSnapshot().grid,keys.altKey,
+  const scene=snapScene();
+  const livePoint=(p:LinePoint|undefined)=>{
+   if(!p)return p;
+   if(p.endpoint){const o=scene.find(o=>o.id===p.endpoint!.id);if(o?.type==='line')return{...p,point:endpoints(o)[p.endpoint.side]};}
+   if(p.binding){const o=scene.find(o=>o.id===p.binding!.objectId);if(o)return{...p,point:anchorPoint(o,p.binding.anchor)};}
+   return p;
+  };
+  if(mode==='continuous'){tail=livePoint(tail);origin=livePoint(origin);}
+  const end=snapLinePoint(raw,scene,zoom(),desk.settingsSnapshot().grid,keys.altKey,
    mode==='continuous'&&tail?{origin:tail.point,step:lineAngleStep(keys)}:undefined);
   return mode==='continuous'&&closed(end,raw,keys)?{point:origin!.point,endpoint:{id:existing()[0],side:'start' as const}}:end;
  }
@@ -37,8 +52,9 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
   &&(!tail||acceptsLineAngle(tail.point,raw,origin.point,lineAngleStep(keys)))
   &&Math.hypot(p.point.x-origin.point.x,p.point.y-origin.point.y)<=12/zoom();}
  function updateAngleKeys(event:KeyboardEvent){
-  if(mode==='continuous'&&tail&&hover&&['Control','Shift','Alt'].includes(event.key)&&valid())preview([tail.point,pointAt(hover,event).point]);
+  if(mode==='continuous'&&tail&&hover&&['Control','Shift','Alt'].includes(event.key)&&valid())previewNext(hover,event);
  }
+ function previewNext(raw:Point,keys:{ctrlKey:boolean;shiftKey:boolean;altKey:boolean}){const end=pointAt(raw,keys);if(tail)preview([tail.point,end.point]);}
  const stop=(event:Event)=>{event.preventDefault();event.stopImmediatePropagation();};
  canvas.addEventListener('pointerdown',event=>{
   if(mode&&pointer!==undefined){stop(event);return;}
@@ -56,7 +72,7 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  },true);
  canvas.addEventListener('pointermove',event=>{
   if(!mode||space)return;if(!valid())return;
-  if(mode==='continuous'){hover=world(event);if(tail)preview([tail.point,point(event).point]);return;}
+  if(mode==='continuous'){hover=world(event);if(tail)previewNext(hover,event);return;}
   if(pointer!==event.pointerId)return;stop(event);
   const p=world(event),last=stroke.at(-1)!;if(Math.hypot(p.x-last.x,p.y-last.y)*strokeZoom<2)return;
   stroke.push(p);if(stroke.length>4096)stroke=stroke.filter((_,i)=>i%2===0||i===stroke.length-1);preview(stroke);
