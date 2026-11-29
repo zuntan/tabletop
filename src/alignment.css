@@ -1,0 +1,19 @@
+#alignment-controls h2 { margin: 0 0 4px; }
+#alignment-controls h3 { margin: 12px 0 5px; font-size: 12px; }
+#alignment-count { display: block; margin-bottom: 8px; }
+.alignment-basis { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 11px; }
+.alignment-basis > span { flex: 1; font-weight: 600; }
+.alignment-basis button { padding: 4px; font-size: 10px; }
+.alignment-basis small { flex-basis: 100%; font-size: 10px; }
+.alignment-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.alignment-grid button,.alignment-distribution button,.alignment-wide { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 4px; padding: 5px 3px; min-width: 0; min-height: 30px; font-size: 11px; line-height: 1.3; }
+.alignment-grid button { font-size: 10px; }
+#alignment-controls [data-align] svg { width: 18px; height: 18px; flex-shrink: 0; }
+#alignment-controls [data-align] span { min-width: 0; overflow-wrap: anywhere; }
+.alignment-distribution { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+.alignment-wide { width: 100%; margin: 6px 0; }
+#alignment-controls > small { font-size: 10px; }
+.alignment-reference { animation: alignment-march 0.6s linear infinite; }
+@keyframes alignment-march { to { stroke-dashoffset: var(--alignment-dash-period); } }
+@media (prefers-reduced-motion: reduce) { .alignment-reference { animation: none; stroke-dasharray: 2 2; } }
+:root[data-theme="dark"] .alignment-basis { border-color: var(--ui-border); }

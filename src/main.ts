@@ -1,3 +1,5 @@
+import { alignmentUnits } from './alignment';
+import { createAlignmentPanel } from './alignment-panel';
 import {drawWireloomCard,renderWireloom} from './wireloom-card';
 import {resizeHandles, type ResizeHandle} from './resize-handles';
 import { uiErrorMessage } from './i18n/errors';
@@ -368,6 +370,8 @@ function gridPosition(point: { x: number; y: number }) {
   return grid.enabled ? gridPoint(point, grid) : point;
 }
 let gesture: Gesture | null = null;
+let alignmentPanel: ReturnType<typeof createAlignmentPanel> | undefined;
+let alignmentClick: {id:string;pointerId:number;x:number;y:number}|undefined;
 const colorControls = createColorControls($('#color-controls'), operations => {
   if (busy || !operations.length) return;
   attempt(() => execute(operations));
@@ -721,6 +725,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
       if(source)drawStamp(source,object.cutout?cutoutSourceObject(object):object,compactStamp(object.id));
     }
   }
+  alignmentPanel?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
   const fit = $('#fit'), hasSelection = desk.selected().length > 0, hasPointing = desk.pointed().length > 0;
@@ -757,6 +762,22 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
       width: 10 / camera.zoom, height: 10 / camera.zoom, fill: colors.selection, stroke: '#fff',
       'stroke-width': 1 / camera.zoom, 'data-resize': object.id, 'data-resize-handle': handle.handle, class: 'resize-handle',
     }));
+  }
+  const referenceId=alignmentPanel?.referenceId();
+  if(referenceId){
+    const unit=alignmentUnits(scene??renderedScene,selected.map(o=>o.id)).find(u=>u.id===referenceId);
+    if(unit){
+      const ordinary=[...overlays.querySelectorAll<SVGRectElement>('[data-human-selection],[data-locked-selection]')].find(el=>(el.dataset.humanSelection??el.dataset.lockedSelection)===referenceId);
+      const box=unit.box;
+      const frame=ordinary&&!['clip','ruler','file'].includes(unit.object.type)?ordinary:svg('rect',{
+        x:box.x-3/camera.zoom,y:box.y-3/camera.zoom,width:box.width+6/camera.zoom,height:box.height+6/camera.zoom,
+        fill:'none',stroke:colors.selection,'stroke-width':1.5/camera.zoom,'pointer-events':'none'});
+      if(frame!==ordinary){ordinary?.remove();overlays.append(frame);}
+      frame.setAttribute('stroke-dasharray',`${5/camera.zoom} ${3/camera.zoom}`);
+      frame.setAttribute('data-alignment-reference',referenceId);
+      frame.style.setProperty('--alignment-dash-period',`${-8/camera.zoom}px`);
+      frame.classList.add('alignment-reference');
+    }
   }
 }
 let previousObjectListSelection = '';
@@ -990,6 +1011,14 @@ $('#card-fit-text').onclick = () => {
     if(height!==object.height)execute([{kind:'update',id:object.id,patch:{height}}]);
   });
 };
+alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
+  ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive(),
+  apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
+  redraw:()=>drawSelection(),report:notify,
+  measure:ids=>measureDeskText(desk,ids,id=>drawnNodes.get(id)).measurements,
+});
+app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();});
+
 $('#text-measure').onclick = () => {
   try {
   const report = measureDeskText(desk, desk.selected(), id => drawnNodes.get(id));
@@ -1132,6 +1161,9 @@ canvas.addEventListener('pointerdown', event => {
   const id = target.closest('[data-id]')?.getAttribute('data-id');
   const p = world(event);
   let mode: Gesture['mode'];
+  alignmentClick = id && alignmentPanel?.isOpen() && desk.selected().includes(id)
+    && event.button===0&&!space&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!resize&&!calloutTip&&!endpoint
+    ? {id,pointerId:event.pointerId,x:event.clientX,y:event.clientY}:undefined;
   const extendSelection = event.shiftKey || event.ctrlKey;
   const additive = extendSelection ? desk.selected() : [];
   if (space || event.button === 1) mode = 'pan';
@@ -1144,7 +1176,7 @@ canvas.addEventListener('pointerdown', event => {
       desk.select(ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]);
       render(false); if (!desk.selected().includes(id)) return;
     } else if (!ids.includes(id)) { desk.select([id]); render(false); }
-    if (desk.get(id).locked) { event.preventDefault(); canvas.focus(); return; }
+    if (desk.get(id).locked) { if(alignmentClick)canvas.setPointerCapture(event.pointerId);event.preventDefault(); canvas.focus(); return; }
     mode = 'move';
   } else { if (!extendSelection) desk.select([]); render(); mode = 'marquee'; }
   const scene = desk.snapshot();
@@ -1190,6 +1222,7 @@ function previewGesture(current: Gesture, point: { x: number; y: number }) {
 }
 canvas.addEventListener('pointermove', event => {
   desk.pointer = world(event);
+  if(alignmentClick&&Math.hypot(event.clientX-alignmentClick.x,event.clientY-alignmentClick.y)>4)alignmentClick=undefined;
   if (textSelection.isPending(event.pointerId)) return;
   if (!gesture) return;
   gesture.detach = event.altKey;
@@ -1206,6 +1239,13 @@ canvas.addEventListener('pointermove', event => {
   }
 });
 function endGesture(event: PointerEvent, cancel = false) {
+  const click=alignmentClick;alignmentClick=undefined;
+  if(!cancel&&click?.pointerId===event.pointerId&&alignmentPanel?.isOpen()
+    &&Math.hypot(event.clientX-click.x,event.clientY-click.y)<=4){
+    gesture=null;busy=false;
+    if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+    alignmentPanel.choose(click.id);render(false);return;
+  }
   const current = gesture; if (!current) return;
   gesture = null; busy = false;
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -1237,7 +1277,7 @@ function endGesture(event: PointerEvent, cancel = false) {
 canvas.addEventListener('pointerup', event => endGesture(event));
 canvas.addEventListener('pointercancel', event => endGesture(event, true));
 canvas.addEventListener('lostpointercapture', event => { if (gesture) endGesture(event, true); });
-window.addEventListener('blur', () => { space = false; if (gesture) { gesture = null; busy = false; render(); } });
+window.addEventListener('blur', () => { alignmentClick=undefined;space = false; if (gesture) { gesture = null; busy = false; render(); } });
 let keyboardEdit:{edit:KeyboardGeometryEdit,revision:number}|undefined;
 function finishKeyboardEdit(){
   const current=keyboardEdit;if(!current)return;

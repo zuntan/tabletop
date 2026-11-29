@@ -1,3 +1,18 @@
+import alignIcon0 from './vendor/tabler/layout-align-left.svg?raw';
+import alignIcon1 from './vendor/tabler/layout-align-center.svg?raw';
+import alignIcon2 from './vendor/tabler/layout-align-right.svg?raw';
+import alignIcon3 from './vendor/tabler/layout-align-top.svg?raw';
+import alignIcon4 from './vendor/tabler/layout-align-middle.svg?raw';
+import alignIcon5 from './vendor/tabler/layout-align-bottom.svg?raw';
+import alignIcon6 from './vendor/tabler/layout-distribute-horizontal.svg?raw';
+import alignIcon7 from './vendor/tabler/layout-distribute-vertical.svg?raw';
+import alignIcon8 from './vendor/tabler/spacing-horizontal.svg?raw';
+import alignIcon9 from './vendor/tabler/spacing-vertical.svg?raw';
+import alignIcon10 from './vendor/tabler/arrows-horizontal.svg?raw';
+import alignIcon11 from './vendor/tabler/arrows-vertical.svg?raw';
+import alignIcon12 from './vendor/tabler/arrows-maximize.svg?raw';
+import alignIcon13 from './vendor/tabler/text-resize.svg?raw';
+import alignIcon14 from './vendor/tabler/focus-centered.svg?raw';
 import sitemap from './vendor/tabler/sitemap.svg?raw';
 import layoutDashboard from './vendor/tabler/layout-dashboard.svg?raw';
 import chevronUp from './assets/chevron-up.svg?raw';
@@ -43,6 +58,21 @@ import svg27 from './vendor/tabler/folder-open.svg?raw';
 import svg28 from './vendor/tabler/pencil.svg?raw';
 
 const sources = {
+  'layout-align-left': alignIcon0,
+  'layout-align-center': alignIcon1,
+  'layout-align-right': alignIcon2,
+  'layout-align-top': alignIcon3,
+  'layout-align-middle': alignIcon4,
+  'layout-align-bottom': alignIcon5,
+  'layout-distribute-horizontal': alignIcon6,
+  'layout-distribute-vertical': alignIcon7,
+  'spacing-horizontal': alignIcon8,
+  'spacing-vertical': alignIcon9,
+  'arrows-horizontal': alignIcon10,
+  'arrows-vertical': alignIcon11,
+  'arrows-maximize': alignIcon12,
+  'text-resize': alignIcon13,
+  'focus-centered': alignIcon14,
   'layout-dashboard':layoutDashboard, sitemap,
   'chevron-up':chevronUp, 'chevron-down':chevronDown,
   camera:cameraIcon,

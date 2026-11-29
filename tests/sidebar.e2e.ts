@@ -5,10 +5,10 @@ import { openTestDesk } from './desk-browser';
 test('sidebar tabs use full height, preserve tab/scroll and hide without changing desk state', { timeout: 45_000 }, async () => {
   const { page, call, close, errors } = await openTestDesk('sidebar-test');
   try {
-    assert.equal(await page.getByRole('tab').count(), 4);
+    assert.equal(await page.getByRole('tab').count(), 5);
     assert.equal(await page.locator('#object-filter').isVisible(), false);
     assert.equal(await page.locator('#object-filter').evaluate(element => getComputedStyle(element).display), 'none');
-    assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(elements => elements.map(element => getComputedStyle(element).paddingBottom)), ['72px', '72px', '72px', '72px']);
+    assert.deepEqual(await page.locator('.sidebar-panel').evaluateAll(elements => elements.map(element => getComputedStyle(element).paddingBottom)), Array(5).fill('72px'));
     const actionButtons = '#property-lock, #property-lock-mixed, #series-fit, #connect-form > button[type="submit"], #handoff-start, #handoff-hide';
     assert.deepEqual(await page.locator(actionButtons).evaluateAll(buttons => buttons.map(button => getComputedStyle(button).fontSize)), Array(6).fill('10px'));
     assert.equal(await page.locator('.property-lock-control').evaluate(element => getComputedStyle(element).marginTop), '8px');

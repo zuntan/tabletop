@@ -42,7 +42,8 @@
     "properties": "Properties",
     "objects": "Objects",
     "history": "History",
-    "connection": "AI"
+    "connection": "AI",
+    "alignment": "Align"
   },
   "categories": {
     "files": "Clear folders",
@@ -56,5 +57,46 @@
   },
   "pinsOnly": "Pins only",
   "hidePins": "Hide pins",
-  "pinsTitle": "All pins: {{name}} (click to switch)"
+  "pinsTitle": "All pins: {{name}} (click to switch)",
+  "alignment": {
+    "title": "Align and size",
+    "count": "{{count}} selected",
+    "reset": "Use selection bounds",
+    "pickHint": "Click a selected object to use it as the reference",
+    "selectionBasis": "Reference: selection bounds",
+    "objectBasis": "Reference: chosen object",
+    "align": "Align",
+    "left": "Left",
+    "right": "Right",
+    "centerX": "Horizontal center",
+    "top": "Top",
+    "bottom": "Bottom",
+    "centerY": "Vertical center",
+    "center": "Center on both axes",
+    "distribute": "Distribute",
+    "centersX": "Horizontal centers",
+    "centersY": "Vertical centers",
+    "gapsX": "Horizontal gaps",
+    "gapsY": "Vertical gaps",
+    "sizes": "Match size",
+    "width": "Width",
+    "height": "Height",
+    "size": "Both",
+    "fitHint": "Fit each text card independently.",
+    "failed": {
+      "align": "Could not align objects",
+      "size": "Could not match sizes",
+      "fit": "Could not fit frames to text"
+    },
+    "partial": {
+      "align": "Some objects could not be aligned",
+      "size": "Some sizes could not be matched",
+      "fit": "Some frames could not be fitted to text"
+    },
+    "done": {
+      "align": "Objects aligned",
+      "size": "Sizes matched",
+      "fit": "Frames fitted to text"
+    }
+  }
 }

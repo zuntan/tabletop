@@ -42,7 +42,8 @@
     "properties": "プロパティ",
     "objects": "オブジェクト",
     "history": "履歴",
-    "connection": "接続"
+    "connection": "接続",
+    "alignment": "整列"
   },
   "categories": {
     "files": "クリアファイル",
@@ -56,5 +57,46 @@
   },
   "pinsOnly": "ピンのみ",
   "hidePins": "ピン非表示",
-  "pinsTitle": "すべてのピン：{{name}}（クリックで切替）"
+  "pinsTitle": "すべてのピン：{{name}}（クリックで切替）",
+  "alignment": {
+    "title": "整列・サイズ調整",
+    "count": "{{count}}個選択",
+    "reset": "選択範囲へ戻す",
+    "pickHint": "選択済みの1個をクリックして基準に指定",
+    "selectionBasis": "基準：選択範囲",
+    "objectBasis": "基準：指定した1個",
+    "align": "整列",
+    "left": "左端",
+    "right": "右端",
+    "centerX": "左右の中央",
+    "top": "上端",
+    "bottom": "下端",
+    "centerY": "上下の中央",
+    "center": "縦横の中心を合わせる",
+    "distribute": "均等配置",
+    "centersX": "横・中心間隔",
+    "centersY": "縦・中心間隔",
+    "gapsX": "横・隙間",
+    "gapsY": "縦・隙間",
+    "sizes": "サイズを合わせる",
+    "width": "幅",
+    "height": "高さ",
+    "size": "幅と高さ",
+    "fitHint": "各テキストカードの枠を個別に調整します。",
+    "failed": {
+      "align": "整列できませんでした",
+      "size": "サイズを合わせられませんでした",
+      "fit": "枠を文字に合わせられませんでした"
+    },
+    "partial": {
+      "align": "一部を整列できませんでした",
+      "size": "一部のサイズを合わせられませんでした",
+      "fit": "一部の枠を文字に合わせられませんでした"
+    },
+    "done": {
+      "align": "整列しました",
+      "size": "サイズを合わせました",
+      "fit": "枠を文字に合わせました"
+    }
+  }
 }
