@@ -1,4 +1,4 @@
-import { propertyEditable } from './property-selection';
+import { propertyEditable, propertyTargets } from './property-selection';
 import { DeskError } from './desk-errors';
 import { t } from './i18n';
 import {isUrlLink} from './link-values';
@@ -101,7 +101,7 @@ export function syncPropertySelection(form: HTMLFormElement, objects: DeskObject
   for (const key of propertyFields) {
     const input = form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
     if (!input) continue;
-    const allowed = objects.every(o => propertyEditable(o, key, scene, multiple));
+    const allowed = propertyTargets(objects,key,scene).every(o => propertyEditable(o, key, scene, multiple));
     input.disabled = !allowed;
     const label = input.closest('label');
     if (label && multiple) label.hidden = !allowed || ['fill','stroke'].includes(key);

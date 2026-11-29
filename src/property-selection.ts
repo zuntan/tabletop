@@ -32,11 +32,18 @@ export function propertyEditable(o: DeskObject, key: string, scene: DeskObject[]
   if (key === 'clipOffsetPercent' && !['percent','base-short-side'].includes(o.clipOffsetMode ?? 'fixed')) return false;
   const file = fileFor(scene, o.id);
   if (file && (['width','height'].includes(key) || file.id !== o.id && (geometry.has(key) || key.startsWith('ruler') || key.startsWith('clip') || key === 'calloutMode'))) return false;
-  const structural = geometry.has(key) || key.startsWith('clip') || ['rulerMode','rulerThickness'].includes(key);
-  if (structural) {
-    const clip = clipFor(scene, o.id), ruler = rulerFor(scene, o.id);
-    if (o.locked || clip && clipGroup(scene,o.id).some(p=>p.locked) || ruler && rulerGroup(scene,o.id).some(p=>p.locked)) return false;
+  const clip = clipFor(scene, o.id), ruler = rulerFor(scene, o.id);
+  // Standalone mouse locks do not prevent explicit property edits. Containers
+  // retain their existing model-level structural restrictions.
+  if (clip && ['x','y','width','height','clipAnchor','clipOffset','clipOffsetMode','clipOffsetPercent','clipSize','clipAutoSize'].includes(key)
+    && clipGroup(scene,o.id).some(p=>p.locked)) return false;
+  if (ruler && ['x','y','width','height','rulerMode','rulerThickness'].includes(key)
+    && rulerGroup(scene,o.id).some(p=>p.locked)) return false;
+  if (ruler && ruler.id !== o.id && ['x','y'].includes(key)) {
+    const along = ruler.rulerAxis === 'vertical' ? 'y' : 'x';
+    if (key !== along || (ruler.rulerMode ?? 'free') !== 'free') return false;
   }
+
   return true;
 }
 

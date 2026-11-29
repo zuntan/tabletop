@@ -32,3 +32,9 @@ node --import tsx --test tests/property-selection.e2e.ts tests/property-editor.e
 ```
 
 Windows/native desktop validation is outside this browser feature change. The Tauri branch is maintained separately for v0.4.0.
+
+## Review follow-up
+
+Astra 6.2 review identified five integration issues. Property presets now capture a selection epoch, IDs and effective field values when opened, then reject stale choices before generating input/change events. Mouse locks on standalone objects retain explicit Properties editing; clip/ruler model restrictions still apply. Ruler-member coordinates are editable only along a free-layout axis, unless the selected ruler owns the operation. Color display and application both require role support, including wayfinder strokes and clip-only fills.
+
+Regression tests cover preset selection/field changes, unrelated edits while a preset is open, wayfinder/clip color application, ruler axis constraints and owner-priority movement. The pre-existing object-lock test's one-handle expectation was updated to the current eight-handle behavior already covered by resize-handles tests.

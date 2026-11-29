@@ -14,7 +14,7 @@ const names = { fill: 'paint:fill', stroke: 'paint:stroke', text: 'paint:text' }
 function field(object: DeskObject, role: Role): 'fill' | 'stroke' | 'textColor' | null {
   if (object.type === 'label') return role === 'text' ? 'textColor' : role;
   if (role === 'fill') return object.type === 'clip' || object.type === 'wayfinder' || isShape(object) || (['text','file'].includes(object.type)||isStyledLink(object)) ? 'fill' : null;
-  if (role === 'stroke') return isShape(object) || isConnector(object) || (['text','file'].includes(object.type)||isStyledLink(object)) ? 'stroke' : null;
+  if (role === 'stroke') return object.type === 'wayfinder' || isShape(object) || isConnector(object) || (['text','file'].includes(object.type)||isStyledLink(object)) ? 'stroke' : null;
   return isShape(object) || (['text','file'].includes(object.type)||isStyledLink(object)) || (object.type==='link'&&!object.deskPath&&object.linkDisplay!=='qr') ? 'textColor' : null;
 }
 export function colorOperations(objects: DeskObject[], role: Role, color: string): Operation[] {
@@ -56,7 +56,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       components: { palette: false, preview: false, hue: false, opacity: false, interaction: {} },
       i18n: { 'ui:dialog': t('paint:colorPalette', { name: t(captions[role]) }), 'btn:swatch': t('paint:swatch') },
     });
-    const eligible = () => !options.commonOnly || objects.length < 2 || objects.every(o => propertyEditable(o, role === 'text' ? 'textColor' : role, objects, objects.length > 1));
+    const eligible = () => !options.commonOnly || objects.length < 2 || objects.every(o => field(o, role) !== null && propertyEditable(o, role === 'text' ? 'textColor' : role, objects, objects.length > 1));
     let openedSelection = '';
     const fingerprint = () => JSON.stringify(objects.map(o=>[o.id,o[role === 'text' ? 'textColor' : role]]).sort());
     const change = (color: string) => { if (!eligible() || openedSelection && openedSelection !== fingerprint()) { pickr.hide(); return; } apply(colorOperations(objects, role, color)); pickr.hide(); button.focus(); };
@@ -126,7 +126,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       const key = selected.map(o => o.id).join('|');
       if (key !== selection) controls.forEach(control => control.hide());
       objects = selected; selection = key;
-      container.hidden = !objects.some(o => isShape(o) || isConnector(o) || o.type === 'text' || o.type === 'file' || o.type === 'label' || o.type === 'wayfinder' || isStyledLink(o));
+      container.hidden = !objects.some(o => (options.roles ?? ['fill','stroke','text'] as Role[]).some(role => field(o,role) !== null));
       controls.forEach(control => control.sync());
     },
     destroy:()=>controls.forEach(control=>control.destroy()),

@@ -125,3 +125,64 @@ test('container settings and callout styles preserve individual content and surv
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('an open property preset cannot change a replacement selection or overwrite external field changes', {timeout:60_000}, async()=>{
+ const {page,call,close,errors}=await openTestDesk('property-preset-conflicts');
+ try {
+  await call('desk_execute',{operations:['a','b','c','d'].map((id,i)=>({kind:'add',object:{id,type:'text',text:id,x:i*250,fontSize:18+i*2}}))});
+  const menu=page.locator('#properties [name=fontSize]').locator('..').locator('.number-preset-menu');
+  const choice=(value:number)=>page.locator(`.number-preset-palette:popover-open [data-value="${value}"]`);
+  await call('desk_select',{ids:['a','b']});await menu.click();
+  await call('desk_select',{ids:['c','d']});await choice(48).click();
+  assert.equal((await call('desk_get',{id:'c'})).fontSize,22);assert.equal((await call('desk_get',{id:'d'})).fontSize,24);
+  await call('desk_select',{ids:['a','b']});await menu.click();
+  await call('desk_execute',{operations:[{kind:'update',id:'b',patch:{fontSize:30}}]});await choice(64).click();
+  assert.equal((await call('desk_get',{id:'a'})).fontSize,18);assert.equal((await call('desk_get',{id:'b'})).fontSize,30);
+  await menu.click();await call('desk_execute',{operations:[{kind:'update',id:'b',patch:{y:200}}]});await choice(48).click();
+  assert.equal((await call('desk_get',{id:'a'})).fontSize,48);assert.equal((await call('desk_get',{id:'b'})).fontSize,48);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('wayfinder stroke and clip fill colors apply to every supported selected object', {timeout:60_000}, async()=>{
+ const {page,call,close,errors}=await openTestDesk('property-color-targets');
+ try {
+  await call('desk_execute',{operations:[
+   {kind:'add',object:{id:'w',type:'wayfinder',x:200,y:100}},
+   {kind:'add',object:{id:'t',type:'text',text:'Text'}},
+   {kind:'add',object:{id:'c1',type:'clip',clipMembers:[],fill:'#ff0000'}},
+   {kind:'add',object:{id:'c2',type:'clip',clipMembers:[],fill:'#00ff00'}},
+  ]});
+  await call('desk_select',{ids:['w','t']});await page.locator('#color-controls [data-color-role=stroke]').click();
+  await page.locator('.palette-stroke.visible .pcr-swatches button:visible').first().click();
+  assert.equal((await call('desk_get',{id:'w'})).stroke,(await call('desk_get',{id:'t'})).stroke);
+  assert.notEqual((await call('desk_get',{id:'w'})).stroke,'#334155');
+  await call('desk_select',{ids:['c1','c2']});
+  const fill=page.locator('#color-controls [data-color-role=fill]');assert.equal(await fill.isVisible(),true);await fill.click();
+  await page.locator('.palette-fill.visible .pcr-swatches button:visible').first().click();
+  assert.equal((await call('desk_get',{id:'c1'})).fill,(await call('desk_get',{id:'c2'})).fill);
+  await call('desk_undo');assert.equal((await call('desk_get',{id:'c1'})).fill,'#ff0000');assert.equal((await call('desk_get',{id:'c2'})).fill,'#00ff00');
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('ruler-constrained coordinates are absent from multiple-selection properties', {timeout:60_000}, async()=>{
+ const {page,call,close,errors}=await openTestDesk('property-ruler-axis');
+ try {
+  await call('desk_execute',{operations:[
+   {kind:'add',object:{id:'p',type:'text',x:20,y:100}},
+   {kind:'add',object:{id:'t',type:'text',x:800,y:110}},
+   {kind:'add',object:{id:'r',type:'ruler',x:0,y:40,width:600,height:36,rulerMode:'free',rulerMembers:[{id:'p',side:'after'}]}},
+  ]});
+  await call('desk_select',{ids:['p','t']});
+  const x=page.locator('#properties [name=x]'),y=page.locator('#properties [name=y]');
+  assert.equal(await y.isVisible(),false);assert.equal(await x.isVisible(),true);
+  await x.fill('200');await x.press('Enter');assert.equal((await call('desk_get',{id:'p'})).x,200);assert.equal((await call('desk_get',{id:'t'})).x,200);
+  await call('desk_execute',{operations:[{kind:'update',id:'r',patch:{rulerMode:'gap'}}]});assert.equal(await x.isVisible(),false);
+  await call('desk_select',{ids:['p','r']});assert.equal(await x.isVisible(),true);assert.equal(await y.isVisible(),true);
+  const oldR=await call('desk_get',{id:'r'}),oldP=await call('desk_get',{id:'p'});
+  await y.fill(String(oldR.y+200));await y.press('Enter');
+  assert.equal((await call('desk_get',{id:'r'})).y,oldR.y+200);assert.equal((await call('desk_get',{id:'p'})).y,oldP.y+200);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

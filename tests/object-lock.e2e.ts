@@ -76,7 +76,8 @@ test('mouse lock controls, bottom-right badge and mixed selection protect geomet
     assert.equal((await call('desk_get', { id: 'a' })).x, 125);
     await page.locator('#property-lock').click();
     assert.equal((await call('desk_get', { id: 'a' })).locked, false);
-    assert.equal(await page.locator('[data-resize="a"]').count(), 1);
+    // Unlock restores the current eight-handle UI for a full-size shape.
+    assert.equal(await page.locator('[data-resize="a"]').count(), 8);
     assert.equal(await page.locator('[data-lock-badge="a"]').count(), 0);
     // Keyboard deletion remains deliberate and is not prohibited by the pointer lock.
     await page.locator('#mouse-lock').click(); await page.locator('#canvas').focus(); await page.keyboard.press('Delete');

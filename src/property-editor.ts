@@ -3,6 +3,7 @@ import { t } from './i18n';
 import type { Desk, DeskObject, Operation } from './model';
 import { syncPropertySelection, propertyValue, propertyFieldPatch } from './properties';
 
+import { setPresetGuard } from './number-presets';
 import { propertyEditable, propertyTargets } from './property-selection';
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -17,6 +18,22 @@ export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
   const baseValues = (key: string) => JSON.stringify(currentObjects().map(o => [o.id, propertyValue(o,key)]).sort());
   const drafts = new Map<Control, { selection: string; base: string; value: string }>();
   const composing = new Set<Control>();
+  let selectionEpoch = 0;
+  for (const input of form.elements) {
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) || !input.name) continue;
+    setPresetGuard(input, () => {
+      const epoch = selectionEpoch, selection = selectionKey(), base = baseValues(input.name);
+      return () => {
+        try {
+          if (epoch === selectionEpoch && selection === selectionKey()
+            && selection === JSON.stringify(desk.selected().slice().sort())
+            && base === baseValues(input.name)) return true;
+        } catch { /* A target was removed while the palette was open. */ }
+        report(t('editing:changedDraft'));
+        return false;
+      };
+    });
+  }
   function restore(input: Control) {
     drafts.delete(input);
     try { syncPropertySelection(form, currentObjects(), desk.snapshot()); for (const [control,draft] of drafts) if (!control.disabled) control.value=draft.value; } catch { /* Target was removed. */ }
@@ -30,7 +47,7 @@ export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
       const objects = currentObjects(), scene = desk.snapshot();
       if (JSON.stringify(desk.selected().slice().sort()) !== selectionKey()) throw new Error(t('editing:changedDraft'));
       if (draft && baseValues(input.name) !== draft.base) throw new Error(t('editing:changedDraft'));
-      if (!objects.every(o => propertyEditable(o,input.name,scene,objects.length>1))) throw new Error(t('editing:changedDraft'));
+      if (!propertyTargets(objects,input.name,scene).every(o => propertyEditable(o,input.name,scene,objects.length>1))) throw new Error(t('editing:changedDraft'));
       if (!input.checkValidity()) throw new Error(t('editing:invalidValue'));
       const operations: Operation[] = propertyTargets(objects,input.name,scene).flatMap(object => {
         const patch = propertyFieldPatch(input.name,input.value,object);
@@ -73,11 +90,11 @@ export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
   }, true);
   form.onsubmit = event => event.preventDefault();
   return {
-    clear() { shownIds = []; drafts.clear(); composing.clear(); },
+    clear() { selectionEpoch++; shownIds = []; drafts.clear(); composing.clear(); },
     sync(selected: DeskObject | DeskObject[]) {
       const objects = Array.isArray(selected) ? selected : [selected];
       const ids = objects.map(o=>o.id);
-      if (JSON.stringify(ids.slice().sort()) !== selectionKey()) { drafts.clear(); composing.clear(); }
+      if (JSON.stringify(ids.slice().sort()) !== selectionKey()) { selectionEpoch++; drafts.clear(); composing.clear(); }
       shownIds = ids;
       const active = document.activeElement;
       const caret = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement && active.type !== 'number'

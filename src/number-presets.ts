@@ -1,6 +1,13 @@
 import { t } from './i18n';
 import { uiText, uiAttribute, type UiKey } from './i18n/dom';
 
+type PresetInput = HTMLInputElement | HTMLSelectElement;
+// A Properties palette must keep the target/value snapshot from when it opened.
+const presetGuards = new WeakMap<PresetInput, () => () => boolean>();
+export function setPresetGuard(input: PresetInput, capture: () => () => boolean) {
+  presetGuards.set(input, capture);
+}
+
 export const numberPresets = {
   clipSize: [32,64,96],
   clipOffset: [0,16,32,64,128],
@@ -35,6 +42,7 @@ export function addPresetPalette(input: HTMLInputElement | HTMLSelectElement, va
   popup.append(heading, choices); document.body.append(popup);
   menu.setAttribute('aria-haspopup', 'dialog'); menu.setAttribute('aria-expanded', 'false');
   let anchorTop = 0, anchorLeft = 0;
+  let canApply = () => true;
   const hide = () => { if (popup.matches(':popover-open')) popup.hidePopover(); menu.setAttribute('aria-expanded', 'false'); };
   const choiceLabel = (value: string) => input.name === 'clipSize'
     ? t(value === '32' ? 'tools:small' : value === '64' ? 'tools:medium' : 'tools:large', { value })
@@ -46,7 +54,7 @@ export function addPresetPalette(input: HTMLInputElement | HTMLSelectElement, va
     choice.textContent = choiceLabel(value);
     choice.dataset.value = String(value);
     choice.onclick = () => {
-      if (input.disabled) { hide(); return; }
+      if (input.disabled || !canApply()) { hide(); return; }
       input.value = String(value);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -64,6 +72,7 @@ export function addPresetPalette(input: HTMLInputElement | HTMLSelectElement, va
     event.preventDefault();
     if (popup.matches(':popover-open')) { hide(); return; }
     if (input.disabled) return;
+    canApply = presetGuards.get(input)?.() ?? (() => true);
     const title = t('tools:presetTitle', { name: currentLabel() });
     menu.title = title; menu.setAttribute('aria-label', title); popup.setAttribute('aria-label', title);
     if (input.name === 'clipSize' || input.name === 'junctionRounding')
