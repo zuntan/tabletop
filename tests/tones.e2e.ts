@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {rm} from 'node:fs/promises';
+import {rm,writeFile} from 'node:fs/promises';
+import {Desk} from '../src/model';
+import {encodeDeskFile} from '../src/desk-file';
 import {openTestDesk} from './desk-browser';
 import {callTestTool} from './mcp-call';
 
@@ -83,4 +85,23 @@ test('staggered hearts connect across tile edges without clipped lobes',{timeout
   });
   assert.ok(pixels.every(p=>p.r<40),JSON.stringify(pixels));
  }finally{await close();}
+});
+
+test('new parts after Undo and future-default LOAD, pin series and desk references work after choosing a tone',{timeout:60_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('tone-default-creation');const futurePath='/tmp/tone-future-'+Date.now()+'.tabletop';
+ try{
+  await page.locator('#toolbar-tone').click();await page.locator('#tone-palette [data-tone="stars"]').click();await page.keyboard.press('Escape');
+  await call('desk_undo');assert.equal((await call('desk_settings')).defaults.tone,undefined);
+  await page.locator('[data-add="rect"]').click();await page.getByRole('button',{name:'矩形',exact:true}).click();let objects=(await call('desk_state')).objects;assert.equal(objects.at(-1).tone,undefined);
+  const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('tabletop.format-styles.v1')!).current);assert.equal(current.tone,undefined);
+  await page.locator('#toolbar-tone').click();await page.locator('#tone-palette [data-tone="hearts"]').click();await page.keyboard.press('Escape');
+  await call('desk_execute',{operations:[{kind:'series_add',series:{id:'extra',name:'Extra pins'}}]});assert.ok((await call('desk_settings')).series.some((s:any)=>s.id==='extra'));
+  await page.locator('#file-menu').click();await page.locator('#add-desk-link').click();await page.getByRole('textbox',{name:'机ファイルのパス',exact:true}).fill('/tmp/tone-reference.tabletop');await page.locator('[data-dialog-choice="accept"]').click();
+  await page.locator('.inline-editor').waitFor();await page.keyboard.press('Enter');
+  objects=(await call('desk_state')).objects;const ref=objects.find((o:any)=>o.deskPath==='/tmp/tone-reference.tabletop');assert.ok(ref);assert.equal(ref.tone,undefined);
+  const future=new Desk(),settings=future.settingsSnapshot();settings.defaults.tone='future-preset';future.replaceDocument({objects:[],settings});await writeFile(futurePath,await encodeDeskFile(future));
+  const summary=await call('desk_summary');await call('desk_load',{path:futurePath,confirm:true,expectedSessionId:summary.sessionId,expectedRevision:summary.revision});
+  await page.locator('[data-add="rect"]').click();await page.getByRole('button',{name:'矩形',exact:true}).click();objects=(await call('desk_state')).objects;assert.equal(objects.length,1);assert.equal(objects[0].tone,undefined);assert.equal((await call('desk_settings')).defaults.tone,'future-preset');
+  assert.deepEqual(errors,[]);
+ }finally{await close();await rm(futurePath,{force:true});}
 });

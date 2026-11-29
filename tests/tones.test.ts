@@ -37,3 +37,24 @@ test('palette order, target policy and staggered repeats match the agreed preset
  for(const type of ['line','label','clip','image','mermaid','wireloom','ruler','wayfinder'])assert.equal(toneTarget({type}),false);
  assert.equal(toneTarget({type:'link',deskPath:'/tmp/a.tabletop'}),false);assert.equal(toneTarget({type:'link',linkDisplay:'qr'}),false);
 });
+
+test('tone defaults do not block new pin series or desk references and unknown defaults do not block creation',async()=>{
+ const {creationFormat}=await import('../src/format-style');
+ for(const tone of ['none','stars'] as const){
+  const desk=new Desk();desk.execute({operations:[{kind:'defaults_update',patch:{tone}},{kind:'series_add',series:{id:'new-series',name:'Pins'}}]});
+  assert.equal('tone' in desk.settingsSnapshot().series.find(s=>s.id==='new-series')!,false);
+  const defaults=desk.settingsSnapshot().defaults;
+  const ref=creationFormat({tone},defaults,{type:'link',deskPath:'/tmp/ref.tabletop'});assert.equal(ref.tone,undefined);
+  desk.execute({operations:[{kind:'add',object:{id:'ref',type:'link',...ref,deskPath:'/tmp/ref.tabletop'}}]});assert.equal(desk.get('ref').tone,undefined);
+ }
+ const desk=new Desk();const settings=desk.settingsSnapshot();settings.defaults.tone='future-preset';desk.replaceDocument({objects:[],settings});
+ const appearance=creationFormat({tone:'hearts'},desk.settingsSnapshot().defaults,{type:'rect'});assert.equal(appearance.tone,undefined);
+ desk.execute({operations:[{kind:'add',object:{id:'rect',type:'rect',...appearance}}]});assert.equal(desk.get('rect').tone,undefined);assert.equal(desk.settingsSnapshot().defaults.tone,'future-preset');
+});
+
+test('new-object formatting follows absent tone defaults after Undo rather than retaining the previous preset',async()=>{
+ const {creationFormat}=await import('../src/format-style');
+ const desk=new Desk();desk.execute({operations:[{kind:'defaults_update',patch:{tone:'stars'}}]});const style={tone:'stars',padding:30};desk.undo();
+ const appearance=creationFormat(style,desk.settingsSnapshot().defaults,{type:'text'});assert.equal(appearance.tone,undefined);assert.equal(appearance.padding,30);
+ desk.execute({operations:[{kind:'add',object:{id:'fresh',type:'text',...appearance}}]});assert.equal(desk.get('fresh').tone,undefined);
+});

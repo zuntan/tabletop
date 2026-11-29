@@ -953,7 +953,7 @@ function newObject(type: DeskObject['type'], extra: Partial<DeskObject> = {}) {
   const center = newPartPoint();
   const object = objectSchema.parse({ id: `${type}-${randomUuid().slice(0, 8)}`, type, ...gridPosition(center),
     ...(isShapeType(type) ? { textFit: 'shrink' } : {}),
-    ...formatControls.appearance(type, desk.settingsSnapshot().defaults),
+    ...formatControls.appearance(type, desk.settingsSnapshot().defaults,extra),
     ...initialPartSize(type),
     ...(type === 'qrcode'?{text:t('creation:qrcode'),qrText:defaultQrText}:{}),
     ...(type === 'wireloom' ? {text:'Wireloom',wireloomSource:t('creation:wireloomSource')} : {}),

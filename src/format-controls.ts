@@ -1,9 +1,8 @@
-import {toneFamily} from './tones';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
 import type { Desk, Operation } from './model';
-import { formatDefaults, formatPatch, extractFormat, formatStorageKey, readFormatMemory, supportsFormat } from './format-style';
+import { creationFormat, formatDefaults, formatPatch, extractFormat, formatStorageKey, readFormatMemory, supportsFormat } from './format-style';
 import type { Appearance } from './settings';
 
 export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (operations: Operation[]) => void, report: (message: string, error?: boolean) => void) {
@@ -63,7 +62,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
   panel.addEventListener('keydown', event => event.stopPropagation());
   function update() {
     const defaults = desk.settingsSnapshot().defaults, serialized = JSON.stringify(defaults);
-    if (serialized !== lastDefaults) { lastDefaults = serialized; memory.current = { ...memory.current, ...defaults }; persist(); }
+    if (serialized !== lastDefaults) { lastDefaults = serialized; const {tone:_tone,...previous}=memory.current; memory.current = { ...previous, ...defaults }; persist(); }
     const selected = desk.selected().map(id => desk.get(id));
     for (const row of rows) {
       row.capture.disabled = selected.length !== 1 || !supportsFormat(selected[0]?.type);
@@ -71,5 +70,5 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       row.paste.title = row.index > 0 && !memory.slots[row.index - 1] ? t('paint:emptySlot') : t('paint:applyHint');
     }
   }
-  return { update, appearance(type: string, defaults: Appearance) { const result={ ...defaults, ...formatPatch(memory.current, type), ...formatDefaults(defaults) };if(!toneFamily({type}))delete result.tone;return result; } };
+  return { update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
 }

@@ -13,3 +13,7 @@ Format capture explicitly records `none` for solid sources; legacy saved slots w
 Verification: `tests/tones.test.ts` covers target policy, archive/copy/Undo, atomic rejection, defaults, format memory and preset order. `tests/tones.e2e.ts` covers both controls, mixed/unsupported selections, persistent palette, file format transfer, opacity pixel checks, resizing, transparent colors, URL/QR switching, cutout compensation and PNG/PDF export. Existing format, property, file and cutout tests provide regression coverage.
 
 A running MCP daemon needs restarting after this schema change before it accepts and saves tone-bearing desks. Save the existing desk before updating its browser bundle.
+
+## Code review follow-up
+
+Pin series creation filters tone out of desk defaults. New-object formatting uses the desk's current tone, explicitly discarding stale local values after Undo or LOAD, and checks desk-reference context before applying link styles. Unknown defaults remain stored but are not passed as explicit new-object presets. Legacy solid and unknown-ID cards are copied as explicit solid (`none`), preserving their displayed appearance even when the destination defaults use a pattern; unknown IDs remain on the originals. Palette refresh reads only selected objects and does not clone the whole scene.

@@ -113,7 +113,7 @@ export function nextNumber(objects: DeskObject[], series: Series): number {
 }
 export function creationAppearance(type: DeskObject['type'], defaults: Appearance, target:{type:string;deskPath?:string}={type}): Appearance {
   const {tone,...paint}=defaults;
-  return toneFamily(target)?{...paint,...(tone!==undefined?{tone}:{})}:paint;
+  return toneFamily(target)?{...paint,...(knownTone(tone)?{tone}:{})}:paint;
 }
 export function materializeLabels(objects: DeskObject[], settings: Settings): DeskObject[] {
   return objects.map(object => {
@@ -143,7 +143,7 @@ export function applySettingsOperation(operation: SettingsOperation, objects: De
     const fontSize = operation.series.fontSize ?? settings.defaults.fontSize;
     const format=operation.series.format??'decimal';
     const frame = tightFrame(fontSize, operation.series.shape ?? 'pin',[formatNumber(format,1),formatNumber(format,2)]);
-    settings.series.push(seriesSchema.parse({ ...settings.defaults, ...frame, ...operation.series }));
+    settings.series.push(seriesSchema.parse({ ...creationAppearance('label',settings.defaults), ...frame, ...operation.series }));
   } else if (operation.kind === 'series_update') {
     const index = settings.series.findIndex(series => series.id === operation.id);
     if (index < 0) throw new Error(`Unknown series: ${operation.id}`);

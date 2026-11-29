@@ -1,7 +1,6 @@
 import type {Desk,Operation} from './model';
 import {toneIds,toneTarget,knownTone,type ToneId} from './tones';
 import {toneSwatch} from './tone-drawing';
-import {propertyEditable} from './property-selection';
 import {t,languageChangeEvent} from './i18n';
 import './tone.css';
 
@@ -9,7 +8,7 @@ export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTML
  const panel=document.createElement('div');panel.id='tone-palette';panel.className='tone-palette';panel.popover='auto';panel.setAttribute('role','group');document.body.append(panel);
  const buttons=new Map<ToneId,HTMLButtonElement>();
  const selected=()=>desk.selected().map(id=>desk.get(id));
- const eligible=()=>{const objects=selected(),scene=desk.snapshot();return objects.filter(o=>toneTarget(o)&&propertyEditable(o,'tone',scene,objects.length>1));};
+ const eligible=()=>selected().filter(toneTarget);
  const ids=()=>desk.selected().join('\0');let opened='',invoker:'toolbar'|'properties'='toolbar';
  const controls=[['toolbar',toolbar],['properties',properties]].map(([place,container])=>{
   const parent=(container as HTMLElement).querySelector<HTMLElement>('[data-color-role$="fill"]')!.closest<HTMLElement>('.color-control')!;
@@ -30,7 +29,7 @@ export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTML
   panel.style.left=`${Math.max(8,Math.min(r.left,innerWidth-panel.offsetWidth-8))}px`;
   panel.style.top=`${Math.max(8,Math.min(r.bottom+5,innerHeight-panel.offsetHeight-8))}px`;
  }
- function current(){const objects=eligible();return objects.length?[...new Set(objects.map(o=>o.tone??'none'))]:[desk.settingsSnapshot().defaults.tone??'none'];}
+ function current(objects:ReturnType<typeof selected>){return objects.length?[...new Set(objects.map(o=>o.tone??'none'))]:[desk.settingsSnapshot().defaults.tone??'none'];}
  for(const id of toneIds){
   const button=document.createElement('button');button.type='button';button.dataset.tone=id;button.append(toneSwatch(id));
   button.onclick=()=>{
@@ -44,7 +43,7 @@ export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTML
   panel.append(button);buttons.set(id,button);
  }
  function update(){
-  const objects=selected(),targets=eligible(),values=current(),value=values.length===1?values[0]:'mixed';
+  const objects=selected(),targets=objects.filter(toneTarget),values=current(targets),value=values.length===1?values[0]:'mixed';
   for(const {place,trigger,preview,caption} of controls){
    const usable=place==='toolbar'?(!objects.length||targets.length>0):objects.length>0&&targets.length===objects.length;
    trigger.hidden=place==='properties'&&!usable;trigger.disabled=!usable;

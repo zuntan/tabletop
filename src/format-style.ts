@@ -1,4 +1,4 @@
-import {toneTarget,knownTone} from './tones';
+import {toneFamily,toneTarget,knownTone} from './tones';
 import {partialInputSchema} from './partial-input-schema';
 import { z } from 'zod';
 import {defaultReactionSize} from './reaction-values';
@@ -54,4 +54,12 @@ export function formatPatch(style: FormatStyle, type: string, object?:DeskObject
 export function formatDefaults(style: FormatStyle): Partial<Appearance> {
   return Object.fromEntries(Object.keys(appearanceSchema.shape).filter(key => style[key as keyof FormatStyle] !== undefined&&(key!=='tone'||knownTone(style.tone)))
     .map(key => [key, style[key as keyof FormatStyle]]));
+}
+
+/** New parts follow the current desk defaults; absent/unsupported tones never leak from local format memory. */
+export function creationFormat(style:FormatStyle,defaults:Appearance,target:{type:string;deskPath?:string;linkDisplay?:string}){
+  const result={...defaults,...formatPatch(style,target.type),...formatDefaults(defaults)};
+  if(toneFamily(target)&&knownTone(defaults.tone))result.tone=defaults.tone;
+  else delete result.tone;
+  return result;
 }

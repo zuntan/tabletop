@@ -125,3 +125,20 @@ test('remote paste uses an exact-token snapshot, remaps clip/file references and
  destination.undo();assert.equal(destination.snapshot().length,0);assert.deepEqual(destination.settingsSnapshot().series,defaults);
  cb.clear();assert.equal(cb.export(token),null);
 });
+
+test('legacy solid cards stay solid when pasted into desks with patterned creation defaults',()=>{
+ const source=new Desk();source.execute({operations:[{kind:'add',object:{id:'legacy',type:'text',text:'Solid'}}]});
+ assert.equal(source.get('legacy').tone,undefined);
+ const clipboard=new PartClipboard(),data=new ClipboardMap();clipboard.write(data,source.snapshot());
+ source.execute({operations:[{kind:'defaults_update',patch:{tone:'stars'}}]});const ids=clipboard.paste(source);assert.equal(source.get(ids[0]).tone,'none');assert.equal(source.get('legacy').tone,undefined);
+ const target=new Desk();target.execute({operations:[{kind:'defaults_update',patch:{tone:'hearts'}}]});const token=data.getData(partClipboardType);
+ const remote=new PartClipboard();const pasted=remote.pasteRemote(target,clipboard.export(token),token,{x:10,y:20});assert.equal(target.get(pasted[0]).tone,'none');assert.equal(target.settingsSnapshot().defaults.tone,'hearts');
+});
+
+test('future tone IDs remain on originals while same-tab and remote copies use their displayed solid fallback',()=>{
+ const source=new Desk();const original=part({id:'future',type:'text',tone:'future-preset',text:'Future'});source.replaceDocument({objects:[original],settings:source.settingsSnapshot()});
+ const cb=new PartClipboard(),data=new ClipboardMap();cb.write(data,source.snapshot());
+ const local=cb.paste(source);assert.equal(source.get(local[0]).tone,'none');assert.equal(source.get('future').tone,'future-preset');
+ const remoteDesk=new Desk();remoteDesk.execute({operations:[{kind:'defaults_update',patch:{tone:'stars'}}]});const token=data.getData(partClipboardType);
+ const remote=cb.pasteRemote(remoteDesk,cb.export(token),token,{x:10,y:10});assert.equal(remoteDesk.get(remote[0]).tone,'none');assert.equal(source.get('future').tone,'future-preset');
+});
