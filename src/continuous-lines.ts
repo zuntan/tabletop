@@ -6,16 +6,19 @@ import {gridPoint} from './grid';
 import type {GridSettings} from './grid-settings';
 import {fileFor} from './clear-files';
 import {randomUuid} from './portable-crypto';
+import {constrainLineAngle,acceptsLineAngle,type LineAngleConstraint} from './line-angle';
 
 export type LinePoint={point:Point;binding?:Binding|null;endpoint?:{id:string;side:'start'|'end'}};
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
-export function snapLinePoint(point:Point,scene:DeskObject[],zoom:number,grid:GridSettings,alt=false):LinePoint{
+export function snapLinePoint(raw:Point,scene:DeskObject[],zoom:number,grid:GridSettings,alt=false,angle?:LineAngleConstraint):LinePoint{
+ const point=angle?constrainLineAngle(angle.origin,raw,angle.step):raw;
  if(alt)return{point};
- const shape=snap(point,scene,18/zoom);
- const candidate=snapConnectorEndpoint(point,scene.filter(o=>!o.locked&&!fileFor(scene,o.id)),18/zoom,'');
+ const accept=angle?.step?(candidate:Point)=>acceptsLineAngle(angle.origin,raw,candidate,angle.step):undefined;
+ const shape=snap(point,scene,18/zoom,accept);
+ const candidate=snapConnectorEndpoint(point,scene.filter(o=>!o.locked&&!fileFor(scene,o.id)),18/zoom,'',undefined,accept);
  if(candidate&&(!shape||distance(point,candidate.point)<distance(point,shape.point)))return{point:candidate.point,endpoint:{id:candidate.object.id,side:candidate.side}};
  if(shape)return{point:shape.point,binding:shape.binding};
- return{point:grid.enabled?gridPoint(point,grid):point};
+ return{point:grid.enabled&&!angle?.step?gridPoint(point,grid):point};
 }
 function segmentDistance(p:Point,a:Point,b:Point){const dx=b.x-a.x,dy=b.y-a.y,length=dx*dx+dy*dy;if(!length)return distance(p,a);const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/length));return distance(p,{x:a.x+t*dx,y:a.y+t*dy});}
 export function simplifyStroke(points:Point[],zoom:number):Point[]{

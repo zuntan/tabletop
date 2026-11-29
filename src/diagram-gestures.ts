@@ -11,6 +11,7 @@ import type { DeskObject, Operation } from './model';
 import { endpoints, isConnector, resolveConnections, snap, type Point } from './geometry';
 import { gridPoint, gridMoveDelta } from './grid';
 import type { GridSettings } from './grid-settings';
+import {constrainLineAngle,acceptsLineAngle,type LineAngleStep} from './line-angle';
 
 export type Gesture = {
   mode: 'move' | 'resize' | 'callout' | 'start' | 'end' | 'pan' | 'marquee';
@@ -31,16 +32,21 @@ export type Gesture = {
   endpointMoved?: boolean;
   keyboard?: boolean;
   resizeHandle?: ResizeHandle;
+  angleStep?: LineAngleStep;
+  currentPoint?: Point;
 };
 /** Shared by endpoint preview highlights and the committed operation. */
 export function endpointSnap(gesture: Gesture, object: DeskObject, point: Point, zoom: number) {
   const side = gesture.mode === 'start' ? 'start' : 'end';
+  const raw=point,origin=endpoints(object)[side==='start'?'end':'start'],step=gesture.angleStep??0;
+  point=constrainLineAngle(origin,raw,step);
+  const accept=step?(candidate:Point)=>acceptsLineAngle(origin,raw,candidate,step):undefined;
   const sourceGroup = object[junctionField(side)];
   const objects = (gesture.snapScene ?? gesture.scene)
     .filter(o => o.id !== object.id && !clipFor(gesture.scene,o.id)?.clipMembers?.slice(1).includes(o.id))
     .map(o => pinScreenObject(o, zoom));
-  let shape = gesture.detach ? null : snap(point, objects, 18 / zoom);
-  let line = gesture.detach ? null : snapConnectorEndpoint(point, objects, 18 / zoom, object.id, sourceGroup ?? undefined);
+  let shape = gesture.detach ? null : snap(point, objects, 18 / zoom,accept);
+  let line = gesture.detach ? null : snapConnectorEndpoint(point, objects, 18 / zoom, object.id, sourceGroup ?? undefined,accept);
   if (line && (!shape || Math.hypot(point.x-line.point.x, point.y-line.point.y) < Math.hypot(point.x-shape.point.x, point.y-shape.point.y))) {
     shape = null;
     const targetGroup = line.object[junctionField(line.side)];
@@ -49,7 +55,8 @@ export function endpointSnap(gesture: Gesture, object: DeskObject, point: Point,
     const unique = [...new Map(members.map(m => [m.object.id + ':' + m.side, m])).values()];
     if (new Set(unique.map(m => m.object.id)).size !== unique.length) line = null;
   } else line = null;
-  return {objects, shape, line};
+  const position=line?.point??shape?.point??(gesture.grid&&!gesture.detach&&!step?gridPoint(point,gesture.gridSettings):point);
+  return {objects, shape, line, point, position};
 }
 export function gestureOperations(gesture: Gesture, point: Point, zoom: number): Operation[] {
   let dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
@@ -96,8 +103,7 @@ export function gestureOperations(gesture: Gesture, point: Point, zoom: number):
       const next = { x: points[side].x + dx, y: points[side].y + dy };
       const jf = junctionField(side), bf = bindingField(side);
       const sourceGroup = object[jf];
-      const {shape, line: candidate} = endpointSnap(gesture, object, next, zoom);
-      const position = candidate?.point ?? shape?.point ?? (gesture.grid ? gridPoint(next, gesture.gridSettings) : next);
+      const {shape, line: candidate,position} = endpointSnap(gesture, object, next, zoom);
       patch = side === 'start' ? { x: position.x, y: position.y } : { x2: position.x, y2: position.y };
       patch[bf] = candidate ? null : shape?.binding ?? null;
       if (gesture.detach) patch[jf] = null;

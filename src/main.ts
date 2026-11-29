@@ -1,4 +1,5 @@
 import { alignmentUnits } from './alignment';
+import {lineAngleStep} from './line-angle';
 import { createAlignmentPanel } from './alignment-panel';
 import {drawWireloomCard,renderWireloom} from './wireloom-card';
 import {resizeHandles, type ResizeHandle} from './resize-handles';
@@ -1181,6 +1182,7 @@ canvas.addEventListener('pointerdown', event => {
   } else { if (!extendSelection) desk.select([]); render(); mode = 'marquee'; }
   const scene = desk.snapshot();
   gesture = { mode, resizeHandle: target.closest('[data-resize-handle]')?.getAttribute('data-resize-handle') as ResizeHandle | undefined, start: p, screen: screen(event), originals: desk.selected().map(id => mode === 'callout' ? connectorForView(desk.get(id)) : desk.get(id)), scene, snapScene: scene.filter(pinIsVisible), preview: scene, revision: desk.revision, camera: { x: camera.x, y: camera.y }, additive, grid: gridEnabled, gridSettings: desk.settingsSnapshot().grid, anchorId: id ?? resize ?? calloutTip ?? undefined, detach: event.altKey };
+  gesture.angleStep=lineAngleStep(event);gesture.currentPoint=p;
   busy = true; canvas.setPointerCapture(event.pointerId); event.preventDefault(); canvas.focus();
 });
 function previewGesture(current: Gesture, point: { x: number; y: number }) {
@@ -1217,7 +1219,7 @@ function previewGesture(current: Gesture, point: { x: number; y: number }) {
   if (!current.detach && (current.mode === 'start' || current.mode === 'end')) {
     const pointOnLine = endpointDragPoint(current, point);
     const resolved = endpointSnap(current, current.originals[0], pointOnLine, camera.zoom);
-    drawSnapTargets(overlays, resolved.objects, pointOnLine, camera.zoom, resolved);
+    drawSnapTargets(overlays, resolved.objects, resolved.point, camera.zoom, resolved);
   }
 }
 canvas.addEventListener('pointermove', event => {
@@ -1226,6 +1228,7 @@ canvas.addEventListener('pointermove', event => {
   if (textSelection.isPending(event.pointerId)) return;
   if (!gesture) return;
   gesture.detach = event.altKey;
+  gesture.angleStep=lineAngleStep(event);gesture.currentPoint=world(event);
   if ((gesture.mode === 'start' || gesture.mode === 'end') && Math.hypot(world(event).x - gesture.start.x, world(event).y - gesture.start.y) * camera.zoom > 2) gesture.endpointMoved = true;
   const p = world(event), delta = { x: p.x - gesture.start.x, y: p.y - gesture.start.y };
   if (gesture.mode !== 'pan' && gesture.mode !== 'marquee') { previewGesture(gesture, p); return; }
@@ -1253,6 +1256,7 @@ function endGesture(event: PointerEvent, cancel = false) {
   if (current.mode === 'pan') { drawSelection(); return; }
   if (cancel) { render(); return; }
   current.detach = event.altKey;
+  current.angleStep=lineAngleStep(event);
   const p = world(event);
   if (current.mode !== 'marquee' && !gestureOperations(current, p, camera.zoom).length) {
     if (JSON.stringify(current.preview) !== JSON.stringify(current.scene)) render();
@@ -1278,6 +1282,13 @@ canvas.addEventListener('pointerup', event => endGesture(event));
 canvas.addEventListener('pointercancel', event => endGesture(event, true));
 canvas.addEventListener('lostpointercapture', event => { if (gesture) endGesture(event, true); });
 window.addEventListener('blur', () => { alignmentClick=undefined;space = false; if (gesture) { gesture = null; busy = false; render(); } });
+function updateEndpointAngleKeys(event:KeyboardEvent){
+  if(!['Control','Shift','Alt'].includes(event.key)||!gesture||!['start','end'].includes(gesture.mode))return;
+  gesture.angleStep=lineAngleStep(event);gesture.detach=event.altKey;
+  if(gesture.endpointMoved&&gesture.currentPoint)previewGesture(gesture,gesture.currentPoint);
+}
+window.addEventListener('keydown',updateEndpointAngleKeys);
+window.addEventListener('keyup',updateEndpointAngleKeys);
 let keyboardEdit:{edit:KeyboardGeometryEdit,revision:number}|undefined;
 function finishKeyboardEdit(){
   const current=keyboardEdit;if(!current)return;
