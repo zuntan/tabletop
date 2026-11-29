@@ -20,6 +20,7 @@ export function createEndpointPicker(select: HTMLSelectElement, label: string, s
     button.replaceChildren(sample(value), uiText(document.createElement('span'), names[value])); uiAttribute(button, 'aria-label', names[value]);
   }
   return () => {
+    if (select.dataset.mixed === 'true') { menu.removeAttribute('data-i18n'); menu.textContent = '---'; menu.title = t('shell:startMarker'); return; }
     const value = select.value as EndpointShape;
     menu.removeAttribute('data-i18n');
     menu.replaceChildren(sample(value), uiText(document.createElement('span'), names[value])); menu.title = `${t(side === 'start' ? 'shell:startMarker' : 'shell:endMarker')}: ${t(names[value])}`;

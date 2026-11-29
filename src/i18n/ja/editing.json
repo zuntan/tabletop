@@ -61,5 +61,6 @@
   "wireloomSource": "Wireloomソース",
   "diagramPreviewHold": "押している間だけ図を確認",
   "diagramPreview": "図のプレビュー",
-  "diagramPreviewDraft": "未確定の図のプレビュー"
+  "diagramPreviewDraft": "未確定の図のプレビュー",
+  "noCommonProperties": "共通の編集項目はありません"
 }

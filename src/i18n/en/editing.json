@@ -61,5 +61,6 @@
   "wireloomSource": "Wireloom source",
   "diagramPreviewHold": "Hold to preview the diagram",
   "diagramPreview": "Diagram preview",
-  "diagramPreviewDraft": "Draft diagram preview"
+  "diagramPreviewDraft": "Draft diagram preview",
+  "noCommonProperties": "No common editable properties"
 }

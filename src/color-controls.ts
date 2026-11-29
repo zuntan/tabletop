@@ -1,3 +1,4 @@
+import { propertyEditable } from './property-selection';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute, type UiKey } from './i18n/dom';
 import {swatches, recommendedSwatches, paletteColors} from './color-palettes';
@@ -30,7 +31,7 @@ export function colorOperations(objects: DeskObject[], role: Role, color: string
 }
 
 /** A thin adapter around Pickr's existing swatch picker, shared by all object types. */
-export function createColorControls(container: HTMLElement, apply: (operations: Operation[]) => void, prefix = '', options: { roles?: Role[]; names?: Partial<Record<Role, UiKey>>; allowTransparent?: boolean; popupContainer?:HTMLElement; paletteRole?: keyof typeof recommendedSwatches } = {}) {
+export function createColorControls(container: HTMLElement, apply: (operations: Operation[]) => void, prefix = '', options: { roles?: Role[]; names?: Partial<Record<Role, UiKey>>; allowTransparent?: boolean; popupContainer?:HTMLElement; paletteRole?: keyof typeof recommendedSwatches; commonOnly?: boolean } = {}) {
   let objects: DeskObject[] = [];
   let selection = '';
   const compact = !!container.closest('nav');
@@ -55,16 +56,19 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       components: { palette: false, preview: false, hue: false, opacity: false, interaction: {} },
       i18n: { 'ui:dialog': t('paint:colorPalette', { name: t(captions[role]) }), 'btn:swatch': t('paint:swatch') },
     });
-    const change = (color: string) => { apply(colorOperations(objects, role, color)); pickr.hide(); button.focus(); };
+    const eligible = () => !options.commonOnly || objects.length < 2 || objects.every(o => propertyEditable(o, role === 'text' ? 'textColor' : role, objects, objects.length > 1));
+    let openedSelection = '';
+    const fingerprint = () => JSON.stringify(objects.map(o=>[o.id,o[role === 'text' ? 'textColor' : role]]).sort());
+    const change = (color: string) => { if (!eligible() || openedSelection && openedSelection !== fingerprint()) { pickr.hide(); return; } apply(colorOperations(objects, role, color)); pickr.hide(); button.focus(); };
     const sync = () => {
-      const applicable = objects.flatMap(object => { const key = field(object, role); return key ? [object[key]] : []; });
+      const applicable = !eligible() ? [] : objects.flatMap(object => { const key = field(object, role); return key ? [object[key]] : []; });
       const unique = [...new Set(applicable)];
       const color = unique.length === 1 ? unique[0] : null;
       row.hidden = !applicable.length; button.disabled = !applicable.length;
       button.dataset.color = color ?? 'mixed';
       dot.style.backgroundColor = color ?? 'transparent';
-      dot.classList.toggle('transparent', color === 'transparent'); dot.classList.toggle('mixed', color === null);
-      value.textContent = color === 'transparent' ? t('paint:transparent') : color ?? t('paint:mixed');
+      dot.classList.toggle('transparent', color === 'transparent'); dot.classList.toggle('mixed', color === null && !options.commonOnly);
+      value.textContent = color === 'transparent' ? t('paint:transparent') : color ?? (options.commonOnly ? '#------' : t('paint:mixed'));
       button.title = t('paint:colorValue', { name: t(captions[role]), value: value.textContent });
       if (ready) {
         pickr.setColor(color === 'transparent' || !color ? null : color, true);
@@ -111,7 +115,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       popup.prepend(switches);pickr.on('show',updateMode);updateMode();
       sync();
     }).on('swatchselect', (color: Pickr.HSVaColor) => change(color.toHEXA().toString().slice(0, 7).toLowerCase()))
-      .on('show', () => button.setAttribute('aria-expanded', 'true'))
+      .on('show', () => { openedSelection = fingerprint(); button.setAttribute('aria-expanded', 'true'); })
       .on('hide', () => button.setAttribute('aria-expanded', 'false'));
     const translate = () => { sync(); const popup = document.querySelector<HTMLElement>(`.palette-${prefix}${role}`); if (popup) { popup.setAttribute('aria-label', t('paint:colorPalette', { name: t(captions[role]) })); popup.querySelectorAll<HTMLButtonElement>('.pcr-swatches button').forEach((swatch, i) => swatch.setAttribute('aria-label', `${t(captions[role])} ${swatches[i]}`)); } };
     document.addEventListener(languageChangeEvent, translate);
@@ -122,7 +126,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       const key = selected.map(o => o.id).join('|');
       if (key !== selection) controls.forEach(control => control.hide());
       objects = selected; selection = key;
-      container.hidden = !objects.some(o => isShape(o) || isConnector(o) || o.type === 'text' || o.type === 'file' || o.type === 'label' || o.type === 'wayfinder');
+      container.hidden = !objects.some(o => isShape(o) || isConnector(o) || o.type === 'text' || o.type === 'file' || o.type === 'label' || o.type === 'wayfinder' || isStyledLink(o));
       controls.forEach(control => control.sync());
     },
     destroy:()=>controls.forEach(control=>control.destroy()),

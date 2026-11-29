@@ -13,7 +13,7 @@
   "moons": "Moon phases",
   "placement": "Placement",
   "reactionPlacement": "Reaction placement",
-  "mixed": "Mixed",
+  "mixed": "---",
   "dated": "Add date",
   "withDate": " (dated)",
   "repeatStamp": "Apply stamp: {{name}}{{date}}",

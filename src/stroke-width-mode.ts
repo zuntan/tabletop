@@ -11,5 +11,5 @@ export function createStrokeWidthMode(input:HTMLInputElement,label:UiKey){
  const track=document.createElement('span');track.className='thinking-switch-track';track.setAttribute('aria-hidden','true');button.append(track);row.append(follow,button,fixed);input.after(row);
  button.onclick=()=>{input.value=String(input.value!=='true');input.dispatchEvent(new Event('change',{bubbles:true}));};
  button.onkeydown=e=>{if(e.key===' '||e.key==='Enter')e.stopPropagation();};
- return()=>{const on=input.value==='true';button.disabled=input.disabled;button.setAttribute('aria-checked',String(on));button.title=t(on?'authoring:fixedHint':'authoring:followHint');row.dataset.fixed=String(on);};
+ return()=>{const on=input.value==='true',mixed=input.dataset.mixed==='true';button.textContent=mixed?'---':'';if(!mixed)button.append(track);button.disabled=input.disabled;button.setAttribute('aria-checked',mixed?'mixed':String(on));button.title=t(on?'authoring:fixedHint':'authoring:followHint');row.dataset.fixed=String(on);};
 }

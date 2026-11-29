@@ -37,5 +37,5 @@ export function createTextFitPicker(select: HTMLSelectElement) {
   for (const button of choices.querySelectorAll<HTMLButtonElement>('button')) {
     const key = labels[button.dataset.value as keyof typeof labels]; uiText(button, key); uiAttribute(button, 'aria-label', key);
   }
-  return () => { uiText(menu, labels[select.value as keyof typeof labels] ?? 'shell:fixedText'); };
+  return () => { if (select.dataset.mixed === 'true') { menu.removeAttribute('data-i18n'); menu.textContent='---'; return; } uiText(menu, labels[select.value as keyof typeof labels] ?? 'shell:fixedText'); };
 }

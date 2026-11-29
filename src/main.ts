@@ -173,6 +173,7 @@ app.innerHTML = `
     <aside>
       <section id="series-panel" hidden></section>
       <section><h2 data-i18n="shell:selectionProperties"></h2><div id="selected-label" data-i18n="shell:nothingSelected"></div>
+        <small id="properties-empty" hidden data-i18n="editing:noCommonProperties"></small>
         <form id="properties" hidden>
           <label><span data-i18n="shell:startX"></span><input name="x" type="number" step="any"></label><label><span data-i18n="shell:startY"></span><input name="y" type="number" step="any"></label>
           <label hidden><span data-i18n="shell:endX"></span><input name="x2" type="number" step="any" disabled></label><label hidden><span data-i18n="shell:endY"></span><input name="y2" type="number" step="any" disabled></label>
@@ -276,8 +277,8 @@ $('#prop-head-selection').onclick=()=>{
   control.value=control.value==='head'?'normal':'head';
   control.dispatchEvent(new Event('change',{bubbles:true}));
 };
-const propertyEditor = createPropertyEditor(form, desk, (id, patch) => {
-  execute([{ kind: 'update', id, patch }]); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
+const propertyEditor = createPropertyEditor(form, desk, operations => {
+  execute(operations); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
 }, message => notify(message, true));
 addFormNumberPresets(form);
 const clipMenuUpdates = ([
@@ -300,7 +301,7 @@ const clipMenuUpdates = ([
       const [row,column]=positions[button.dataset.value!];button.style.gridRow=String(row);button.style.gridColumn=String(column);
     }
   }
-  return ()=>{const label=(labels as Record<string,string>)[input.value]??'';if(label.startsWith('shell:'))uiText(menu,label as UiKey);else{menu.removeAttribute('data-i18n');menu.textContent=label;}choices.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(input.value===button.dataset.value)));};
+  return ()=>{const label=(labels as Record<string,string>)[input.value]??'---';if(label.startsWith('shell:'))uiText(menu,label as UiKey);else{menu.removeAttribute('data-i18n');menu.textContent=label;}choices.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(input.value===button.dataset.value)));};
 });
 const updateStrokeWidthMode=createStrokeWidthMode(form.elements.namedItem('fixedWidth') as HTMLInputElement,'authoring:fixedLine');
 const updateConnectorLineStyle = createLineStylePicker(form.elements.namedItem('dash') as HTMLSelectElement);
@@ -370,7 +371,7 @@ let gesture: Gesture | null = null;
 const colorControls = createColorControls($('#color-controls'), operations => {
   if (busy || !operations.length) return;
   attempt(() => execute(operations));
-});
+}, '', { commonOnly: true });
 const editor = createInlineEditor($('#workspace'), viewport, (object, patch, fresh) => {
   execute([fresh ? { kind: 'add', object: { ...object, ...patch } } : { kind: 'update', id: object.id, patch }], fresh ? 'desk' : 'exact');
   if (fresh) desk.select([object.id]);
@@ -823,23 +824,25 @@ function render(rebuild = true) {
   formatControls.update();
   $('#selected-label').removeAttribute('data-i18n');
   $('#selected-label').textContent = ids.length ? t('shell:selected', { count: ids.length, ids: ids.join(', ') }) : t('shell:nothingSelected');
-  form.hidden = ids.length !== 1;
+  form.hidden = !ids.length;
   $<HTMLButtonElement>('#card-fit-text').hidden = true;
-  if (ids.length !== 1) propertyEditor.clear();
+  if (!ids.length) propertyEditor.clear();
+  if (ids.length) {
+    propertyEditor.sync(ids.map(id=>desk.get(id)));
+    clipMenuUpdates.forEach(update=>update());
+    updateConnectorLineStyle(); updateStrokeWidthMode(); updateStartMarker(); updateEndMarker(); updateCallout(); updateTextFit();
+  }
+  const noCommon = ids.length > 1 && ![...form.elements].some(input => input instanceof HTMLInputElement || input instanceof HTMLSelectElement ? !input.disabled : false);
+  $('#properties-empty').hidden = !noCommon;
   // Human measurement UI is paused; the read-only MCP tool remains available.
   $<HTMLButtonElement>('#text-measure').hidden = true;
   $('#text-measure-result').textContent = '';
   const link = $<HTMLAnchorElement>('#open-url'); link.hidden = true;
   if (ids.length === 1) {
     const object = desk.get(ids[0]);
-    propertyEditor.sync(object);
-    if(fileFor(renderedScene,object.id))for(const name of ['width','height',...(object.type==='file'?[]:['rulerMode','rulerMaterial','rulerThickness','x','y','x2','y2','calloutMode','clipOffset','clipOffsetMode','clipOffsetPercent','clipAnchor','clipSize','clipAutoSize','clipStyle'])]){const control=form.elements.namedItem(name) as HTMLInputElement|null;if(control)control.disabled=true;}
     const fitText=$<HTMLButtonElement>('#card-fit-text');
     fitText.hidden=object.type!=='text';
     fitText.disabled=object.type!=='text'||!!object.cutout||(form.elements.namedItem('height') as HTMLInputElement).disabled;
-    clipMenuUpdates.forEach(update=>update());
-    updateConnectorLineStyle();updateStrokeWidthMode();
-    updateStartMarker(); updateEndMarker(); updateCallout(); updateTextFit();
     if (object.url&&!object.deskPath) { link.href = object.url; link.hidden = false; }
   }
   lockControls.update([...new Set(ids.flatMap(id => fileGroup(renderedScene,id).map(object => object.id)))].map(id => desk.get(id)));
@@ -1249,7 +1252,7 @@ function finishKeyboardEdit(){
     $('#revision').textContent=`rev. ${desk.revision}`;
     $<HTMLButtonElement>('#undo').disabled=!desk.summary().canUndo;
     $<HTMLButtonElement>('#redo').disabled=!desk.summary().canRedo;
-    const ids=desk.selected();if(ids.length===1)propertyEditor.sync(desk.get(ids[0]));
+    const ids=desk.selected();if(ids.length)propertyEditor.sync(ids.map(id=>desk.get(id)));
     refreshHistory();
     notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
   }catch(error){render();notify(uiErrorMessage(error),true);}
