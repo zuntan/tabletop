@@ -1,3 +1,4 @@
+import {toneFamily} from './tones';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
@@ -27,7 +28,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       const operations: Operation[] = [];
       if (Object.keys(formatDefaults(style)).length) operations.push({ kind: 'defaults_update', patch: formatDefaults(style) });
       if (!capture) for (const object of objects) {
-        const patch = formatPatch(style, object.type);
+        const patch = formatPatch(style, object.type,object);
         if (Object.keys(patch).length) operations.push({ kind: 'update', id: object.id, patch });
       }
       if (operations.length) apply(operations);
@@ -70,5 +71,5 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       row.paste.title = row.index > 0 && !memory.slots[row.index - 1] ? t('paint:emptySlot') : t('paint:applyHint');
     }
   }
-  return { update, appearance(type: string, defaults: Appearance) { return { ...defaults, ...formatPatch(memory.current, type), ...formatDefaults(defaults) }; } };
+  return { update, appearance(type: string, defaults: Appearance) { const result={ ...defaults, ...formatPatch(memory.current, type), ...formatDefaults(defaults) };if(!toneFamily({type}))delete result.tone;return result; } };
 }

@@ -1,3 +1,5 @@
+import {createToneControls} from './tone-controls';
+import {toneFill,toneFillOpacity} from './tone-drawing';
 import { alignmentUnits } from './alignment';
 import {lineAngleStep} from './line-angle';
 import {connectorViewEndpoints} from './connector-view';
@@ -405,6 +407,10 @@ const formatControls = createFormatControls(desk, $('#authoring-tools'), operati
   if (busy || editor.isActive()) throw new Error(t('messages:finishFormat'));
   execute(operations); render();
 }, notify);
+const toneControls=createToneControls(desk,$('#authoring-tools'),$('#color-controls'),operations=>{
+  if(busy||gesture||editor.isActive())return;
+  attempt(()=>{execute(operations);render();});
+});
 const editActions = document.createElement('div'); editActions.className = 'toolbar-edit-actions';
 editActions.setAttribute('role', 'group'); uiAttribute(editActions,'aria-label','messages:editGroup');
 for (const [id, icon, label] of [['front', '▣↑', t('messages:front')], ['forward', '↑', t('messages:forward')], ['backward', '↓', t('messages:backward')], ['back', '▣↓', t('messages:back')]] as const) {
@@ -652,7 +658,7 @@ function drawObjectRaw(object: DeskObject) {
     drawConnector(group, object, camera.zoom, renderedRounding.get(object.id)); drawReactions(group, object, pinDescriptionVisible(object), camera.zoom);
     objectsLayer.append(group); return;
   }
-  const style = { fill: object.fill, 'fill-opacity': object.fillOpacity, stroke: object.stroke, 'stroke-width': object.strokeWidth };
+  const style = { fill: toneFill(group,object), 'fill-opacity': toneFillOpacity(object), stroke: object.stroke, 'stroke-width': object.strokeWidth };
   const shape = object.type === 'label' ? object.labelShape : object.type;
   if (shape === 'rect' || shape === 'roundedRect') group.append(svg('rect', { width: w, height: h,
     rx: shape === 'roundedRect' ? Math.min(object.cornerRadius, w / 2, h / 2) : 0, ...style }));
@@ -841,7 +847,7 @@ function render(rebuild = true) {
   reactionControls.update(ids.map(id => desk.get(id)));
   reactionSizeControls.update();
   stampControls.update(ids.map(id => desk.get(id)));
-  authoring.update();
+  authoring.update();toneControls.update();
   formatControls.update();
   $('#selected-label').removeAttribute('data-i18n');
   $('#selected-label').textContent = ids.length ? t('shell:selected', { count: ids.length, ids: ids.join(', ') }) : t('shell:nothingSelected');

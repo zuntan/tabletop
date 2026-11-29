@@ -1,3 +1,4 @@
+import {storedToneSchema,knownTone,toneFamily} from './tones';
 import { DeskError } from './desk-errors';
 import { orderObjects } from './stack-order';
 import {partialInputSchema} from './partial-input-schema';
@@ -99,6 +100,7 @@ const objectFields = z.object({
   endBinding: bindingSchema.nullable().optional(),
   width: dimension.default(180),
   height: dimension.default(100),
+  tone: storedToneSchema.optional(),
   fill: color.default('#dbeafe'),
   fillOpacity: z.number().finite().min(0).max(1).default(1),
   stroke: color.default('#334155'),
@@ -129,8 +131,8 @@ function normalizeLegacyConnector(input: unknown): unknown {
     endMarker: object.endMarker === undefined ? (object.type === 'arrow' ? 'arrow' : 'none') : object.endMarker };
 }
 export const objectSchema = z.preprocess(normalizeLegacyConnector, objectFields);
-export const patchSchema = partialInputSchema(objectFields.omit({ id: true, type: true }));
-const addObjectFields = partialInputSchema(objectFields).required({ id: true, type: true });
+export const patchSchema = partialInputSchema(objectFields.omit({ id: true, type: true })).extend({tone:storedToneSchema.refine((value):boolean=>knownTone(value),'Unknown tone preset').optional()});
+const addObjectFields = partialInputSchema(objectFields).extend({tone:storedToneSchema.refine((value):boolean=>knownTone(value),'Unknown tone preset').optional()}).required({ id: true, type: true });
 const addObjectSchema = addObjectFields.extend({ type: z.enum(['rect', 'roundedRect', 'ellipse', 'diamond', 'parallelogram', 'cylinder', 'document', 'cloud', 'line', 'arrow', 'text', 'image', 'svg', 'mermaid', 'wireloom', 'qrcode', 'prop', 'clip', 'ruler', 'file', 'web', 'link', 'label', 'wayfinder']) })
   .transform(object => normalizeLegacyConnector(object) as z.input<typeof addObjectFields>);
 export const operationSchema = z.discriminatedUnion('kind', [
@@ -170,6 +172,7 @@ type Entry = { replacement?:boolean; before: Snapshot; after: Snapshot; beforeSe
 
 function validateObject(object: unknown): DeskObject {
   const parsed = objectSchema.parse(object);
+  if(parsed.tone!==undefined&&!toneFamily(parsed))throw Error('Tone requires a shape, text, file or ordinary URL card');
   if(parsed.doodle){if(parsed.type!=='svg')throw Error('Doodle belongs only to SVG cards');parsed.src=doodleSource(parsed.doodle,parsed.width,Math.max(1,parsed.height-34));}
   if(parsed.type!=='line'&&parsed.fixedWidth!==undefined)throw new Error('Fixed width belongs only to lines');
   if(parsed.type!=='wayfinder'&&parsed.attachmentAnchor!==undefined)throw new Error('Attachment anchor belongs only to wayfinders');
@@ -328,7 +331,7 @@ export class Desk {
         if (operation.object.type === 'label') throw new Error('Use label_add to create a series label');
         if (batch.actor === 'human' && operation.object.type === 'clip' && operation.object.clipMembers?.some(id => after.find(object => object.id === id)?.locked))
           throw new DeskError('clipLockedMember');
-        after.push(validateObject({ ...creationAppearance(operation.object.type, afterSettings.defaults), ...(operation.object.type === 'clip' ? {fill:'#26313d',clipAutoSize:true} : {}), ...operation.object }));
+        after.push(validateObject({ ...creationAppearance(operation.object.type, afterSettings.defaults,operation.object), ...(operation.object.type === 'clip' ? {fill:'#26313d',clipAutoSize:true} : {}), ...operation.object }));
         continue;
       }
       const index = after.findIndex(o => o.id === operation.id);

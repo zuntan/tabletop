@@ -1,3 +1,4 @@
+import {toneTarget} from './tones';
 import type { DeskObject } from './model';
 import { objectPropertyNames } from './object-properties';
 import { isShapeType } from './shape-definitions';
@@ -15,7 +16,8 @@ export function propertyEditable(o: DeskObject, key: string, scene: DeskObject[]
   if (multiple && contents.has(key)) return false;
   const line = o.type === 'line';
   let applicable: boolean;
-  if (key === 'calloutMode') applicable = o.type === 'text';
+  if (key === 'tone') applicable=toneTarget(o);
+  else if (key === 'calloutMode') applicable = o.type === 'text';
   else if (key === 'textFit') applicable = isShapeType(o.type);
   else applicable = objectPropertyNames(o).includes(key as keyof DeskObject);
   if (!applicable) return false;

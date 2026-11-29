@@ -1,3 +1,4 @@
+import {toneTarget,knownTone} from './tones';
 import {partialInputSchema} from './partial-input-schema';
 import { z } from 'zod';
 import {defaultReactionSize} from './reaction-values';
@@ -31,9 +32,10 @@ export function readFormatMemory(value: string | null): FormatMemory {
 export function supportsFormat(type: string) { return type !== 'clip'; }
 export function formatKeys(type: string): (keyof FormatStyle)[] {
   if(type==='clip')return [];
-  return [...paintFormatKeys(type),'reactionSize','reactionPlacement','reactionFixed'];
+  return [...paintFormatKeys(type),...(toneTarget({type})?['tone' as const]:[]),'reactionSize','reactionPlacement','reactionFixed'];
 }
 function paintFormatKeys(type:string):(keyof FormatStyle)[]{
+  if(type==='file')return ['fill','fillOpacity','stroke','strokeWidth'];
   if(type==='link')return ['stickers','fill','fillOpacity','stroke','strokeWidth','fontSize','textColor','cornerRadius'];
   if (type === 'line') return ['stroke','strokeWidth','fixedWidth','dash','startMarker','endMarker','junctionRounding'];
   if (type !== 'text' && !isShapeType(type)) return stickerTarget({type}) ? ['stickers'] : [];
@@ -42,14 +44,14 @@ function paintFormatKeys(type:string):(keyof FormatStyle)[]{
     ...(type === 'roundedRect' ? ['cornerRadius'] as const : [])];
 }
 export function extractFormat(object: DeskObject): FormatStyle {
-  const defaults = { reactionSize:defaultReactionSize, reactionPlacement:defaultReactionPlacement, reactionFixed:false, fixedWidth:false, stickers: null, padding: 6, textFit: 'fixed', dash: 'solid', startMarker: 'none', endMarker: 'none', junctionRounding: 0 };
-  return styleSchema.parse(Object.fromEntries(formatKeys(object.type).map(key => [key, object[key as keyof DeskObject] ?? defaults[key as keyof typeof defaults]])));
+  const defaults = { reactionSize:defaultReactionSize, reactionPlacement:defaultReactionPlacement, reactionFixed:false, fixedWidth:false, tone:'none', stickers: null, padding: 6, textFit: 'fixed', dash: 'solid', startMarker: 'none', endMarker: 'none', junctionRounding: 0 };
+  return styleSchema.parse(Object.fromEntries(formatKeys(object.type).filter(key=>key!=='tone'||toneTarget(object)).map(key => [key, object[key as keyof DeskObject] ?? defaults[key as keyof typeof defaults]])));
 }
-export function formatPatch(style: FormatStyle, type: string): Partial<DeskObject> {
-  return Object.fromEntries(formatKeys(type).filter(key => style[key] !== undefined)
+export function formatPatch(style: FormatStyle, type: string, object?:DeskObject): Partial<DeskObject> {
+  return Object.fromEntries(formatKeys(type).filter(key => style[key] !== undefined&&(key!=='tone'||toneTarget(object??{type})&&knownTone(style.tone)))
     .map(key => [key, key === 'textFit' && style[key] === 'fixed' ? undefined : structuredClone(style[key])])) as Partial<DeskObject>;
 }
 export function formatDefaults(style: FormatStyle): Partial<Appearance> {
-  return Object.fromEntries(Object.keys(appearanceSchema.shape).filter(key => style[key as keyof FormatStyle] !== undefined)
+  return Object.fromEntries(Object.keys(appearanceSchema.shape).filter(key => style[key as keyof FormatStyle] !== undefined&&(key!=='tone'||knownTone(style.tone)))
     .map(key => [key, style[key as keyof FormatStyle]]));
 }

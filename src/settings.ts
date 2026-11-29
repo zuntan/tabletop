@@ -1,3 +1,4 @@
+import {storedToneSchema,knownTone,toneFamily} from './tones';
 import {partialInputSchema} from './partial-input-schema';
 import {MAX_OBJECTS} from './data-limits';
 import { z } from 'zod';
@@ -23,6 +24,7 @@ export const backgroundSchema = z.object({
   pointingColor: colorSchema.nullable().default(null),
 }).strict();
 export const appearanceSchema = z.object({
+  tone: storedToneSchema.optional(),
   fill: colorSchema.default('#dbeafe'),
   fillOpacity: z.number().finite().min(0).max(1).default(0.3),
   stroke: colorSchema.default('#334155'),
@@ -39,7 +41,7 @@ export const pinThreadSchema = z.object({
   dash: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
   fixedWidth:z.boolean().default(false),
 }).strict();
-export const seriesSchema = appearanceSchema.extend({
+export const seriesSchema = appearanceSchema.omit({tone:true}).extend({
   visibility: pinVisibilitySchema.default('all'),
   thread: z.preprocess(value => {
     // Early wallpaper builds accidentally wrote this background-only key into threads.
@@ -64,7 +66,7 @@ export const settingsOperations = [
   z.object({ kind: z.literal('grid_update'), patch: partialInputSchema(gridSettingsSchema) }).strict(),
   z.object({ kind: z.literal('background_update'), patch: partialInputSchema(backgroundSchema) }).strict(),
   z.object({ kind: z.literal('fonts_update'), patch: partialInputSchema(deskFontsSchema) }).strict(),
-  z.object({ kind: z.literal('defaults_update'), patch: partialInputSchema(appearanceSchema) }).strict(),
+  z.object({ kind: z.literal('defaults_update'), patch: partialInputSchema(appearanceSchema).extend({tone:storedToneSchema.refine((value):boolean=>knownTone(value),'Unknown tone preset').optional()}) }).strict(),
   z.object({ kind: z.literal('series_add'), series: partialInputSchema(seriesSchema).required({ id: true, name: true }) }).strict(),
   z.object({ kind: z.literal('series_update'), id: z.string(), patch: seriesPatchSchema }).strict(),
   z.object({ kind: z.literal('label_add'), id: z.string().min(1).max(100), seriesId: z.string(),
@@ -109,8 +111,9 @@ export function nextNumber(objects: DeskObject[], series: Series): number {
     ? Math.max(value, object.number ?? 0) : value, 0);
   return Math.min(max + 1, formatLimit(series.format));
 }
-export function creationAppearance(_type: DeskObject['type'], defaults: Appearance): Appearance {
-  return { ...defaults };
+export function creationAppearance(type: DeskObject['type'], defaults: Appearance, target:{type:string;deskPath?:string}={type}): Appearance {
+  const {tone,...paint}=defaults;
+  return toneFamily(target)?{...paint,...(tone!==undefined?{tone}:{})}:paint;
 }
 export function materializeLabels(objects: DeskObject[], settings: Settings): DeskObject[] {
   return objects.map(object => {

@@ -29,5 +29,22 @@
   "captureLabel": "Pick a style into {{name}}",
   "applyLabel": "Apply {{name}} style",
   "emptySlot": "No style saved yet",
-  "applyHint": "Apply to the selection and use for new items"
+  "applyHint": "Apply to the selection and use for new items",
+  "tone": "Tone",
+  "toneMixed": "Mixed tones",
+  "toneUnknown": "Unknown tone",
+  "tones": {
+    "none": "Solid",
+    "dots-fine": "Fine dots",
+    "dots-coarse": "Large dots",
+    "stars": "Stars",
+    "triangles": "Triangles",
+    "diamonds": "Diamonds",
+    "hearts": "Hearts",
+    "slash": "Thin diagonal lines",
+    "bold": "Thick diagonal lines",
+    "cross": "Diagonal grid",
+    "horizontal": "Horizontal lines",
+    "vertical": "Vertical lines"
+  }
 }
