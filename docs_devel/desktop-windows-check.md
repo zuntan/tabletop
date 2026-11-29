@@ -43,7 +43,7 @@ export XWIN_CACHE_DIR=/tmp/tabletop-windows-cross/xwin
 bash scripts/build-desktop-windows-cross.sh
 ```
 
-これらの一時ディレクトリは消えた場合に再構築が必要。スクリプト自体はツール導入やSDK取得を自動実行しない。
+これらの一時ディレクトリは消えた場合に再構築が必要。スクリプトはOSへのツール導入やrustup設定の変更を行わない。cargo-xwinはSDK未キャッシュ時に自動取得する。
 
 クロスビルドではcargo-xwinがCRTを設定するため、スクリプト内で `TAURI_CONFIG` の `build.windows.staticVCRuntime=false` を重ねる。今回、両者のUCRT除外指定が競合して基本関数が未解決になったための対応。通常のWindowsビルド用設定は変えず、既存のTAURI_CONFIGの他の項目も保持する。Rust側の `+crt-static` と、Tauri側の補助設定の無効化は別の指定である。
 
@@ -77,3 +77,16 @@ cargo build --release --locked --manifest-path src-tauri/Cargo.toml
 - [Windowsへのクロスビルド](https://v2.tauri.app/distribute/windows-installer/#build-windows-apps-on-linux-and-macos)
 - [cargo-xwin](https://github.com/rust-cross/cargo-xwin)
 - [TauriのWebDriver](https://v2.tauri.app/develop/tests/webdriver/)
+
+## 今回の試作成果物
+
+バイナリのソースコミットは `6e37959`。Rust 1.95.0、cargo-xwin 0.24.2、LLVM 18.1.3でクロスビルドした。
+
+- `release-artifacts/tabletop-desktop-windows-x64-prototype-6e37959.zip`
+- 同名の `.zip.sha256`
+
+ZIPにはexe（16,160,768バイト）、5オブジェクトの確認用机、Windows向けREADME、ビルド・確認手順、ライセンス資料を同梱。Rustの選択依存276クレートはCargo.lockのSHA-256に一致する原本アーカイブも含めた。個人の机、接続情報、Node.js、Windows SDK自体は含まない。
+
+確認用机は共通の保存・読込処理で往復検証済み。ZIPのCRC、exeの一致、Windowsのファイル名として使えない文字が含まれないことを検査した。ZIPに同梱したLLVM／クロスビルド環境はなく、手元のWindowsでexeを起動するだけならコンパイラは不要。
+
+この成果物はローカルの試作用で、リリース作成・タグ付け・GitHubへの公開は行っていない。Windows側の実機結果を受けてから次の判断をする。

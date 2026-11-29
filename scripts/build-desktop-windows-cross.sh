@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Requires an existing LLVM/cargo-xwin/MSVC Rust target setup; installs nothing.
+# Requires LLVM/cargo-xwin/MSVC Rust target setup; changes no system packages or rustup settings.
 set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
