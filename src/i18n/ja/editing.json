@@ -62,5 +62,23 @@
   "diagramPreviewHold": "押している間だけ図を確認",
   "diagramPreview": "図のプレビュー",
   "diagramPreviewDraft": "未確定の図のプレビュー",
-  "noCommonProperties": "共通の編集項目はありません"
+  "noCommonProperties": "共通の編集項目はありません",
+  "trim": {
+    "title": "トリム",
+    "fit": "全体表示",
+    "surface": "画像のトリム範囲",
+    "replace": "元のカードを置き換える",
+    "replaceHint": "ロック中・クリアファイル収納中は置き換えできません",
+    "confirm": "確定",
+    "execute": "実行",
+    "loading": "元画像を読み込んでいます…",
+    "hint": "ドラッグ：矩形 / Ctrl：正方形 / ホイール：拡大縮小 / 中ボタン：移動 / Ctrl+Z：トリムを戻す",
+    "changed": "元の画像が削除・変更されています。閉じて開き直してください。",
+    "loadFailed": "元画像を読み込めません。外部画像は読み取り許可が必要です。",
+    "tooLarge": "画像が大きすぎます。より小さい画像・範囲を指定してください。",
+    "outputFailed": "PNG画像を生成できませんでした。範囲を小さくして再試行してください。",
+    "replaceBlocked": "ロック中・収納中などのため置き換えできません。別カードとして作成してください。",
+    "generating": "原解像度でPNGを生成しています…",
+    "created": "トリム画像を作成しました：{{width}}×{{height}} px"
+  }
 }

@@ -1,3 +1,4 @@
+import {createImageTrim} from './image-trim-editor';
 import {createToneControls} from './tone-controls';
 import {toneFill,toneFillOpacity} from './tone-drawing';
 import { alignmentUnits } from './alignment';
@@ -377,6 +378,7 @@ function gridPosition(point: { x: number; y: number }) {
 let gesture: Gesture | null = null;
 let alignmentPanel: ReturnType<typeof createAlignmentPanel> | undefined;
 let textListPanel:ReturnType<typeof createTextListPanel>|undefined;
+let imageTrim:ReturnType<typeof createImageTrim>|undefined;
 let alignmentClick: {id:string;pointerId:number;x:number;y:number}|undefined;
 const colorControls = createColorControls($('#color-controls'), operations => {
   if (busy || !operations.length) return;
@@ -388,7 +390,7 @@ const editor = createInlineEditor($('#workspace'), viewport, (object, patch, fre
   render();
 }, () => drawSelection(), target => target instanceof Element && !!target.closest('#desk-menu, #desk-menu-panel'));
 const textSelection = createTextSelection(canvas, {
-  canStart: () => !busy && !gesture && !space && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen(),
+  canStart: () => !busy && !gesture && !space && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(),
   enter: (id, pointerId) => {
     if (editor.isActive() || gesture && gesture.mode !== 'move') return false;
     gesture = null; busy = false;
@@ -399,7 +401,7 @@ const textSelection = createTextSelection(canvas, {
   changed: () => drawSelection(),
 });
 const aiTextSelection = createAiTextSelection(desk, id => drawnNodes.get(id), textSelection,
-  () => !busy && !gesture && !textSelection.isInteracting() && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen() && !deskFiles.isBusy());
+  () => !busy && !gesture && !textSelection.isInteracting() && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen() && !deskFiles.isBusy());
 const authoring = createAuthoring(desk, $('#authoring-tools'), $('#series-panel'), $<HTMLButtonElement>('#numbering'), $<HTMLButtonElement>('#selection-mode'), (operations, selectId) => {
   if (!busy && !editor.isActive()) attempt(() => { execute(operations, selectId ? 'desk' : 'exact'); if (selectId) desk.select([selectId]); });
 }, newPartPoint,notify);
@@ -437,7 +439,7 @@ const lockControls = createLockControls($('#grid-snap'), form, () => {
 });
 const captureCamera=createCaptureCamera(desk,canvas,camera,()=>{cameraChanged();drawSelection();},id=>pinDescriptionVisible(desk.get(id)),notify);
 const captureButton=document.createElement('button');captureButton.id='camera-capture';captureButton.type='button';iconButton(captureButton,'▣',t('messages:camera'));$('#mouse-lock').after(captureButton);
-captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();captureCamera.open();};
+captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||imageTrim?.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();captureCamera.open();};
 $('#numbering-settings').after($('#label-descriptions'));
 $('main').append($('.toolbar-view'));
 const activityLed = createActivityLed($('footer'));
@@ -519,7 +521,7 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
   attempt(()=>execute([{kind:'grid_update',patch}]));
 }, () => !busy && !gesture && !editor.isActive() && !identityControls.isEditing()
-  && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen(), patch => {
+  && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(), patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
   attempt(() => {
     execute([{ kind: 'fonts_update', patch }]);
@@ -881,7 +883,7 @@ function render(rebuild = true) {
     });
   }
   fileCreate.disabled=!ids.length;
-  bhDelete.refresh();cutoutControls.update();
+  bhDelete.refresh();cutoutControls.update();imageTrim?.update();
   stickerControls.update();
   $('#object-list').replaceChildren();
   const listObjects = desk.snapshot().reverse().filter(objectListIncludes);
@@ -996,6 +998,11 @@ const cutoutControls=createCutoutControls($('#image'),form,()=>desk.selected().m
   if(busy||gesture||editor.isActive())return;
   attempt(()=>execute(operations));
 },id=>drawnNodes.get(id),notify);
+imageTrim=createImageTrim(desk,$('#cutout-create'),{
+  ready:()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
+  before:()=>{textSelection.exit();stopCamera();},
+  commit:(operations,id)=>{desk.execute({actor:'human',expectedRevision:desk.revision,snap:'exact',operations});desk.select([id]);render();},report:notify,
+});
 const stickerContainer=document.createElement('div');stickerContainer.id='sticker-toolbar';stampContainer.after(stickerContainer);
 const stickerControls=createStickerControls(form,()=>desk.selected().map(id=>desk.get(id)),operations=>{
   if(busy||gesture||editor.isActive())throw new Error(t('messages:finishStickers'));
@@ -1018,7 +1025,7 @@ $('#card-fit-text').onclick = () => {
   });
 };
 alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
-  ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive(),
+  ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive(),
   apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
   redraw:()=>drawSelection(),report:notify,
   measure:ids=>measureDeskText(desk,ids,id=>drawnNodes.get(id)).measurements,
@@ -1026,7 +1033,7 @@ alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
 app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();});
 textListPanel=createTextListPanel($('#panel-search'),desk,{
   node:id=>drawnNodes.get(id),objects:()=>renderedScene,
-  ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
+  ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
   show:()=>sidebarControls.show('search'),
   focus:id=>{desk.select([id]);render(false);return fitView([id],{});},
   cancelFocus:()=>cameraAnimator.cancel('Text list changed'),
@@ -1086,7 +1093,7 @@ function focusHumanSelection() { focusObjects(desk.selected()); }
 $('#fit').onclick = () => focusObjects(desk.selected().length ? desk.selected() : desk.pointed());
 let wayfinderRun=0;
 function beginWayfinder(raw:WayfinderStartInput){
-  if(busy||editor.isActive()||identityControls.isEditing()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||document.hidden)throw new Error('Human editing or hidden desk; no wayfinder movement was started');
+  if(busy||editor.isActive()||identityControls.isEditing()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||document.hidden)throw new Error('Human editing or hidden desk; no wayfinder movement was started');
   const input=wayfinderStartSchema.parse(raw),scene=desk.snapshot().map(connectorForView);
   const first=input.id?wayfinderRoute(scene,input.id):lineRoute(scene,input.lineId!,input.from!);
   const mode=input.mode??(input.id?desk.get(input.id).wayfinderMode:undefined)??'move';
@@ -1094,7 +1101,7 @@ function beginWayfinder(raw:WayfinderStartInput){
 }
 function startPinTravel(id:string,direction:'previous'|'next'){
   try{
-    if(busy||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||document.hidden)throw new Error(t('messages:finishTravel'));
+    if(busy||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||document.hidden)throw new Error(t('messages:finishTravel'));
     const pin=desk.get(id),series=pinSeriesMap.get(pin.seriesId!);if(pin.type!=='label'||!series)return;
     const target=pinNeighbours(desk.snapshot(),series,id)[direction];if(!target)return;
     launchNavigation({points:[pinRoot(pin),pinRoot(target)],lineIds:[],destinationId:target.id},'move',{pinId:id},desk.snapshot());
@@ -1327,7 +1334,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)finishKeybo
 window.addEventListener('pointerdown',finishKeyboardEdit,true);
 window.addEventListener('keydown', event => {
   if(keyboardEdit && (!event.key.startsWith('Arrow')||event.ctrlKey||event.metaKey))finishKeyboardEdit();
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()))return;
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
   if (editor.isActive()) return;
   if ((event.target as Element).closest('input,textarea,select') || colorControls.isOpen()) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
@@ -1387,7 +1394,7 @@ function clipboardTextTarget(target: EventTarget | null) {
     || target instanceof Element && !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 }
 for (const kind of ['copy', 'cut'] as const) window.addEventListener(kind, event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())){event.preventDefault();return;}
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (clipboardTextTarget(event.target) || !getSelection()?.isCollapsed || busy || gesture || !event.clipboardData) return;
   const scene=desk.snapshot();
   const selected=new Set(desk.selected().flatMap(id=>['clip','file','ruler'].includes(desk.get(id).type)?fileGroup(scene,id).map(o=>o.id):[id]));
@@ -1414,7 +1421,7 @@ async function pasteClipboard(content: ClipboardContent) {
     const revision=desk.revision,generation=desk.documentGeneration;
     let remote:unknown=null;
     try{remote=await recovery.clipboardRequest(token);}catch{/* Best effort: ordinary paste remains available. */}
-    if(desk.revision!==revision||desk.documentGeneration!==generation||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||editor.isActive()||identityControls.isEditing()||gesture)throw new Error(t('messages:pasteChanged'));
+    if(desk.revision!==revision||desk.documentGeneration!==generation||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||editor.isActive()||identityControls.isEditing()||gesture)throw new Error(t('messages:pasteChanged'));
     const parsed=clipboardTransferSchema.safeParse(remote);
     if(parsed.success&&parsed.data.token===token){
       const frames=parsed.data.objects.map(bounds),left=Math.min(...frames.map(b=>b.x)),top=Math.min(...frames.map(b=>b.y));
@@ -1467,7 +1474,7 @@ window.addEventListener('pointerdown', event => {
 }, true);
 window.addEventListener('keydown', () => { middleCanvasPaste = false; }, true);
 window.addEventListener('paste', event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())){event.preventDefault();return;}
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (middleCanvasPaste) { event.preventDefault(); return; }
   if (clipboardTextTarget(event.target) || busy || gesture || !event.clipboardData) return;
   const data = event.clipboardData;
@@ -1533,7 +1540,7 @@ async function connect(token: string, port: string, manual = false, host = '127.
       if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
       thinkingMode.assertAllowed(message.request?.method);
       if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
       if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
@@ -1644,9 +1651,9 @@ if (location.hash&&!standaloneStartup) {
   void connectUrl(initialUrl, false).catch(error => notify(uiErrorMessage(error), true));
 }
 const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add="line"]'),desk,world,()=>camera.zoom,
- ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
+ ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
-createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
+createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 
 if(pagesMode){

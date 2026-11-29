@@ -62,5 +62,23 @@
   "diagramPreviewHold": "Hold to preview the diagram",
   "diagramPreview": "Diagram preview",
   "diagramPreviewDraft": "Draft diagram preview",
-  "noCommonProperties": "No common editable properties"
+  "noCommonProperties": "No common editable properties",
+  "trim": {
+    "title": "Trim",
+    "fit": "Fit image",
+    "surface": "Image trim area",
+    "replace": "Replace original card",
+    "replaceHint": "Replacement is unavailable for locked or filed cards",
+    "confirm": "Confirm",
+    "execute": "Apply trim",
+    "loading": "Loading the original image…",
+    "hint": "Drag: rectangle / Ctrl: square / Wheel: zoom / Middle drag: pan / Ctrl+Z: undo trim",
+    "changed": "The original image was deleted or changed. Close and reopen the editor.",
+    "loadFailed": "Cannot read the original image. External images require cross-origin access.",
+    "tooLarge": "The image is too large. Use a smaller image or trim area.",
+    "outputFailed": "Could not generate the PNG. Try a smaller area.",
+    "replaceBlocked": "This card is locked, filed or otherwise unavailable for replacement. Create a separate card instead.",
+    "generating": "Generating the PNG at original resolution…",
+    "created": "Created trimmed image: {{width}}×{{height}} px"
+  }
 }

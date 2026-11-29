@@ -1,0 +1,17 @@
+#image-trim-editor { position:fixed; inset:0; margin:0; width:100vw; max-width:none; height:100dvh; max-height:none; box-sizing:border-box; padding:8px; border:0; background:var(--ui-panel,#f8fafc); color:var(--ui-text,#334155); }
+#image-trim-editor[open] { display:flex; flex-direction:column; gap:7px; }
+.image-trim-toolbar,.image-trim-footer { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.image-trim-toolbar strong { margin-right:10px; }
+.image-trim-toolbar button { padding:5px 9px; }
+#image-trim-size { margin-left:auto; font:13px monospace; }
+.image-trim-stage { flex:1; min-height:100px; overflow:hidden; background:#d5dbe4; }
+#image-trim-surface { display:block; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+#image-trim-status { font-size:12px; min-height:18px; }
+#image-trim-status:empty { display:none; }
+#image-trim-status.error { color:#dc2626; }
+.image-trim-hint { flex:1; font-size:11px; }
+.image-trim-footer label { display:flex; flex-direction:row; align-items:center; gap:5px; font-size:12px; }
+.image-trim-footer input { width:auto; }
+#image-trim-apply { min-width:86px; background:#2563eb; border-color:#2563eb; color:#fff; }
+:root[data-theme="dark"] #image-trim-editor button { background:var(--ui-input); border-color:var(--ui-border); color:var(--ui-text); }
+:root[data-theme="dark"] #image-trim-editor #image-trim-apply { background:#2563eb; color:#fff; }
