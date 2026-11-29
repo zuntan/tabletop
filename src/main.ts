@@ -106,6 +106,7 @@ import './activity-led.css';
 import { measureDeskText } from './text-measure';
 import './markdown.css';
 import { createSidebar } from './sidebar';
+import {createTextListPanel} from './text-list-panel';
 import './sidebar.css';
 import { selectedConnection } from './connection-creation';
 import { drawAiPointing } from './ai-pointing';
@@ -240,7 +241,7 @@ app.innerHTML = `
 `;
 translateUi(app);
 groupToolbar(app.querySelector<HTMLElement>('nav')!);
-createSidebar(app,!pagesMode);
+const sidebarControls=createSidebar(app,!pagesMode);
 const hintToggle=app.querySelector<HTMLButtonElement>('#hint-toggle')!;
 const operationHint=app.querySelector<HTMLElement>('#operation-hint')!;
 hintToggle.onclick=()=>{
@@ -373,6 +374,7 @@ function gridPosition(point: { x: number; y: number }) {
 }
 let gesture: Gesture | null = null;
 let alignmentPanel: ReturnType<typeof createAlignmentPanel> | undefined;
+let textListPanel:ReturnType<typeof createTextListPanel>|undefined;
 let alignmentClick: {id:string;pointerId:number;x:number;y:number}|undefined;
 const colorControls = createColorControls($('#color-controls'), operations => {
   if (busy || !operations.length) return;
@@ -722,6 +724,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
       if(source)drawStamp(source,object.cutout?cutoutSourceObject(object):object,compactStamp(object.id));
     }
   }
+  textListPanel?.refresh();
   alignmentPanel?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
@@ -1015,6 +1018,14 @@ alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
   measure:ids=>measureDeskText(desk,ids,id=>drawnNodes.get(id)).measurements,
 });
 app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();});
+textListPanel=createTextListPanel($('#panel-search'),desk,{
+  node:id=>drawnNodes.get(id),objects:()=>renderedScene,
+  ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
+  show:()=>sidebarControls.show('search'),
+  focus:id=>{desk.select([id]);render(false);return fitView([id],{});},
+  cancelFocus:()=>cameraAnimator.cancel('Text list changed'),
+  controls:textSelection,report:notify,
+});
 
 $('#text-measure').onclick = () => {
   try {
@@ -1516,9 +1527,9 @@ async function connect(token: string, port: string, manual = false, host = '127.
       if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
       thinkingMode.assertAllowed(message.request?.method);
       if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
-      if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
+      if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
       if (['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'point', 'load_document', 'fit', 'camera_move', 'wayfinder_start', 'ui_set'].includes(message.request.method)) objectAnimator.finish();
       const beforeMove = message.request.method === 'execute' ? desk.snapshot() : null;
@@ -1528,6 +1539,7 @@ async function connect(token: string, port: string, manual = false, host = '127.
       let result = dispatch(desk, message.request, cameraControls, ids => measureDeskText(desk, ids, id => drawnNodes.get(id)), { get: () => ({ theme: getUiTheme() }), set: setUiTheme }, renderMermaid, scale => rasterPointedCard(desk, id => drawnNodes.get(id), scale),text=>renderQrCode(text,getUiLanguage()),{
         wireloom: renderWireloom,
         textSelection: aiTextSelection,
+        textList: textListPanel,
         pdf:async()=>{
           const r=await deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));
           if(r.bytes.length>MAX_PDF_EXPORT_BYTES)throw new Error('PDF exceeds 250MB');

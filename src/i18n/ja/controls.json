@@ -43,7 +43,8 @@
     "objects": "オブジェクト",
     "history": "履歴",
     "connection": "接続",
-    "alignment": "整列"
+    "alignment": "整列",
+    "search": "検索"
   },
   "categories": {
     "files": "クリアファイル",
@@ -98,5 +99,23 @@
       "size": "サイズを合わせました",
       "fit": "枠を文字に合わせました"
     }
+  },
+  "search": {
+    "title": "検索・文字リスト",
+    "query": "検索する文字列",
+    "submit": "検索",
+    "clear": "クリア",
+    "body": "本文",
+    "deleted": "削除済み",
+    "searching": "検索中…",
+    "truncated": "先頭200件を表示しています。検索条件を絞ってください。",
+    "empty": "該当する項目はありません。",
+    "hint": "文字列を入力し、Enterまたは検索ボタンで実行します。",
+    "focusFailed": "カードへ移動できませんでした。",
+    "busy": "編集中の操作を終えてから、リストを変更してください。",
+    "results_one": "{{count}}件",
+    "results_other": "{{count}}件",
+    "cards_one": "{{count}}枚のカード",
+    "cards_other": "{{count}}枚のカード"
   }
 }

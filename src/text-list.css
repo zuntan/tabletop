@@ -1,0 +1,21 @@
+#text-list-controls h2 { margin: 0 0 10px; }
+.text-list-search { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+.text-list-search input { min-width: 0; width: 100%; font-size: 12px; padding: 6px; }
+.text-list-search button,#text-list-clear { padding: 5px 8px; font-size: 11px; }
+.text-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0; }
+#text-list-heading { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+#text-list-count,#text-list-notice { font-size: 11px; color: var(--ui-muted,#64748b); }
+#text-list-notice { margin: 7px 0; }
+.text-list-results { display: flex; flex-direction: column; gap: 5px; }
+.text-list-row { width: 100%; min-width: 0; padding: 7px 8px; text-align: left; font-size: 12px; background: var(--ui-surface,#fff); }
+#text-list-results .text-list-row:hover:not(:disabled):not([aria-current="true"]) { background: #f1f5f9; border-color: #cbd5e1; }
+#text-list-results .text-list-row[aria-current="true"] { background: #eff6ff; border-color: #60a5fa; }
+.text-list-meta { display: flex; align-items: baseline; gap: 5px; margin-bottom: 4px; }
+.text-list-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10px monospace; color: var(--ui-muted,#64748b); }
+.text-list-kind { flex: none; font-size: 10px; color: var(--ui-muted,#64748b); }
+.text-list-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; white-space: normal; line-height: 1.5; }
+.text-list-snippet mark { color: #243247; background: #fde68a; border-radius: 2px; padding: 0 1px; }
+.text-list-row[data-kind="mermaid"] .text-list-snippet,.text-list-row[data-kind="wireloom"] .text-list-snippet { font-family: monospace; }
+.text-list-row:disabled { opacity: .55; cursor: default; }
+:root[data-theme="dark"] #app #text-list-results .text-list-row[aria-current="true"] { background: #172c46; border-color: #60a5fa; }
+:root[data-theme="dark"] #app #text-list-results .text-list-row:hover:not(:disabled):not([aria-current="true"]) { background: var(--ui-hover); border-color: var(--ui-border); }

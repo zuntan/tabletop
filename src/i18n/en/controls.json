@@ -43,7 +43,8 @@
     "objects": "Objects",
     "history": "History",
     "connection": "AI",
-    "alignment": "Align"
+    "alignment": "Align",
+    "search": "Search"
   },
   "categories": {
     "files": "Clear folders",
@@ -98,5 +99,23 @@
       "size": "Sizes matched",
       "fit": "Frames fitted to text"
     }
+  },
+  "search": {
+    "title": "Search and text list",
+    "query": "Search text",
+    "submit": "Search",
+    "clear": "Clear",
+    "body": "Text",
+    "deleted": "Deleted",
+    "searching": "Searching…",
+    "truncated": "Showing the first 200 results. Refine your search.",
+    "empty": "No results.",
+    "hint": "Enter text and press Enter or Search.",
+    "focusFailed": "Could not focus the card.",
+    "busy": "Finish the current editing action before changing the list.",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results",
+    "cards_one": "{{count}} card",
+    "cards_other": "{{count}} cards"
   }
 }
