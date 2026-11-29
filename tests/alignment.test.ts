@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Desk, type Operation } from '../src/model';
 import {alignmentUnits,alignmentBox,planAlignment} from '../src/alignment';
+import {anchorPoint} from '../src/geometry';
 function setup(operations:Operation[]){const d=new Desk();d.execute({snap:'exact',operations});return d;}
 const cards:Operation[]=[
  {kind:'add',object:{id:'a',type:'text',x:0,y:100,width:100,height:100,text:'A',callout:{x:-500,y:-500}}},
@@ -64,13 +65,154 @@ test('a complete clear file translates once and preserves explicit edits under a
  const q=apply(d,'left',['file','c']);assert.equal(q.failed,false);assert.equal(d.get('file').locked,true);
 });
 
+test('indirectly connected reference skips only the cards that would move it',()=>{
+ const d=setup([...cards,
+  {kind:'label_add',id:'pin-a',seriesId:'series-1',x:0,y:0},
+  {kind:'label_add',id:'pin-c',seriesId:'series-1',x:0,y:0},
+  {kind:'update',id:'pin-a',patch:{attachment:{objectId:'a',anchor:'top'}}},
+  {kind:'update',id:'pin-c',patch:{attachment:{objectId:'c',anchor:'top'}}},
+  {kind:'add',object:{id:'reference',type:'line',x:0,y:0,x2:100,y2:0,
+   startBinding:{objectId:'pin-a',anchor:'center'},endBinding:{objectId:'pin-c',anchor:'center'}}},
+ ]);
+ const before=d.snapshot(),reference=d.get('reference'),revision=d.revision;
+ const p=apply(d,'left',['a','b','c','reference'],'reference');
+ assert.equal(p.failed,false);assert.equal(p.skipped,2);assert.equal(p.processed,1);
+ assert.deepEqual(p.operations.map(op=>'id' in op?op.id:undefined),['b']);
+ assert.equal(d.get('b').x,alignmentBox(reference).x);
+ for(const id of ['a','c','pin-a','pin-c','reference'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ assert.equal(d.revision,revision+1);d.undo();assert.deepEqual(d.snapshot(),before);
+});
+
 test('a locked clip is skipped while an independent target can still align',()=>{
  const d=setup([...cards,{kind:'add',object:{id:'clip',type:'clip',clipMembers:['a','b']}},{kind:'update',id:'clip',patch:{locked:true}}]);
  const p=apply(d,'left',['clip','c']);assert.equal(p.failed,false);assert.equal(p.skipped,1);
+});
+
+for(const withReference of [true,false])test(`alignment preserves bindings at a filed junction (${withReference?'fixed reference':'selection bounds'})`,()=>{
+ const d=setup([
+  ...['a','c','ok'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:[0,700,400][i],y:100,width:100,height:100}})),
+  {kind:'label_add',id:'pa',seriesId:'series-1',x:0,y:0},
+  {kind:'label_add',id:'pc',seriesId:'series-1',x:0,y:0},
+  {kind:'update',id:'pa',patch:{attachment:{objectId:'a',anchor:'top'}}},
+  {kind:'update',id:'pc',patch:{attachment:{objectId:'c',anchor:'top'}}},
+ ]);
+ const s=anchorPoint(d.get('pa'),'center'),e=anchorPoint(d.get('pc'),'center');
+ d.execute({snap:'exact',operations:[
+  {kind:'add',object:{id:'frozen',type:'line',x:s.x,y:s.y,x2:10,y2:10,startJunction:'j'}},
+  {kind:'add',object:{id:'file',type:'file',x:-30,y:-30,width:200,height:200,fileMembers:['frozen']}},
+  {kind:'add',object:{id:'ref',type:'line',x:s.x,y:s.y,x2:e.x,y2:e.y,startJunction:'j',
+   startBinding:{objectId:'pa',anchor:'center'},endBinding:{objectId:'pc',anchor:'center'}}},
+ ]});
+ const before=d.snapshot(),revision=d.revision;
+ const p=apply(d,withReference?'left':'right',withReference?['a','c','ok','ref']:['a','c','ok'],withReference?'ref':undefined);
+ assert.equal(p.failed,false);assert.equal(p.skipped,withReference?2:1);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['ok']);
+ assert.equal(d.get('ok').x,withReference?s.x:700);
+ for(const id of ['a','c','pa','pc','ref','frozen','file'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ assert.equal(d.revision,revision+1);d.undo();assert.deepEqual(d.snapshot(),before);
 });
 
 test('already-aligned geometry and unchanged sizes are normal no-ops without new history',()=>{
  const d=setup(cards.map(op=>op.kind==='add'?{...op,object:{...op.object,x:.1,width:200}}:op));
  const rev=d.revision,p=apply(d,'left'),q=apply(d,'width');
  assert.equal(p.failed,false);assert.equal(p.operations.length,0);assert.equal(q.operations.length,0);assert.equal(d.revision,rev);
+});
+
+for(const action of ['centers-x','gaps-x'] as const)for(const count of [3,4])
+test(`${action} recalculates spacing and minimum count after excluding a relationship-changing target (${count})`,()=>{
+ const d=setup(['a','b','c','d'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:[0,100,360,900][i],y:0,width:100,height:100}})));
+ d.execute({snap:'exact',operations:[
+  {kind:'add',object:{id:'line',type:'line',x:150,y:0,x2:280,y2:80,startBinding:{objectId:'b',anchor:'top'}}},
+  {kind:'add',object:{id:'file',type:'file',x:120,y:-40,width:200,height:200,fileMembers:['line']}},
+ ]});
+ const before=d.snapshot(),revision=d.revision;
+ const p=apply(d,action,count===4?['a','b','c','d']:['a','b','d']);
+ assert.equal(p.skipped,1);assert.deepEqual(d.get('line'),before.find(o=>o.id==='line'));
+ if(count===4){
+  assert.equal(p.failed,false);assert.equal(p.processed,3);assert.equal(d.get('c').x,450);
+  assert.equal(d.get('a').x,0);assert.equal(d.get('b').x,100);assert.equal(d.get('d').x,900);
+  assert.equal(d.revision,revision+1);d.undo();assert.deepEqual(d.snapshot(),before);
+ }else{
+  assert.equal(p.failed,true);assert.equal(p.processed,0);assert.equal(p.operations.length,0);
+  assert.equal(d.revision,revision);assert.deepEqual(d.snapshot(),before);
+ }
+});
+
+test('safe targets that share a junction move together when an unrelated unsafe target is excluded',()=>{
+ const d=setup(['ref','a','b','c','ok'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:[0,100,100,300,500][i],y:0,width:100,height:100}})));
+ d.execute({snap:'exact',operations:[
+  ...['a','b','c'].map(id=>({kind:'add' as const,object:{id:'l'+id,type:'line' as const,x:d.get(id).x+50,y:0,x2:280,y2:80,
+   startBinding:{objectId:id,anchor:'top' as const},...(id!=='c'?{startJunction:'joint'}:{})}})),
+  {kind:'add',object:{id:'file',type:'file',x:250,y:-40,width:200,height:200,fileMembers:['lc']}},
+ ]});
+ const before=d.snapshot(),p=apply(d,'left',['ref','a','b','c','ok'],'ref');
+ assert.equal(p.failed,false);assert.equal(p.skipped,1);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['a','b','ok']);
+ for(const id of ['a','b','ok'])assert.equal(d.get(id).x,0);
+ for(const id of ['la','lb','lc'])assert.deepEqual(d.get(id).startBinding,before.find(o=>o.id===id)!.startBinding);
+ assert.deepEqual(d.get('c'),before.find(o=>o.id==='c'));d.undo();assert.deepEqual(d.snapshot(),before);
+});
+
+test('fixed reference line cannot flip endpoints inside the same bounding rectangle',()=>{
+ const d=setup([
+  {kind:'add',object:{id:'a',type:'rect',x:-100,y:0,width:200,height:100}},
+  {kind:'add',object:{id:'b',type:'rect',x:100,y:200,width:100,height:100}},
+  {kind:'add',object:{id:'ok',type:'rect',x:500,y:400,width:100,height:100}},
+  {kind:'label_add',id:'pa',seriesId:'series-1',x:0,y:0},
+  {kind:'label_add',id:'pb',seriesId:'series-1',x:0,y:0},
+  {kind:'update',id:'pa',patch:{attachment:{objectId:'a',anchor:'top'}}},
+  {kind:'update',id:'pb',patch:{attachment:{objectId:'b',anchor:'left'}}},
+  {kind:'add',object:{id:'ref',type:'line',x:0,y:0,x2:100,y2:100,
+   startBinding:{objectId:'pa',anchor:'center'},endBinding:{objectId:'pb',anchor:'center'}}},
+ ]);
+ const before=d.snapshot(),p=apply(d,'left',['ref','a','b','ok'],'ref');
+ assert.equal(p.failed,false);assert.equal(p.skipped,2);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['ok']);assert.equal(d.get('ok').x,0);
+ for(const id of ['a','b','pa','pb','ref'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ d.undo();assert.deepEqual(d.snapshot(),before);
+});
+
+test('independent targets still align when several coupled targets must be excluded together',()=>{
+ const d=setup(['a','b','ok'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:i===2?500:100,y:0,width:100,height:100}})));
+ d.execute({snap:'exact',operations:['la','lb','ref'].map((id,i)=>({kind:'add' as const,object:{
+  id,type:'line' as const,x:150,y:0,x2:40,y2:80,startJunction:'j',
+  ...(i<2?{startBinding:{objectId:i===0?'a':'b',anchor:'top' as const}}:{}),
+ }}))});
+ const before=d.snapshot(),revision=d.revision,p=apply(d,'left',['ref','a','b','ok'],'ref');
+ assert.equal(p.failed,false);assert.equal(p.skipped,2);assert.equal(p.processed,1);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['ok']);assert.equal(d.get('ok').x,40);
+ for(const id of ['a','b','la','lb','ref'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ assert.equal(d.revision,revision+1);d.undo();assert.deepEqual(d.snapshot(),before);
+});
+
+test('fallback preserves an independent safe junction group while excluding an unsafe group',()=>{
+ const d=setup(['a','b','c','d','ok'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:[100,100,300,300,500][i],y:0,width:100,height:100}})));
+ d.execute({snap:'exact',operations:[
+  ...['a','b','c','d'].map((id,i)=>({kind:'add' as const,object:{id:'l'+id,type:'line' as const,x:i<2?150:350,y:0,x2:40,y2:80,
+   startBinding:{objectId:id,anchor:'top' as const},startJunction:i<2?'j':'k'}})),
+  {kind:'add',object:{id:'ref',type:'line',x:150,y:0,x2:40,y2:80,startJunction:'j'}},
+ ]});
+ const before=d.snapshot(),p=apply(d,'left',['ref','a','b','c','d','ok'],'ref');
+ assert.equal(p.failed,false);assert.equal(p.skipped,2);assert.equal(p.processed,3);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['c','d','ok']);
+ for(const id of ['c','d','ok'])assert.equal(d.get(id).x,40);
+ for(const id of ['la','lb','lc','ld'])assert.deepEqual(d.get(id).startBinding,before.find(o=>o.id===id)!.startBinding);
+ for(const id of ['a','b','ref'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ d.undo();assert.deepEqual(d.snapshot(),before);
+});
+
+test('an unselected free ruler does not couple independent movement along its axis',()=>{
+ const d=setup([
+  ...['a','b','ok'].map((id,i)=>({kind:'add' as const,object:{id,type:'rect' as const,x:i===2?500:100,y:36,width:100,height:100}})),
+  {kind:'add',object:{id:'ruler',type:'ruler',x:0,y:0,width:800,height:36,rulerMode:'free',rulerMembers:['a','b','ok'].map(id=>({id,side:'after' as const}))}},
+ ]);
+ d.execute({snap:'exact',operations:['la','lb','ref'].map((id,i)=>({kind:'add' as const,object:{
+  id,type:'line' as const,x:150,y:36,x2:40,y2:80,startJunction:'j',
+  ...(i<2?{startBinding:{objectId:i===0?'a':'b',anchor:'top' as const}}:{}),
+ }}))});
+ const before=d.snapshot(),p=apply(d,'left',['ref','a','b','ok'],'ref');
+ assert.equal(p.failed,false);assert.equal(p.skipped,2);assert.equal(p.processed,1);
+ assert.deepEqual(p.operations.map(op=>'id'in op?op.id:undefined),['ok']);assert.equal(d.get('ok').x,40);
+ for(const id of ['a','b','la','lb','ref','ruler'])assert.deepEqual(d.get(id),before.find(o=>o.id===id));
+ d.undo();assert.deepEqual(d.snapshot(),before);
 });

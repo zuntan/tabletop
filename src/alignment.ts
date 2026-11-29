@@ -73,6 +73,48 @@ function referenceDependsOn(reference:LayoutUnit,unit:LayoutUnit) {
   const o=reference.object;
   return [o.attachment?.objectId,o.startBinding?.objectId,o.endBinding?.objectId].some(id=>id&&unit.members.includes(id));
 }
+// Geometry normalization may keep a line in place by detaching a binding.
+// Alignment must preserve relationships on unselected objects as well.
+function relationships(o:DeskObject) {
+  return [o.attachment??null,o.startBinding??null,o.endBinding??null,
+    o.startJunction??null,o.endJunction??null,o.callout?.binding??null,
+    o.clipMembers??[],o.fileMembers??[],o.rulerMembers??[]].map(value=>JSON.stringify(value));
+}
+function fixedGeometry(o:DeskObject):number[] {
+  if(o.type==='line'){const p=endpoints(o);return[p.start.x,p.start.y,p.end.x,p.end.y];}
+  const b=alignmentBox(o);return[b.x,b.y,b.width,b.height];
+}
+/** Dependency groups for fallback trials. A line's opposite endpoints remain
+ * separate unless moving a selected line/owner requires moving both together. */
+function coupledGroups(scene:DeskObject[],units:LayoutUnit[]):number[][] {
+  const parents=new Map<string,string>(),byId=new Map(scene.map(o=>[o.id,o]));
+  const root=(node:string):string=>{let r=node;while(parents.has(r))r=parents.get(r)!;while(node!==r){const next=parents.get(node)!;parents.set(node,r);node=next;}return r;};
+  const join=(a:string,b:string)=>{a=root(a);b=root(b);if(a!==b)parents.set(a,b);};
+  const body=(id:string)=>`body:${id}`;
+  const nodes=(o:DeskObject)=>o.type==='line'?[`start:${o.id}`,`end:${o.id}`]:[body(o.id)];
+  const junctions=new Map<string,string>();
+  for(const o of scene){
+    if(o.attachment)join(body(o.id),body(o.attachment.objectId));
+    if(o.callout?.binding)join(`callout:${o.id}`,body(o.callout.binding.objectId));
+    if(o.type==='line')for(const side of ['start','end'] as const){
+      const node=`${side}:${o.id}`,binding=o[side==='start'?'startBinding':'endBinding'],junction=o[side==='start'?'startJunction':'endJunction'];
+      if(binding)join(node,body(binding.objectId));
+      if(junction){const first=junctions.get(junction);if(first)join(node,first);else junctions.set(junction,node);}
+    }
+    // An unselected free ruler does not couple its papers along the free axis.
+    // A selected ruler still joins its whole unit in the candidate loop below.
+    const rulerMembers=o.type==='ruler'&&(o.rulerMode??'free')==='free'?[]:o.rulerMembers?.map(m=>m.id)??[];
+    for(const id of [...o.clipMembers??[],...o.fileMembers??[],...rulerMembers]){
+      const member=byId.get(id);if(!member)continue;
+      for(const node of nodes(member))join(body(o.id),node);
+      if(member.callout)join(body(o.id),`callout:${member.id}`);
+    }
+  }
+  units.forEach((unit,i)=>{for(const id of unit.members){const o=byId.get(id);if(o)for(const node of nodes(o))join(`candidate:${i}`,node);}});
+  const groups=new Map<string,number[]>();
+  units.forEach((_,i)=>{const key=root(`candidate:${i}`),group=groups.get(key)??[];group.push(i);groups.set(key,group);});
+  return [...groups.values()];
+}
 /** Pure planner: filter unsupported targets first, then commit all valid results as one batch. */
 export function planAlignment(scene:DeskObject[],ids:string[],action:AlignAction,referenceId?:string):AlignPlan {
   const units=alignmentUnits(scene,ids),reference=referenceId?units.find(u=>u.id===referenceId||u.members.includes(referenceId)):undefined;
@@ -127,21 +169,76 @@ export function planAlignment(scene:DeskObject[],ids:string[],action:AlignAction
       && (!sizing || c.desired.width<=100000 && c.desired.height<=100000);
     if(!okay)skipped++;return okay;
   });
+  const redistribute=(items:typeof candidates,skipped:number):AlignPlan=>{
+    const plan=planAlignment(scene,items.map(c=>c.unit.id),action);
+    return {...plan,skipped:skipped+plan.skipped};
+  };
+  if(distribution&&valid.length<candidates.length)return redistribute(valid,skipped);
   const makeOps=(items:typeof valid):Operation[]=>items.flatMap(c=>{
     const patch=Object.fromEntries(Object.entries(c.patch).filter(([key,value])=>{const original=c.unit.object[key as keyof DeskObject];return typeof value==='number'&&typeof original==='number'?!close(value,original):JSON.stringify(value)!==JSON.stringify(original);}));
     return Object.keys(patch).length?[{kind:'update' as const,id:c.unit.id,patch}]:[];
   });
   let accepted=valid;
+  const originalRelationships=new Map(scene.map(o=>[o.id,relationships(o)]));
+  const fixed=new Map(reference&&!distribution?scene.filter(o=>reference.members.includes(o.id)).map(o=>[o.id,fixedGeometry(o)]):[]);
+  const violations=(objects:DeskObject[])=>{
+    if(objects.length!==scene.length)return Infinity;
+    let count=0;
+    for(const o of objects){
+      const original=originalRelationships.get(o.id);if(!original)return Infinity;
+      count+=relationships(o).filter((value,i)=>value!==original[i]).length;
+      const geometry=fixed.get(o.id);
+      if(geometry)count+=fixedGeometry(o).filter((value,i)=>!close(value,geometry[i])).length;
+    }
+    return count;
+  };
+  const resolve=(items:typeof valid)=>{
+    const patches=new Map(makeOps(items).flatMap(op=>op.kind==='update'?[[op.id,op.patch] as const]:[]));
+    return resolveConnections(scene.map(o=>({...o,...patches.get(o.id)})),scene);
+  };
   // Layout owners and bindings may normalize coordinates. Do not report a
   // successful alignment for a target that the existing model holds in place.
   while(accepted.length){
-    const operations=makeOps(accepted),patches=new Map(operations.flatMap(op=>op.kind==='update'?[[op.id,op.patch] as const]:[]));
+    const operations=makeOps(accepted);
     let resolved:DeskObject[];
-    try{resolved=resolveConnections(scene.map(o=>({...o,...patches.get(o.id)})),scene);}catch{return empty();}
+    try{resolved=resolve(accepted);}catch{return empty();}
     const after=alignmentUnits(resolved,ids);
-    if(reference&&!distribution){const actual=after.find(u=>u.id===reference.id);if(!actual||!sameBox(reference.box,actual.box,['x','y','width','height']))return empty();}
+    const count=violations(resolved);
+    if(count){
+      // Test removing one candidate from the whole batch: objects joined by
+      // bindings may need to move together and must not be tested in isolation.
+      let keep=accepted,best=count;
+      const improving=new Set<number>();
+      for(let i=0;i<accepted.length;i++){
+        const trial=accepted.filter((_,index)=>index!==i);
+        try{
+          const next=violations(resolve(trial));
+          if(next<count)improving.add(i);
+          if(next<best){keep=trial;best=next;}
+        }catch{continue;}
+        if(!best)break;
+      }
+      // Independent violations can be removed in one round. Validate their
+      // combined removal before using it, so coupled targets remain protected.
+      if(best&&improving.size>1){
+        const trial=accepted.filter((_,index)=>!improving.has(index));
+        try{const next=violations(resolve(trial));if(next<best){keep=trial;best=next;}}catch{/* Keep the best proven reduction. */}
+      }
+      // Several coupled targets may have to be removed together. If no single
+      // omission helps, trial coupled groups together and recheck the batch.
+      if(keep===accepted){
+        const safeIndices=new Set(coupledGroups(scene,accepted.map(c=>c.unit)).flatMap(indices=>{
+          try{return violations(resolve(indices.map(i=>accepted[i])))===0?indices:[];}catch{return [];}
+        }));
+        keep=accepted.filter((_,i)=>safeIndices.has(i));
+        if(keep.length===accepted.length)return empty();
+      }
+      if(distribution)return redistribute(keep,skipped+accepted.length-keep.length);
+      skipped+=accepted.length-keep.length;accepted=keep;continue;
+    }
     const keep=accepted.filter(c=>{const actual=after.find(u=>u.id===c.unit.id);return !!actual&&sameBox(actual.box,c.desired,c.keys);});
     if(keep.length===accepted.length)return{operations,processed:accepted.length,skipped,failed:false};
+    if(distribution)return redistribute(keep,skipped+accepted.length-keep.length);
     skipped+=accepted.length-keep.length;accepted=keep;
   }
   return empty(skipped);
