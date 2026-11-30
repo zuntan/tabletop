@@ -1,3 +1,4 @@
+import {storedToneSchema,knownTone,toneFamily} from './tones';
 import { DeskError } from './desk-errors';
 import { orderObjects } from './stack-order';
 import {partialInputSchema} from './partial-input-schema';
@@ -31,6 +32,7 @@ import { stickerSchema, stickerTarget } from './sticker-values';
 import {wayfinderStartFields,wayfinderStartSchema} from './wayfinder-input';
 import { textMeasureFields, type TextMeasureBridge } from './text-measure';
 import { textSelectionFields, textSelectionReadFields, textSelectionSchema, type TextSelectionInput } from './text-selection-input';
+import {textListReadFields,textListSetFields,textListSetSchema,type TextListInput} from './text-list-input';
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const dimension = z.number().finite().min(1).max(100_000);
@@ -98,6 +100,7 @@ const objectFields = z.object({
   endBinding: bindingSchema.nullable().optional(),
   width: dimension.default(180),
   height: dimension.default(100),
+  tone: storedToneSchema.optional(),
   fill: color.default('#dbeafe'),
   fillOpacity: z.number().finite().min(0).max(1).default(1),
   stroke: color.default('#334155'),
@@ -128,8 +131,8 @@ function normalizeLegacyConnector(input: unknown): unknown {
     endMarker: object.endMarker === undefined ? (object.type === 'arrow' ? 'arrow' : 'none') : object.endMarker };
 }
 export const objectSchema = z.preprocess(normalizeLegacyConnector, objectFields);
-export const patchSchema = partialInputSchema(objectFields.omit({ id: true, type: true }));
-const addObjectFields = partialInputSchema(objectFields).required({ id: true, type: true });
+export const patchSchema = partialInputSchema(objectFields.omit({ id: true, type: true })).extend({tone:storedToneSchema.refine((value):boolean=>knownTone(value),'Unknown tone preset').optional()});
+const addObjectFields = partialInputSchema(objectFields).extend({tone:storedToneSchema.refine((value):boolean=>knownTone(value),'Unknown tone preset').optional()}).required({ id: true, type: true });
 const addObjectSchema = addObjectFields.extend({ type: z.enum(['rect', 'roundedRect', 'ellipse', 'diamond', 'parallelogram', 'cylinder', 'document', 'cloud', 'line', 'arrow', 'text', 'image', 'svg', 'mermaid', 'wireloom', 'qrcode', 'prop', 'clip', 'ruler', 'file', 'web', 'link', 'label', 'wayfinder']) })
   .transform(object => normalizeLegacyConnector(object) as z.input<typeof addObjectFields>);
 export const operationSchema = z.discriminatedUnion('kind', [
@@ -169,6 +172,7 @@ type Entry = { replacement?:boolean; before: Snapshot; after: Snapshot; beforeSe
 
 function validateObject(object: unknown): DeskObject {
   const parsed = objectSchema.parse(object);
+  if(parsed.tone!==undefined&&!toneFamily(parsed))throw Error('Tone requires a shape, text, file or ordinary URL card');
   if(parsed.doodle){if(parsed.type!=='svg')throw Error('Doodle belongs only to SVG cards');parsed.src=doodleSource(parsed.doodle,parsed.width,Math.max(1,parsed.height-34));}
   if(parsed.type!=='line'&&parsed.fixedWidth!==undefined)throw new Error('Fixed width belongs only to lines');
   if(parsed.type!=='wayfinder'&&parsed.attachmentAnchor!==undefined)throw new Error('Attachment anchor belongs only to wayfinders');
@@ -327,7 +331,7 @@ export class Desk {
         if (operation.object.type === 'label') throw new Error('Use label_add to create a series label');
         if (batch.actor === 'human' && operation.object.type === 'clip' && operation.object.clipMembers?.some(id => after.find(object => object.id === id)?.locked))
           throw new DeskError('clipLockedMember');
-        after.push(validateObject({ ...creationAppearance(operation.object.type, afterSettings.defaults), ...(operation.object.type === 'clip' ? {fill:'#26313d',clipAutoSize:true} : {}), ...operation.object }));
+        after.push(validateObject({ ...creationAppearance(operation.object.type, afterSettings.defaults,operation.object), ...(operation.object.type === 'clip' ? {fill:'#26313d',clipAutoSize:true} : {}), ...operation.object }));
         continue;
       }
       const index = after.findIndex(o => o.id === operation.id);
@@ -452,6 +456,8 @@ export const requestSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('text_measure'), ...textMeasureFields }).strict(),
   z.object({ method: z.literal('text_selection_read'), ...textSelectionReadFields }).strict(),
   z.object({ method: z.literal('text_select'), ...textSelectionFields }).strict(),
+  z.object({method:z.literal('text_list_read'),...textListReadFields}).strict(),
+  z.object({method:z.literal('text_list_set'),...textListSetFields}).strict(),
   z.object({ method: z.literal('camera_move'), ...cameraMoveFields }).strict(),
   z.object({ method:z.literal('wayfinder_start'),...wayfinderStartFields }).strict(),
   z.object({ method: z.literal('changes'), sinceRevision: z.number().int().nonnegative(), limit: z.number().int().min(1).max(200).default(100) }),
@@ -460,7 +466,7 @@ export const requestSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('redo'), actor: z.string().min(1).max(100).default('agent-01') }),
 ]);
 export type Request = z.input<typeof requestSchema>;
-export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, textMeasure?: TextMeasureBridge, ui?: { get(): { theme: 'light' | 'dark' }; set(theme: 'light' | 'dark'): { theme: 'light' | 'dark' } }, mermaid?: (source: string) => Promise<{ svg: string }>, raster?: (scale: number) => Promise<unknown>, qr?: (text:string)=>Promise<{svg:string;status:string}>,extra?:{wireloom?:(source:string)=>Promise<{svg:string}>;textSelection?:{read:(id:string)=>unknown;select:(input:TextSelectionInput)=>unknown};pdf?:()=>Promise<unknown>;capture?:(input:CaptureInput)=>Promise<unknown>;pinFit?:(input:{seriesIds:string[];expectedRevision?:number;actor:string})=>unknown}): unknown {
+export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, textMeasure?: TextMeasureBridge, ui?: { get(): { theme: 'light' | 'dark' }; set(theme: 'light' | 'dark'): { theme: 'light' | 'dark' } }, mermaid?: (source: string) => Promise<{ svg: string }>, raster?: (scale: number) => Promise<unknown>, qr?: (text:string)=>Promise<{svg:string;status:string}>,extra?:{textList?:{read:(ids:string[])=>unknown;set:(input:TextListInput)=>unknown};wireloom?:(source:string)=>Promise<{svg:string}>;textSelection?:{read:(id:string)=>unknown;select:(input:TextSelectionInput)=>unknown};pdf?:()=>Promise<unknown>;capture?:(input:CaptureInput)=>Promise<unknown>;pinFit?:(input:{seriesIds:string[];expectedRevision?:number;actor:string})=>unknown}): unknown {
   const request = requestSchema.parse(input);
   switch (request.method) {
     case 'pin_fit': {
@@ -507,6 +513,15 @@ export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, text
     case 'text_measure': {
       if (!textMeasure) throw new Error('Text measurement requires a compatible browser');
       return textMeasure(request.ids);
+    }
+    case 'text_list_read': {
+      if(!extra?.textList)throw new Error('Text lists require a compatible browser');
+      return extra.textList.read(request.ids);
+    }
+    case 'text_list_set': {
+      if(!extra?.textList)throw new Error('Text lists require a compatible browser');
+      const {method:_method,...input}=request;
+      return extra.textList.set(textListSetSchema.parse(input));
     }
     case 'text_selection_read': {
       if (!extra?.textSelection) throw new Error('Text selection requires a compatible browser');

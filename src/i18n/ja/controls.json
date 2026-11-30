@@ -42,7 +42,9 @@
     "properties": "プロパティ",
     "objects": "オブジェクト",
     "history": "履歴",
-    "connection": "接続"
+    "connection": "接続",
+    "alignment": "整列",
+    "search": "検索"
   },
   "categories": {
     "files": "クリアファイル",
@@ -56,5 +58,64 @@
   },
   "pinsOnly": "ピンのみ",
   "hidePins": "ピン非表示",
-  "pinsTitle": "すべてのピン：{{name}}（クリックで切替）"
+  "pinsTitle": "すべてのピン：{{name}}（クリックで切替）",
+  "alignment": {
+    "title": "整列・サイズ調整",
+    "count": "{{count}}個選択",
+    "reset": "選択範囲へ戻す",
+    "pickHint": "選択済みの1個をクリックして基準に指定",
+    "selectionBasis": "基準：選択範囲",
+    "objectBasis": "基準：指定した1個",
+    "align": "整列",
+    "left": "左端",
+    "right": "右端",
+    "centerX": "左右の中央",
+    "top": "上端",
+    "bottom": "下端",
+    "centerY": "上下の中央",
+    "center": "縦横の中心を合わせる",
+    "distribute": "均等配置",
+    "centersX": "横・中心間隔",
+    "centersY": "縦・中心間隔",
+    "gapsX": "横・隙間",
+    "gapsY": "縦・隙間",
+    "sizes": "サイズを合わせる",
+    "width": "幅",
+    "height": "高さ",
+    "size": "幅と高さ",
+    "fitHint": "各テキストカードの枠を個別に調整します。",
+    "failed": {
+      "align": "整列できませんでした",
+      "size": "サイズを合わせられませんでした",
+      "fit": "枠を文字に合わせられませんでした"
+    },
+    "partial": {
+      "align": "一部を整列できませんでした",
+      "size": "一部のサイズを合わせられませんでした",
+      "fit": "一部の枠を文字に合わせられませんでした"
+    },
+    "done": {
+      "align": "整列しました",
+      "size": "サイズを合わせました",
+      "fit": "枠を文字に合わせました"
+    }
+  },
+  "search": {
+    "title": "検索・文字リスト",
+    "query": "検索する文字列",
+    "submit": "検索",
+    "clear": "クリア",
+    "body": "本文",
+    "deleted": "削除済み",
+    "searching": "検索中…",
+    "truncated": "先頭200件を表示しています。検索条件を絞ってください。",
+    "empty": "該当する項目はありません。",
+    "hint": "文字列を入力し、Enterまたは検索ボタンで実行します。",
+    "focusFailed": "カードへ移動できませんでした。",
+    "busy": "編集中の操作を終えてから、リストを変更してください。",
+    "results_one": "{{count}}件",
+    "results_other": "{{count}}件",
+    "cards_one": "{{count}}枚のカード",
+    "cards_other": "{{count}}枚のカード"
+  }
 }

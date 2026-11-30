@@ -29,5 +29,22 @@
   "captureLabel": "{{name}}へ書式をスポイト",
   "applyLabel": "{{name}}の書式を適用",
   "emptySlot": "まだ書式を記憶していません",
-  "applyHint": "選択対象へ適用し、次の作成にも使います"
+  "applyHint": "選択対象へ適用し、次の作成にも使います",
+  "tone": "トーン",
+  "toneMixed": "複数のトーン",
+  "toneUnknown": "未対応のトーン",
+  "tones": {
+    "none": "無地",
+    "dots-fine": "細かい水玉",
+    "dots-coarse": "粗い水玉",
+    "stars": "星",
+    "triangles": "三角",
+    "diamonds": "ひし形",
+    "hearts": "ハート",
+    "slash": "細い斜線",
+    "bold": "太い斜線",
+    "cross": "斜め格子",
+    "horizontal": "横線",
+    "vertical": "縦線"
+  }
 }

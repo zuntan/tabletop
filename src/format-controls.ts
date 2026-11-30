@@ -2,7 +2,7 @@ import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
 import type { Desk, Operation } from './model';
-import { formatDefaults, formatPatch, extractFormat, formatStorageKey, readFormatMemory, supportsFormat } from './format-style';
+import { creationFormat, formatDefaults, formatPatch, extractFormat, formatStorageKey, readFormatMemory, supportsFormat } from './format-style';
 import type { Appearance } from './settings';
 
 export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (operations: Operation[]) => void, report: (message: string, error?: boolean) => void) {
@@ -27,7 +27,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       const operations: Operation[] = [];
       if (Object.keys(formatDefaults(style)).length) operations.push({ kind: 'defaults_update', patch: formatDefaults(style) });
       if (!capture) for (const object of objects) {
-        const patch = formatPatch(style, object.type);
+        const patch = formatPatch(style, object.type,object);
         if (Object.keys(patch).length) operations.push({ kind: 'update', id: object.id, patch });
       }
       if (operations.length) apply(operations);
@@ -62,7 +62,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
   panel.addEventListener('keydown', event => event.stopPropagation());
   function update() {
     const defaults = desk.settingsSnapshot().defaults, serialized = JSON.stringify(defaults);
-    if (serialized !== lastDefaults) { lastDefaults = serialized; memory.current = { ...memory.current, ...defaults }; persist(); }
+    if (serialized !== lastDefaults) { lastDefaults = serialized; const {tone:_tone,...previous}=memory.current; memory.current = { ...previous, ...defaults }; persist(); }
     const selected = desk.selected().map(id => desk.get(id));
     for (const row of rows) {
       row.capture.disabled = selected.length !== 1 || !supportsFormat(selected[0]?.type);
@@ -70,5 +70,5 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       row.paste.title = row.index > 0 && !memory.slots[row.index - 1] ? t('paint:emptySlot') : t('paint:applyHint');
     }
   }
-  return { update, appearance(type: string, defaults: Appearance) { return { ...defaults, ...formatPatch(memory.current, type), ...formatDefaults(defaults) }; } };
+  return { update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
 }

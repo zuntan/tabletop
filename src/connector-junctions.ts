@@ -10,7 +10,7 @@ export function junctionMembers(objects: DeskObject[], id: string): JunctionMemb
   return objects.filter(isConnector).flatMap(object => (['start', 'end'] as const)
     .filter(side => object[junctionField(side)] === id).map(side => ({ object, side })));
 }
-export function snapConnectorEndpoint(point: Point, objects: DeskObject[], threshold: number, excludeId: string, excludeGroup?: string) {
+export function snapConnectorEndpoint(point: Point, objects: DeskObject[], threshold: number, excludeId: string, excludeGroup?: string, accept?: (point:Point)=>boolean) {
   let closest: { point: Point; object: DeskObject; side: EndpointSide } | null = null, distance = threshold;
   for (const object of objects.slice().reverse()) {
     if (!isConnector(object) || object.id === excludeId) continue;
@@ -18,6 +18,7 @@ export function snapConnectorEndpoint(point: Point, objects: DeskObject[], thres
     for (const side of ['start', 'end'] as const) {
       if (excludeGroup && object[junctionField(side)] === excludeGroup) continue;
       const p = points[side], d = Math.hypot(point.x - p.x, point.y - p.y);
+      if(accept&&!accept(p))continue;
       if (d <= distance && (!closest || d < distance)) { distance = d; closest = { point: p, object, side }; }
     }
   }

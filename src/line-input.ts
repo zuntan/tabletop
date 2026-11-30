@@ -3,9 +3,10 @@ import { uiText, uiAttribute } from './i18n/dom';
 import { t } from './i18n';
 import type {Desk,DeskObject} from './model';
 import {createIcon} from './icons';
-import {endpoints,type Point} from './geometry';
+import {anchorPoint,endpoints,type Point} from './geometry';
 import {element as svg} from './diagram-drawing';
 import {snapLinePoint,simplifyStroke,continuousLineOperations,type LinePoint} from './continuous-lines';
+import {lineAngleStep,acceptsLineAngle} from './line-angle';
 
 type Mode='continuous'|'free';
 export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button:HTMLButtonElement,desk:Desk,
@@ -15,7 +16,15 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  const menu=document.createElement('div');menu.id='line-input-menu';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','actions:lineInput');document.body.append(menu);trigger.popoverTargetElement=menu;
  const layer=svg('g',{'pointer-events':'none','aria-hidden':'true','data-line-input-preview':''});viewport.append(layer);
  let mode:Mode|null=null,tail:LinePoint|undefined,origin:LinePoint|undefined,created:string[]=[],revision=0,generation='',pointer:number|undefined,stroke:Point[]=[],strokeZoom=1,space=false;
- const existing=()=>created.filter(id=>desk.snapshot().some(o=>o.id===id));
+ let cachedRevision=-1,cachedGeneration='',cachedCreated:string[]|undefined,cachedExisting:string[]=[];
+ const existing=()=>{
+  if(cachedRevision!==desk.revision||cachedGeneration!==desk.documentGeneration||cachedCreated!==created){
+   const ids=new Set(created.length?desk.snapshot().map(o=>o.id):[]);
+   cachedExisting=created.filter(id=>ids.has(id));cachedRevision=desk.revision;cachedGeneration=desk.documentGeneration;cachedCreated=created;
+  }
+  return cachedExisting;
+ };
+ let hover:Point|undefined;
  function finish(message=true){const ids=existing();mode=null;tail=origin=undefined;stroke=[];const captured=pointer;pointer=undefined;if(captured!==undefined&&canvas.hasPointerCapture(captured))canvas.releasePointerCapture(captured);layer.replaceChildren();delete canvas.dataset.lineInput;trigger.removeAttribute('data-active');document.querySelector('#selection-mode')?.setAttribute('aria-pressed','true');if(ids.length)desk.select(ids);created=[];refresh();if(message)report(ids.length?t('actions:linesCreated',{count:ids.length}):t('actions:linesFinished'));}
  const valid=()=>{if(desk.documentGeneration===generation&&desk.revision===revision)return true;finish(false);report(t('actions:linesChanged'),true);return false;};
  function start(value:Mode){if(!canStart())return;finish(false);mode=value;revision=desk.revision;generation=desk.documentGeneration;canvas.dataset.lineInput=value;trigger.dataset.active='true';document.querySelector('#selection-mode')?.setAttribute('aria-pressed','false');canvas.focus({preventScroll:true});report(value==='continuous'?t('actions:continuousHint'):t('actions:freeHint'));}
@@ -25,17 +34,37 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  trigger.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();event.stopPropagation();menu.showPopover();menu.querySelector('button')?.focus();}});
  function preview(points:Point[]){layer.replaceChildren();if(!points.length)return;const style=appearance(),stroke=style.stroke??'#334155';if(points.length>1)layer.append(svg('polyline',{points:points.map(p=>`${p.x},${p.y}`).join(' '),fill:'none',stroke,'stroke-width':style.strokeWidth??2,'stroke-linecap':'round','stroke-linejoin':'round',opacity:.65}));for(const p of [points[0],points.at(-1)!])layer.append(svg('circle',{cx:p.x,cy:p.y,r:4/zoom(),fill:'#fff',stroke,'stroke-width':1.5/zoom()}));}
  function commit(points:Point[],start:LinePoint,end:LinePoint){const result=continuousLineOperations(desk.snapshot(),points,appearance(),start,end);if(!result.ids.length)return false;desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations:result.operations});revision=desk.revision;created.push(...result.ids);refresh();return true;}
- function point(event:PointerEvent){return snapLinePoint(world(event),snapScene(),zoom(),desk.settingsSnapshot().grid,event.altKey);}
- function closed(p:LinePoint,event:PointerEvent){return !event.altKey&&origin&&existing().length>=2&&Math.hypot(p.point.x-origin.point.x,p.point.y-origin.point.y)<=12/zoom();}
+ function pointAt(raw:Point,keys:{ctrlKey:boolean;shiftKey:boolean;altKey:boolean}){
+  const scene=snapScene();
+  const livePoint=(p:LinePoint|undefined)=>{
+   if(!p)return p;
+   if(p.endpoint){const o=scene.find(o=>o.id===p.endpoint!.id);if(o?.type==='line')return{...p,point:endpoints(o)[p.endpoint.side]};}
+   if(p.binding){const o=scene.find(o=>o.id===p.binding!.objectId);if(o)return{...p,point:anchorPoint(o,p.binding.anchor)};}
+   return p;
+  };
+  if(mode==='continuous'){tail=livePoint(tail);origin=livePoint(origin);}
+  const end=snapLinePoint(raw,scene,zoom(),desk.settingsSnapshot().grid,keys.altKey,
+   mode==='continuous'&&tail?{origin:tail.point,step:lineAngleStep(keys)}:undefined);
+  return mode==='continuous'&&closed(end,raw,keys)?{point:origin!.point,endpoint:{id:existing()[0],side:'start' as const}}:end;
+ }
+ function point(event:PointerEvent){return pointAt(world(event),event);}
+ function closed(p:LinePoint,raw:Point,keys:{ctrlKey:boolean;shiftKey:boolean;altKey:boolean}){return !keys.altKey&&origin&&existing().length>=2
+  &&(!tail||acceptsLineAngle(tail.point,raw,origin.point,lineAngleStep(keys)))
+  &&Math.hypot(p.point.x-origin.point.x,p.point.y-origin.point.y)<=12/zoom();}
+ function updateAngleKeys(event:KeyboardEvent){
+  if(mode==='continuous'&&tail&&hover&&['Control','Shift','Alt'].includes(event.key)&&valid())previewNext(hover,event);
+ }
+ function previewNext(raw:Point,keys:{ctrlKey:boolean;shiftKey:boolean;altKey:boolean}){const end=pointAt(raw,keys);if(tail)preview([tail.point,end.point]);}
  const stop=(event:Event)=>{event.preventDefault();event.stopImmediatePropagation();};
  canvas.addEventListener('pointerdown',event=>{
   if(mode&&pointer!==undefined){stop(event);return;}
   if(!mode||space||event.button!==0)return;if(!valid())return;stop(event);
   try{
+   hover=world(event);
    if(mode==='continuous'){
     let end=point(event);
     if(!tail){tail=origin=end;preview([end.point]);report(t('actions:nextVertex'));return;}
-    const closes=closed(end,event);if(closes){const first=existing()[0];end={point:origin!.point,endpoint:{id:first,side:'start'}};}
+    const closes=closed(end,world(event),event);
     if(Math.hypot(end.point.x-tail.point.x,end.point.y-tail.point.y)<1e-6)return;
     if(commit([tail.point,end.point],tail,end)){const id=existing().at(-1)!;tail={point:end.point,endpoint:{id,side:'end'}};preview([end.point]);if(closes)finish();}
    }else{pointer=event.pointerId;strokeZoom=zoom();tail=origin=point(event);stroke=[tail.point];canvas.setPointerCapture(pointer);preview(stroke);}
@@ -43,7 +72,7 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  },true);
  canvas.addEventListener('pointermove',event=>{
   if(!mode||space)return;if(!valid())return;
-  if(mode==='continuous'){if(tail)preview([tail.point,point(event).point]);return;}
+  if(mode==='continuous'){hover=world(event);if(tail)previewNext(hover,event);return;}
   if(pointer!==event.pointerId)return;stop(event);
   const p=world(event),last=stroke.at(-1)!;if(Math.hypot(p.x-last.x,p.y-last.y)*strokeZoom<2)return;
   stroke.push(p);if(stroke.length>4096)stroke=stroke.filter((_,i)=>i%2===0||i===stroke.length-1);preview(stroke);
@@ -64,6 +93,7 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  window.addEventListener('keydown',event=>{
   if(!mode)return;if(event.code==='Space'){space=true;return;}
   if((event.target as Element)?.closest('input,textarea,select'))return;
+  updateAngleKeys(event);
   if(event.key==='Enter'||event.key==='Escape'){stop(event);finish();return;}
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'){
    stop(event);if(pointer!==undefined){finish();return;}
@@ -74,7 +104,7 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
   }
   if(event.key==='Delete'||event.key==='Backspace'){stop(event);return;}
  },true);
- window.addEventListener('keyup',event=>{if(event.code==='Space')space=false;});
+ window.addEventListener('keyup',event=>{if(event.code==='Space')space=false;updateAngleKeys(event);});
  window.addEventListener('blur',()=>{space=false;if(mode)finish();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode)finish();});
  return{isActive:()=>mode!==null,isDrawing:()=>pointer!==undefined,finish:()=>{if(mode)finish();}};

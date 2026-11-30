@@ -1,3 +1,10 @@
+import {createImageTrim} from './image-trim-editor';
+import {createToneControls} from './tone-controls';
+import {toneFill,toneFillOpacity} from './tone-drawing';
+import { alignmentUnits } from './alignment';
+import {lineAngleStep} from './line-angle';
+import {connectorViewEndpoints} from './connector-view';
+import { createAlignmentPanel } from './alignment-panel';
 import {drawWireloomCard,renderWireloom} from './wireloom-card';
 import {resizeHandles, type ResizeHandle} from './resize-handles';
 import { uiErrorMessage } from './i18n/errors';
@@ -102,6 +109,7 @@ import './activity-led.css';
 import { measureDeskText } from './text-measure';
 import './markdown.css';
 import { createSidebar } from './sidebar';
+import {createTextListPanel} from './text-list-panel';
 import './sidebar.css';
 import { selectedConnection } from './connection-creation';
 import { drawAiPointing } from './ai-pointing';
@@ -173,6 +181,7 @@ app.innerHTML = `
     <aside>
       <section id="series-panel" hidden></section>
       <section><h2 data-i18n="shell:selectionProperties"></h2><div id="selected-label" data-i18n="shell:nothingSelected"></div>
+        <small id="properties-empty" hidden data-i18n="editing:noCommonProperties"></small>
         <form id="properties" hidden>
           <label><span data-i18n="shell:startX"></span><input name="x" type="number" step="any"></label><label><span data-i18n="shell:startY"></span><input name="y" type="number" step="any"></label>
           <label hidden><span data-i18n="shell:endX"></span><input name="x2" type="number" step="any" disabled></label><label hidden><span data-i18n="shell:endY"></span><input name="y2" type="number" step="any" disabled></label>
@@ -235,7 +244,7 @@ app.innerHTML = `
 `;
 translateUi(app);
 groupToolbar(app.querySelector<HTMLElement>('nav')!);
-createSidebar(app,!pagesMode);
+const sidebarControls=createSidebar(app,!pagesMode);
 const hintToggle=app.querySelector<HTMLButtonElement>('#hint-toggle')!;
 const operationHint=app.querySelector<HTMLElement>('#operation-hint')!;
 hintToggle.onclick=()=>{
@@ -276,8 +285,8 @@ $('#prop-head-selection').onclick=()=>{
   control.value=control.value==='head'?'normal':'head';
   control.dispatchEvent(new Event('change',{bubbles:true}));
 };
-const propertyEditor = createPropertyEditor(form, desk, (id, patch) => {
-  execute([{ kind: 'update', id, patch }]); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
+const propertyEditor = createPropertyEditor(form, desk, operations => {
+  execute(operations); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
 }, message => notify(message, true));
 addFormNumberPresets(form);
 const clipMenuUpdates = ([
@@ -300,7 +309,7 @@ const clipMenuUpdates = ([
       const [row,column]=positions[button.dataset.value!];button.style.gridRow=String(row);button.style.gridColumn=String(column);
     }
   }
-  return ()=>{const label=(labels as Record<string,string>)[input.value]??'';if(label.startsWith('shell:'))uiText(menu,label as UiKey);else{menu.removeAttribute('data-i18n');menu.textContent=label;}choices.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(input.value===button.dataset.value)));};
+  return ()=>{const label=(labels as Record<string,string>)[input.value]??'---';if(label.startsWith('shell:'))uiText(menu,label as UiKey);else{menu.removeAttribute('data-i18n');menu.textContent=label;}choices.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(input.value===button.dataset.value)));};
 });
 const updateStrokeWidthMode=createStrokeWidthMode(form.elements.namedItem('fixedWidth') as HTMLInputElement,'authoring:fixedLine');
 const updateConnectorLineStyle = createLineStylePicker(form.elements.namedItem('dash') as HTMLSelectElement);
@@ -367,17 +376,21 @@ function gridPosition(point: { x: number; y: number }) {
   return grid.enabled ? gridPoint(point, grid) : point;
 }
 let gesture: Gesture | null = null;
+let alignmentPanel: ReturnType<typeof createAlignmentPanel> | undefined;
+let textListPanel:ReturnType<typeof createTextListPanel>|undefined;
+let imageTrim:ReturnType<typeof createImageTrim>|undefined;
+let alignmentClick: {id:string;pointerId:number;x:number;y:number}|undefined;
 const colorControls = createColorControls($('#color-controls'), operations => {
   if (busy || !operations.length) return;
   attempt(() => execute(operations));
-});
+}, '', { commonOnly: true });
 const editor = createInlineEditor($('#workspace'), viewport, (object, patch, fresh) => {
   execute([fresh ? { kind: 'add', object: { ...object, ...patch } } : { kind: 'update', id: object.id, patch }], fresh ? 'desk' : 'exact');
   if (fresh) desk.select([object.id]);
   render();
 }, () => drawSelection(), target => target instanceof Element && !!target.closest('#desk-menu, #desk-menu-panel'));
 const textSelection = createTextSelection(canvas, {
-  canStart: () => !busy && !gesture && !space && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen(),
+  canStart: () => !busy && !gesture && !space && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(),
   enter: (id, pointerId) => {
     if (editor.isActive() || gesture && gesture.mode !== 'move') return false;
     gesture = null; busy = false;
@@ -388,7 +401,7 @@ const textSelection = createTextSelection(canvas, {
   changed: () => drawSelection(),
 });
 const aiTextSelection = createAiTextSelection(desk, id => drawnNodes.get(id), textSelection,
-  () => !busy && !gesture && !textSelection.isInteracting() && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen() && !deskFiles.isBusy());
+  () => !busy && !gesture && !textSelection.isInteracting() && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen() && !deskFiles.isBusy());
 const authoring = createAuthoring(desk, $('#authoring-tools'), $('#series-panel'), $<HTMLButtonElement>('#numbering'), $<HTMLButtonElement>('#selection-mode'), (operations, selectId) => {
   if (!busy && !editor.isActive()) attempt(() => { execute(operations, selectId ? 'desk' : 'exact'); if (selectId) desk.select([selectId]); });
 }, newPartPoint,notify);
@@ -396,6 +409,10 @@ const formatControls = createFormatControls(desk, $('#authoring-tools'), operati
   if (busy || editor.isActive()) throw new Error(t('messages:finishFormat'));
   execute(operations); render();
 }, notify);
+const toneControls=createToneControls(desk,$('#authoring-tools'),$('#color-controls'),operations=>{
+  if(busy||gesture||editor.isActive())return;
+  attempt(()=>{execute(operations);render();});
+});
 const editActions = document.createElement('div'); editActions.className = 'toolbar-edit-actions';
 editActions.setAttribute('role', 'group'); uiAttribute(editActions,'aria-label','messages:editGroup');
 for (const [id, icon, label] of [['front', '▣↑', t('messages:front')], ['forward', '↑', t('messages:forward')], ['backward', '↓', t('messages:backward')], ['back', '▣↓', t('messages:back')]] as const) {
@@ -422,7 +439,7 @@ const lockControls = createLockControls($('#grid-snap'), form, () => {
 });
 const captureCamera=createCaptureCamera(desk,canvas,camera,()=>{cameraChanged();drawSelection();},id=>pinDescriptionVisible(desk.get(id)),notify);
 const captureButton=document.createElement('button');captureButton.id='camera-capture';captureButton.type='button';iconButton(captureButton,'▣',t('messages:camera'));$('#mouse-lock').after(captureButton);
-captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();captureCamera.open();};
+captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||imageTrim?.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();captureCamera.open();};
 $('#numbering-settings').after($('#label-descriptions'));
 $('main').append($('.toolbar-view'));
 const activityLed = createActivityLed($('footer'));
@@ -504,7 +521,7 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
   attempt(()=>execute([{kind:'grid_update',patch}]));
 }, () => !busy && !gesture && !editor.isActive() && !identityControls.isEditing()
-  && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !isConfirmDialogOpen(), patch => {
+  && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(), patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
   attempt(() => {
     execute([{ kind: 'fonts_update', patch }]);
@@ -580,12 +597,7 @@ function connectorForView(object: DeskObject): DeskObject {
     const binding = object.callout?.binding, target = binding && renderedById.get(binding.objectId);
     return target?.type === 'label' ? { ...object, callout: { ...object.callout!, ...anchorPoint(pinScreenObject(target, camera.zoom), binding!.anchor) } } : object;
   }
-  const points = endpoints(object);
-  for (const side of ['start', 'end'] as const) {
-    const binding = object[side === 'start' ? 'startBinding' : 'endBinding'];
-    const target = binding && renderedById.get(binding.objectId);
-    if (target?.type === 'label') points[side] = anchorPoint(pinScreenObject(target, camera.zoom), binding!.anchor);
-  }
+  const points = connectorViewEndpoints(object,renderedScene,camera.zoom);
   return { ...object, x: points.start.x, y: points.start.y, x2: points.end.x, y2: points.end.y };
 }
 function refreshPinPresentation() {
@@ -648,7 +660,7 @@ function drawObjectRaw(object: DeskObject) {
     drawConnector(group, object, camera.zoom, renderedRounding.get(object.id)); drawReactions(group, object, pinDescriptionVisible(object), camera.zoom);
     objectsLayer.append(group); return;
   }
-  const style = { fill: object.fill, 'fill-opacity': object.fillOpacity, stroke: object.stroke, 'stroke-width': object.strokeWidth };
+  const style = { fill: toneFill(group,object), 'fill-opacity': toneFillOpacity(object), stroke: object.stroke, 'stroke-width': object.strokeWidth };
   const shape = object.type === 'label' ? object.labelShape : object.type;
   if (shape === 'rect' || shape === 'roundedRect') group.append(svg('rect', { width: w, height: h,
     rx: shape === 'roundedRect' ? Math.min(object.cornerRadius, w / 2, h / 2) : 0, ...style }));
@@ -720,6 +732,8 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
       if(source)drawStamp(source,object.cutout?cutoutSourceObject(object):object,compactStamp(object.id));
     }
   }
+  textListPanel?.refresh();
+  alignmentPanel?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
   const fit = $('#fit'), hasSelection = desk.selected().length > 0, hasPointing = desk.pointed().length > 0;
@@ -756,6 +770,22 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
       width: 10 / camera.zoom, height: 10 / camera.zoom, fill: colors.selection, stroke: '#fff',
       'stroke-width': 1 / camera.zoom, 'data-resize': object.id, 'data-resize-handle': handle.handle, class: 'resize-handle',
     }));
+  }
+  const referenceId=alignmentPanel?.referenceId();
+  if(referenceId){
+    const unit=alignmentUnits(scene??renderedScene,selected.map(o=>o.id)).find(u=>u.id===referenceId);
+    if(unit){
+      const ordinary=[...overlays.querySelectorAll<SVGRectElement>('[data-human-selection],[data-locked-selection]')].find(el=>(el.dataset.humanSelection??el.dataset.lockedSelection)===referenceId);
+      const box=unit.box;
+      const frame=ordinary&&!['clip','ruler','file'].includes(unit.object.type)?ordinary:svg('rect',{
+        x:box.x-3/camera.zoom,y:box.y-3/camera.zoom,width:box.width+6/camera.zoom,height:box.height+6/camera.zoom,
+        fill:'none',stroke:colors.selection,'stroke-width':1.5/camera.zoom,'pointer-events':'none'});
+      if(frame!==ordinary){ordinary?.remove();overlays.append(frame);}
+      frame.setAttribute('stroke-dasharray',`${5/camera.zoom} ${3/camera.zoom}`);
+      frame.setAttribute('data-alignment-reference',referenceId);
+      frame.style.setProperty('--alignment-dash-period',`${-8/camera.zoom}px`);
+      frame.classList.add('alignment-reference');
+    }
   }
 }
 let previousObjectListSelection = '';
@@ -819,27 +849,29 @@ function render(rebuild = true) {
   reactionControls.update(ids.map(id => desk.get(id)));
   reactionSizeControls.update();
   stampControls.update(ids.map(id => desk.get(id)));
-  authoring.update();
+  authoring.update();toneControls.update();
   formatControls.update();
   $('#selected-label').removeAttribute('data-i18n');
   $('#selected-label').textContent = ids.length ? t('shell:selected', { count: ids.length, ids: ids.join(', ') }) : t('shell:nothingSelected');
-  form.hidden = ids.length !== 1;
+  form.hidden = !ids.length;
   $<HTMLButtonElement>('#card-fit-text').hidden = true;
-  if (ids.length !== 1) propertyEditor.clear();
+  if (!ids.length) propertyEditor.clear();
+  if (ids.length) {
+    propertyEditor.sync(ids.map(id=>desk.get(id)));
+    clipMenuUpdates.forEach(update=>update());
+    updateConnectorLineStyle(); updateStrokeWidthMode(); updateStartMarker(); updateEndMarker(); updateCallout(); updateTextFit();
+  }
+  const noCommon = ids.length > 1 && ![...form.elements].some(input => input instanceof HTMLInputElement || input instanceof HTMLSelectElement ? !input.disabled : false);
+  $('#properties-empty').hidden = !noCommon;
   // Human measurement UI is paused; the read-only MCP tool remains available.
   $<HTMLButtonElement>('#text-measure').hidden = true;
   $('#text-measure-result').textContent = '';
   const link = $<HTMLAnchorElement>('#open-url'); link.hidden = true;
   if (ids.length === 1) {
     const object = desk.get(ids[0]);
-    propertyEditor.sync(object);
-    if(fileFor(renderedScene,object.id))for(const name of ['width','height',...(object.type==='file'?[]:['rulerMode','rulerMaterial','rulerThickness','x','y','x2','y2','calloutMode','clipOffset','clipOffsetMode','clipOffsetPercent','clipAnchor','clipSize','clipAutoSize','clipStyle'])]){const control=form.elements.namedItem(name) as HTMLInputElement|null;if(control)control.disabled=true;}
     const fitText=$<HTMLButtonElement>('#card-fit-text');
     fitText.hidden=object.type!=='text';
     fitText.disabled=object.type!=='text'||!!object.cutout||(form.elements.namedItem('height') as HTMLInputElement).disabled;
-    clipMenuUpdates.forEach(update=>update());
-    updateConnectorLineStyle();updateStrokeWidthMode();
-    updateStartMarker(); updateEndMarker(); updateCallout(); updateTextFit();
     if (object.url&&!object.deskPath) { link.href = object.url; link.hidden = false; }
   }
   lockControls.update([...new Set(ids.flatMap(id => fileGroup(renderedScene,id).map(object => object.id)))].map(id => desk.get(id)));
@@ -851,7 +883,7 @@ function render(rebuild = true) {
     });
   }
   fileCreate.disabled=!ids.length;
-  bhDelete.refresh();cutoutControls.update();
+  bhDelete.refresh();cutoutControls.update();imageTrim?.update();
   stickerControls.update();
   $('#object-list').replaceChildren();
   const listObjects = desk.snapshot().reverse().filter(objectListIncludes);
@@ -923,7 +955,7 @@ function newObject(type: DeskObject['type'], extra: Partial<DeskObject> = {}) {
   const center = newPartPoint();
   const object = objectSchema.parse({ id: `${type}-${randomUuid().slice(0, 8)}`, type, ...gridPosition(center),
     ...(isShapeType(type) ? { textFit: 'shrink' } : {}),
-    ...formatControls.appearance(type, desk.settingsSnapshot().defaults),
+    ...formatControls.appearance(type, desk.settingsSnapshot().defaults,extra),
     ...initialPartSize(type),
     ...(type === 'qrcode'?{text:t('creation:qrcode'),qrText:defaultQrText}:{}),
     ...(type === 'wireloom' ? {text:'Wireloom',wireloomSource:t('creation:wireloomSource')} : {}),
@@ -966,6 +998,11 @@ const cutoutControls=createCutoutControls($('#image'),form,()=>desk.selected().m
   if(busy||gesture||editor.isActive())return;
   attempt(()=>execute(operations));
 },id=>drawnNodes.get(id),notify);
+imageTrim=createImageTrim(desk,$('#cutout-create'),{
+  ready:()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
+  before:()=>{textSelection.exit();stopCamera();},
+  commit:(operations,id)=>{desk.execute({actor:'human',expectedRevision:desk.revision,snap:'exact',operations});desk.select([id]);render();},report:notify,
+});
 const stickerContainer=document.createElement('div');stickerContainer.id='sticker-toolbar';stampContainer.after(stickerContainer);
 const stickerControls=createStickerControls(form,()=>desk.selected().map(id=>desk.get(id)),operations=>{
   if(busy||gesture||editor.isActive())throw new Error(t('messages:finishStickers'));
@@ -987,6 +1024,22 @@ $('#card-fit-text').onclick = () => {
     if(height!==object.height)execute([{kind:'update',id:object.id,patch:{height}}]);
   });
 };
+alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
+  ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive(),
+  apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
+  redraw:()=>drawSelection(),report:notify,
+  measure:ids=>measureDeskText(desk,ids,id=>drawnNodes.get(id)).measurements,
+});
+app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();});
+textListPanel=createTextListPanel($('#panel-search'),desk,{
+  node:id=>drawnNodes.get(id),objects:()=>renderedScene,
+  ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
+  show:()=>sidebarControls.show('search'),
+  focus:id=>{desk.select([id]);render(false);return fitView([id],{});},
+  cancelFocus:()=>cameraAnimator.cancel('Text list changed'),
+  controls:textSelection,report:notify,
+});
+
 $('#text-measure').onclick = () => {
   try {
   const report = measureDeskText(desk, desk.selected(), id => drawnNodes.get(id));
@@ -1040,7 +1093,7 @@ function focusHumanSelection() { focusObjects(desk.selected()); }
 $('#fit').onclick = () => focusObjects(desk.selected().length ? desk.selected() : desk.pointed());
 let wayfinderRun=0;
 function beginWayfinder(raw:WayfinderStartInput){
-  if(busy||editor.isActive()||identityControls.isEditing()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||document.hidden)throw new Error('Human editing or hidden desk; no wayfinder movement was started');
+  if(busy||editor.isActive()||identityControls.isEditing()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||document.hidden)throw new Error('Human editing or hidden desk; no wayfinder movement was started');
   const input=wayfinderStartSchema.parse(raw),scene=desk.snapshot().map(connectorForView);
   const first=input.id?wayfinderRoute(scene,input.id):lineRoute(scene,input.lineId!,input.from!);
   const mode=input.mode??(input.id?desk.get(input.id).wayfinderMode:undefined)??'move';
@@ -1048,7 +1101,7 @@ function beginWayfinder(raw:WayfinderStartInput){
 }
 function startPinTravel(id:string,direction:'previous'|'next'){
   try{
-    if(busy||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||document.hidden)throw new Error(t('messages:finishTravel'));
+    if(busy||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||document.hidden)throw new Error(t('messages:finishTravel'));
     const pin=desk.get(id),series=pinSeriesMap.get(pin.seriesId!);if(pin.type!=='label'||!series)return;
     const target=pinNeighbours(desk.snapshot(),series,id)[direction];if(!target)return;
     launchNavigation({points:[pinRoot(pin),pinRoot(target)],lineIds:[],destinationId:target.id},'move',{pinId:id},desk.snapshot());
@@ -1129,6 +1182,9 @@ canvas.addEventListener('pointerdown', event => {
   const id = target.closest('[data-id]')?.getAttribute('data-id');
   const p = world(event);
   let mode: Gesture['mode'];
+  alignmentClick = id && alignmentPanel?.isOpen() && desk.selected().includes(id)
+    && event.button===0&&!space&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!resize&&!calloutTip&&!endpoint
+    ? {id,pointerId:event.pointerId,x:event.clientX,y:event.clientY}:undefined;
   const extendSelection = event.shiftKey || event.ctrlKey;
   const additive = extendSelection ? desk.selected() : [];
   if (space || event.button === 1) mode = 'pan';
@@ -1141,11 +1197,12 @@ canvas.addEventListener('pointerdown', event => {
       desk.select(ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id]);
       render(false); if (!desk.selected().includes(id)) return;
     } else if (!ids.includes(id)) { desk.select([id]); render(false); }
-    if (desk.get(id).locked) { event.preventDefault(); canvas.focus(); return; }
+    if (desk.get(id).locked) { if(alignmentClick)canvas.setPointerCapture(event.pointerId);event.preventDefault(); canvas.focus(); return; }
     mode = 'move';
   } else { if (!extendSelection) desk.select([]); render(); mode = 'marquee'; }
   const scene = desk.snapshot();
   gesture = { mode, resizeHandle: target.closest('[data-resize-handle]')?.getAttribute('data-resize-handle') as ResizeHandle | undefined, start: p, screen: screen(event), originals: desk.selected().map(id => mode === 'callout' ? connectorForView(desk.get(id)) : desk.get(id)), scene, snapScene: scene.filter(pinIsVisible), preview: scene, revision: desk.revision, camera: { x: camera.x, y: camera.y }, additive, grid: gridEnabled, gridSettings: desk.settingsSnapshot().grid, anchorId: id ?? resize ?? calloutTip ?? undefined, detach: event.altKey };
+  gesture.angleStep=lineAngleStep(event);gesture.currentPoint=p;
   busy = true; canvas.setPointerCapture(event.pointerId); event.preventDefault(); canvas.focus();
 });
 function previewGesture(current: Gesture, point: { x: number; y: number }) {
@@ -1180,16 +1237,18 @@ function previewGesture(current: Gesture, point: { x: number; y: number }) {
       { x: pin.x + attachmentOffset(pin).x, y: pin.y + attachmentOffset(pin).y }, camera.zoom);
   }
   if (!current.detach && (current.mode === 'start' || current.mode === 'end')) {
-    const pointOnLine = endpointDragPoint(current, point);
+    const pointOnLine = endpointDragPoint(current, point,camera.zoom);
     const resolved = endpointSnap(current, current.originals[0], pointOnLine, camera.zoom);
-    drawSnapTargets(overlays, resolved.objects, pointOnLine, camera.zoom, resolved);
+    drawSnapTargets(overlays, resolved.objects, resolved.point, camera.zoom, resolved);
   }
 }
 canvas.addEventListener('pointermove', event => {
   desk.pointer = world(event);
+  if(alignmentClick&&Math.hypot(event.clientX-alignmentClick.x,event.clientY-alignmentClick.y)>4)alignmentClick=undefined;
   if (textSelection.isPending(event.pointerId)) return;
   if (!gesture) return;
   gesture.detach = event.altKey;
+  gesture.angleStep=lineAngleStep(event);gesture.currentPoint=world(event);
   if ((gesture.mode === 'start' || gesture.mode === 'end') && Math.hypot(world(event).x - gesture.start.x, world(event).y - gesture.start.y) * camera.zoom > 2) gesture.endpointMoved = true;
   const p = world(event), delta = { x: p.x - gesture.start.x, y: p.y - gesture.start.y };
   if (gesture.mode !== 'pan' && gesture.mode !== 'marquee') { previewGesture(gesture, p); return; }
@@ -1203,6 +1262,13 @@ canvas.addEventListener('pointermove', event => {
   }
 });
 function endGesture(event: PointerEvent, cancel = false) {
+  const click=alignmentClick;alignmentClick=undefined;
+  if(!cancel&&click?.pointerId===event.pointerId&&alignmentPanel?.isOpen()
+    &&Math.hypot(event.clientX-click.x,event.clientY-click.y)<=4){
+    gesture=null;busy=false;
+    if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+    alignmentPanel.choose(click.id);render(false);return;
+  }
   const current = gesture; if (!current) return;
   gesture = null; busy = false;
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
@@ -1210,6 +1276,7 @@ function endGesture(event: PointerEvent, cancel = false) {
   if (current.mode === 'pan') { drawSelection(); return; }
   if (cancel) { render(); return; }
   current.detach = event.altKey;
+  current.angleStep=lineAngleStep(event);
   const p = world(event);
   if (current.mode !== 'marquee' && !gestureOperations(current, p, camera.zoom).length) {
     if (JSON.stringify(current.preview) !== JSON.stringify(current.scene)) render();
@@ -1234,7 +1301,14 @@ function endGesture(event: PointerEvent, cancel = false) {
 canvas.addEventListener('pointerup', event => endGesture(event));
 canvas.addEventListener('pointercancel', event => endGesture(event, true));
 canvas.addEventListener('lostpointercapture', event => { if (gesture) endGesture(event, true); });
-window.addEventListener('blur', () => { space = false; if (gesture) { gesture = null; busy = false; render(); } });
+window.addEventListener('blur', () => { alignmentClick=undefined;space = false; if (gesture) { gesture = null; busy = false; render(); } });
+function updateEndpointAngleKeys(event:KeyboardEvent){
+  if(!['Control','Shift','Alt'].includes(event.key)||!gesture||!['start','end'].includes(gesture.mode))return;
+  gesture.angleStep=lineAngleStep(event);gesture.detach=event.altKey;
+  if(gesture.currentPoint)previewGesture(gesture,gesture.currentPoint);
+}
+window.addEventListener('keydown',updateEndpointAngleKeys);
+window.addEventListener('keyup',updateEndpointAngleKeys);
 let keyboardEdit:{edit:KeyboardGeometryEdit,revision:number}|undefined;
 function finishKeyboardEdit(){
   const current=keyboardEdit;if(!current)return;
@@ -1249,7 +1323,7 @@ function finishKeyboardEdit(){
     $('#revision').textContent=`rev. ${desk.revision}`;
     $<HTMLButtonElement>('#undo').disabled=!desk.summary().canUndo;
     $<HTMLButtonElement>('#redo').disabled=!desk.summary().canRedo;
-    const ids=desk.selected();if(ids.length===1)propertyEditor.sync(desk.get(ids[0]));
+    const ids=desk.selected();if(ids.length)propertyEditor.sync(ids.map(id=>desk.get(id)));
     refreshHistory();
     notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
   }catch(error){render();notify(uiErrorMessage(error),true);}
@@ -1260,7 +1334,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)finishKeybo
 window.addEventListener('pointerdown',finishKeyboardEdit,true);
 window.addEventListener('keydown', event => {
   if(keyboardEdit && (!event.key.startsWith('Arrow')||event.ctrlKey||event.metaKey))finishKeyboardEdit();
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()))return;
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
   if (editor.isActive()) return;
   if ((event.target as Element).closest('input,textarea,select') || colorControls.isOpen()) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
@@ -1320,7 +1394,7 @@ function clipboardTextTarget(target: EventTarget | null) {
     || target instanceof Element && !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 }
 for (const kind of ['copy', 'cut'] as const) window.addEventListener(kind, event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())){event.preventDefault();return;}
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (clipboardTextTarget(event.target) || !getSelection()?.isCollapsed || busy || gesture || !event.clipboardData) return;
   const scene=desk.snapshot();
   const selected=new Set(desk.selected().flatMap(id=>['clip','file','ruler'].includes(desk.get(id).type)?fileGroup(scene,id).map(o=>o.id):[id]));
@@ -1347,7 +1421,7 @@ async function pasteClipboard(content: ClipboardContent) {
     const revision=desk.revision,generation=desk.documentGeneration;
     let remote:unknown=null;
     try{remote=await recovery.clipboardRequest(token);}catch{/* Best effort: ordinary paste remains available. */}
-    if(desk.revision!==revision||desk.documentGeneration!==generation||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())||editor.isActive()||identityControls.isEditing()||gesture)throw new Error(t('messages:pasteChanged'));
+    if(desk.revision!==revision||desk.documentGeneration!==generation||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||editor.isActive()||identityControls.isEditing()||gesture)throw new Error(t('messages:pasteChanged'));
     const parsed=clipboardTransferSchema.safeParse(remote);
     if(parsed.success&&parsed.data.token===token){
       const frames=parsed.data.objects.map(bounds),left=Math.min(...frames.map(b=>b.x)),top=Math.min(...frames.map(b=>b.y));
@@ -1400,7 +1474,7 @@ window.addEventListener('pointerdown', event => {
 }, true);
 window.addEventListener('keydown', () => { middleCanvasPaste = false; }, true);
 window.addEventListener('paste', event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())){event.preventDefault();return;}
+  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (middleCanvasPaste) { event.preventDefault(); return; }
   if (clipboardTextTarget(event.target) || busy || gesture || !event.clipboardData) return;
   const data = event.clipboardData;
@@ -1466,9 +1540,9 @@ async function connect(token: string, port: string, manual = false, host = '127.
       if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
       thinkingMode.assertAllowed(message.request?.method);
       if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+      if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
-      if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
+      if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
       if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
       if (['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'point', 'load_document', 'fit', 'camera_move', 'wayfinder_start', 'ui_set'].includes(message.request.method)) objectAnimator.finish();
       const beforeMove = message.request.method === 'execute' ? desk.snapshot() : null;
@@ -1478,6 +1552,7 @@ async function connect(token: string, port: string, manual = false, host = '127.
       let result = dispatch(desk, message.request, cameraControls, ids => measureDeskText(desk, ids, id => drawnNodes.get(id)), { get: () => ({ theme: getUiTheme() }), set: setUiTheme }, renderMermaid, scale => rasterPointedCard(desk, id => drawnNodes.get(id), scale),text=>renderQrCode(text,getUiLanguage()),{
         wireloom: renderWireloom,
         textSelection: aiTextSelection,
+        textList: textListPanel,
         pdf:async()=>{
           const r=await deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));
           if(r.bytes.length>MAX_PDF_EXPORT_BYTES)throw new Error('PDF exceeds 250MB');
@@ -1576,9 +1651,9 @@ if (location.hash&&!standaloneStartup) {
   void connectUrl(initialUrl, false).catch(error => notify(uiErrorMessage(error), true));
 }
 const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add="line"]'),desk,world,()=>camera.zoom,
- ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()),notify,()=>desk.snapshot().filter(pinIsVisible).map(o=>pinScreenObject(o,camera.zoom)));
+ ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
-createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
+createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 
 if(pagesMode){

@@ -13,7 +13,7 @@
   "moons": "月の満ち欠け",
   "placement": "配置",
   "reactionPlacement": "リアクションの配置",
-  "mixed": "複数",
+  "mixed": "---",
   "dated": "日付付き",
   "withDate": "（日付付き）",
   "repeatStamp": "ハンコ：{{name}}{{date}}を適用",

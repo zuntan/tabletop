@@ -23,6 +23,7 @@ export function createLineStylePicker(select: HTMLSelectElement) {
     uiAttribute(button, 'aria-label', styles[value]);
   }
   return () => {
+    if (select.dataset.mixed === 'true') { menu.removeAttribute('data-i18n'); menu.textContent = '---'; menu.title = t('shell:lineStyle'); return; }
     const value = select.value as LineStyle;
     menu.removeAttribute('data-i18n');
     menu.replaceChildren(sample(value), uiText(document.createElement('span'), styles[value]));

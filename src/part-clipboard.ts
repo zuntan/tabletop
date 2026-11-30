@@ -1,3 +1,4 @@
+import {knownTone,toneFamily} from './tones';
 import { DeskError } from './desk-errors';
 import {snapInterval} from './grid-settings';
 import {packEnvelope} from './binary-envelope';
@@ -101,6 +102,9 @@ export class PartClipboard {
           patch: { attachment: { ...object.attachment, objectId: ids.get(object.attachment.objectId)! } } });
       } else {
         const copy = { ...object, id, x: object.x + offset.x, y: object.y + offset.y };
+        // Copy the displayed solid fallback without inheriting another desk's preset.
+        // Future IDs stay on the source; new add operations accept known presets only.
+        if(toneFamily(object)&&!knownTone(object.tone))copy.tone='none';
         if(object.type==='wayfinder'&&object.attachment)copy.attachment=ids.has(object.attachment.objectId)?{...object.attachment,objectId:ids.get(object.attachment.objectId)!}:null;
         if (object.type === 'file') copy.fileMembers=object.fileMembers?.filter(id=>ids.has(id)).map(id=>ids.get(id)!);
         if(object.type==='ruler')copy.rulerMembers=object.rulerMembers?.filter(m=>ids.has(m.id)).map(m=>({...m,id:ids.get(m.id)!}));

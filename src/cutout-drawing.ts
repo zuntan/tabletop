@@ -1,3 +1,4 @@
+import {compensateCutoutTone} from './tone-drawing';
 import type { DeskObject } from './model';
 import { element as svg } from './diagram-drawing';
 import { bodyRect, cutoutTitle, cutoutSourceObject } from './logical-cutout';
@@ -31,6 +32,7 @@ export function drawCutout(group:SVGGElement,object:DeskObject,ordinary:(source:
  }
  const b=bodyRect(object),original=c.enabled?{x:c.source.x*b.width,y:c.source.y*b.height,width:c.source.width*b.width,height:c.source.height*b.height}
   :{x:0,y:0,width:b.width,height:b.height};
+ compensateCutoutTone(source,original.x,original.y,original.width/c.layout.width,original.height/c.layout.height);
  const placement=svg('g',{transform:`translate(${original.x} ${original.y}) scale(${original.width/c.layout.width} ${original.height/c.layout.height})`});
  placement.append(source);window.append(placement);content.append(window);group.append(content);
 }

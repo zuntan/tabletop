@@ -1,0 +1,15 @@
+.tone-trigger { display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:4px; flex:0 0 42px; min-width:42px; font-size:10px; }
+.tone-trigger-preview { width:28px; height:22px; display:flex; align-items:center; justify-content:center; }
+.tone-trigger-preview svg { width:28px; height:22px; }
+.tone-trigger-preview.mixed { border:1px dashed #94a3b8; background:linear-gradient(135deg,#cbd5e1 50%,#fff 50%); border-radius:3px; }
+#color-controls .tone-color-row { flex-wrap:wrap; gap:5px; }
+#color-controls .tone-color-row > span:first-child { flex:1; }
+#color-controls .tone-color-row .color-trigger { min-width:0; gap:5px; padding:5px; }
+.tone-palette { position:fixed; inset:auto; margin:0; padding:8px; border:1px solid #cbd5e1; border-radius:9px; background:#fff; max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); overflow:auto; }
+.tone-palette:popover-open { display:grid; grid-template-columns:repeat(3,78px); gap:5px; }
+.tone-palette button { padding:3px; border-radius:5px; }
+.tone-palette button svg { display:block; width:70px; height:44px; }
+.tone-palette button[aria-pressed="true"] { border-color:#2563eb; outline:1px solid #2563eb; background:#eff6ff; }
+:root[data-theme="dark"] .tone-palette { background:var(--ui-bg); border-color:var(--ui-border); }
+:root[data-theme="dark"] .tone-palette button { background:var(--ui-input); border-color:var(--ui-border); }
+:root[data-theme="dark"] .tone-palette button[aria-pressed="true"] { border-color:#60a5fa; background:var(--ui-active); }

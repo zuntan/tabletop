@@ -24,3 +24,5 @@ Additional icon: `ruler-2.svg`, retrieved from upstream `main` on 2026-10-27
 Provisional Wireloom toolbar icon: `layout-dashboard.svg`, retrieved from upstream `main` on 2026-11-27 (https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/layout-dashboard.svg), same MIT license. Final icon selection is pending.
 
 Mermaid toolbar icon: `sitemap.svg`, retrieved from upstream `main` on 2026-11-27 (https://raw.githubusercontent.com/tabler/tabler-icons/main/icons/outline/sitemap.svg), same MIT license. Selected by the user.
+
+Alignment panel: selected outline icons retrieved from upstream `main` on 2026-11-29, same MIT license. Names: layout-align-left, layout-align-center, layout-align-right, layout-align-top, layout-align-middle, layout-align-bottom, layout-distribute-horizontal, layout-distribute-vertical, spacing-horizontal, spacing-vertical, arrows-horizontal, arrows-vertical, arrows-maximize, text-resize, focus-centered.

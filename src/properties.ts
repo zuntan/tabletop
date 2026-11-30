@@ -1,3 +1,4 @@
+import { propertyEditable, propertyTargets } from './property-selection';
 import { DeskError } from './desk-errors';
 import { t } from './i18n';
 import {isUrlLink} from './link-values';
@@ -8,14 +9,15 @@ import { isConnector } from './geometry';
 import { headSelectedProp } from './prop-selection';
 import { supportsFill, transparencyPercent, opacityFromPercent } from './fill-opacity';
 
-const fields = ['fixedWidth','linkDisplay','wayfinderMode','propSelection','rulerMode','rulerMaterial','rulerThickness','x', 'y', 'x2', 'y2', 'width', 'height', 'fill', 'fillOpacity', 'stroke', 'strokeWidth', 'junctionRounding', 'dash', 'startMarker', 'endMarker', 'calloutMode', 'textFit', 'fontSize', 'cornerRadius', 'padding', 'text', 'mermaidSource', 'wireloomSource', 'qrText', 'url','clipOffset','clipOffsetMode','clipOffsetPercent','clipSize','clipAutoSize','clipAnchor','clipStyle'] as const;
+export const propertyFields = ['fixedWidth','linkDisplay','wayfinderMode','propSelection','rulerMode','rulerMaterial','rulerThickness','x', 'y', 'x2', 'y2', 'width', 'height', 'fill', 'fillOpacity', 'stroke', 'strokeWidth', 'junctionRounding', 'dash', 'startMarker', 'endMarker', 'calloutMode', 'textFit', 'fontSize', 'cornerRadius', 'padding', 'text', 'mermaidSource', 'wireloomSource', 'qrText', 'url','clipOffset','clipOffsetMode','clipOffsetPercent','clipSize','clipAutoSize','clipAnchor','clipStyle'] as const;
 const numeric = new Set(['rulerThickness','x', 'y', 'x2', 'y2', 'width', 'height', 'strokeWidth', 'junctionRounding', 'fontSize', 'cornerRadius', 'padding','clipOffset','clipOffsetPercent','clipSize']);
 export function syncProperties(form: HTMLFormElement, object: DeskObject) {
   const connector = isConnector(object);
   const meaningful = new Set<string>(objectPropertyNames(object));
-  for (const name of fields) {
+  for (const name of propertyFields) {
     const input = form.elements.namedItem(name) as HTMLInputElement;
     if (!input) continue;
+    if (!['fill','stroke'].includes(name)) input.closest('label')!.hidden = false;
     if(name==='fixedWidth'){input.disabled=!connector;input.closest('label')!.hidden=!connector;input.value=String(object.fixedWidth??false);continue;}
     if(name==='linkDisplay'){
       input.disabled=!isUrlLink(object);input.closest('label')!.hidden=input.disabled;input.value=propertyValue(object,name);
@@ -91,6 +93,39 @@ export function syncProperties(form: HTMLFormElement, object: DeskObject) {
     if (name === 'fillOpacity' || name === 'fontSize' || name === 'text') input.closest('label')!.hidden = connector;
   }
 }
+/** Aggregate existing fields without fabricating a value for a mixed selection. */
+export function syncPropertySelection(form: HTMLFormElement, objects: DeskObject[], scene: DeskObject[]) {
+  if (!objects.length) return;
+  syncProperties(form, objects[0]);
+  const multiple = objects.length > 1;
+  for (const key of propertyFields) {
+    const input = form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null;
+    if (!input) continue;
+    const allowed = propertyTargets(objects,key,scene).every(o => propertyEditable(o, key, scene, multiple));
+    input.disabled = !allowed;
+    const label = input.closest('label');
+    if (label && multiple) label.hidden = !allowed || ['fill','stroke'].includes(key);
+    const values = objects.map(o => propertyValue(o,key));
+    const mixed = allowed && values.some(value => value !== values[0]);
+    input.dataset.mixed = String(mixed);
+    if (input instanceof HTMLSelectElement) {
+      let placeholder = input.querySelector<HTMLOptionElement>('option[data-mixed]');
+      if (mixed && !placeholder) { placeholder = document.createElement('option'); placeholder.dataset.mixed = ''; placeholder.value = ''; placeholder.textContent = '---'; placeholder.disabled = true; input.prepend(placeholder); }
+      if (!mixed) placeholder?.remove();
+    } else input.placeholder = mixed ? '---' : '';
+    input.value = mixed ? '' : values[0];
+    if (label) {
+      for (const button of label.querySelectorAll<HTMLButtonElement>('button')) button.disabled = !allowed;
+      for (const button of label.querySelectorAll<HTMLButtonElement>('[data-link-display],[data-wayfinder-mode]'))
+        button.setAttribute('aria-pressed', String(!mixed && (button.dataset.linkDisplay ?? button.dataset.wayfinderMode) === input.value));
+      if (key === 'propSelection') {
+        const button = label.querySelector<HTMLButtonElement>('#prop-head-selection');
+        if (button) { button.setAttribute('aria-checked', mixed ? 'mixed' : String(input.value === 'head')); button.querySelector('.thinking-switch-state')!.textContent = mixed ? '---' : input.value === 'head' ? 'ON' : 'OFF'; }
+      }
+    }
+  }
+}
+
 export function propertyValue(object: DeskObject, key: string): string {
   if(key==='fixedWidth')return String(object.fixedWidth??false);
   if(key==='linkDisplay')return object.linkDisplay??'url';
@@ -114,7 +149,7 @@ export function propertyValue(object: DeskObject, key: string): string {
 }
 
 export function propertyFieldPatch(key: string, value: string, object: DeskObject): Partial<DeskObject> {
-  if (!(fields as readonly string[]).includes(key)) throw new Error('Unknown property');
+  if (!(propertyFields as readonly string[]).includes(key)) throw new Error('Unknown property');
   if (value === propertyValue(object, key)) return {};
   if(key==='fixedWidth'){if(object.type!=='line'||!['true','false'].includes(value))throw new Error('Invalid fixed width');return{fixedWidth:value==='true'};}
   if(key==='linkDisplay'){if(!isUrlLink(object)||!['url','qr'].includes(value))throw new Error('Invalid link display');return {linkDisplay:value as 'url'|'qr'};}
@@ -137,8 +172,8 @@ export function propertyFieldPatch(key: string, value: string, object: DeskObjec
   }
   if ((numeric.has(key) || key === 'fillOpacity') && (!value.trim() || !Number.isFinite(Number(value)))) throw new DeskError('invalidNumber');
   if (key === 'textFit') {
-    if (!isShapeType(object.type) || !['auto', 'shrink'].includes(value)) throw new Error('Invalid text fit mode');
-    return { textFit: value as 'auto' | 'shrink' };
+    if (!isShapeType(object.type) || !['fixed', 'auto', 'shrink'].includes(value)) throw new Error('Invalid text fit mode');
+    return { textFit: value === 'fixed' ? undefined : value as 'auto' | 'shrink' };
   }
   if (key === 'calloutMode') {
     if (object.type !== 'text' || !['none', 'speech', 'thought', 'leader'].includes(value)) throw new Error('Invalid callout mode');

@@ -11,6 +11,8 @@ import type { DeskObject, Operation } from './model';
 import { endpoints, isConnector, resolveConnections, snap, type Point } from './geometry';
 import { gridPoint, gridMoveDelta } from './grid';
 import type { GridSettings } from './grid-settings';
+import {constrainLineAngle,acceptsLineAngle,type LineAngleStep} from './line-angle';
+import {connectorViewEndpoints} from './connector-view';
 
 export type Gesture = {
   mode: 'move' | 'resize' | 'callout' | 'start' | 'end' | 'pan' | 'marquee';
@@ -31,16 +33,25 @@ export type Gesture = {
   endpointMoved?: boolean;
   keyboard?: boolean;
   resizeHandle?: ResizeHandle;
+  angleStep?: LineAngleStep;
+  currentPoint?: Point;
 };
 /** Shared by endpoint preview highlights and the committed operation. */
 export function endpointSnap(gesture: Gesture, object: DeskObject, point: Point, zoom: number) {
   const side = gesture.mode === 'start' ? 'start' : 'end';
+  const raw=point,origin=connectorViewEndpoints(object,gesture.scene,zoom)[side==='start'?'end':'start'],step=gesture.angleStep??0;
+  point=constrainLineAngle(origin,raw,step);
+  const accept=step?(candidate:Point)=>acceptsLineAngle(origin,raw,candidate,step):undefined;
   const sourceGroup = object[junctionField(side)];
   const objects = (gesture.snapScene ?? gesture.scene)
     .filter(o => o.id !== object.id && !clipFor(gesture.scene,o.id)?.clipMembers?.slice(1).includes(o.id))
-    .map(o => pinScreenObject(o, zoom));
-  let shape = gesture.detach ? null : snap(point, objects, 18 / zoom);
-  let line = gesture.detach ? null : snapConnectorEndpoint(point, objects, 18 / zoom, object.id, sourceGroup ?? undefined);
+    .map(o => {
+      if(o.type!=='line')return pinScreenObject(o,zoom);
+      const p=connectorViewEndpoints(o,gesture.scene,zoom);
+      return {...o,x:p.start.x,y:p.start.y,x2:p.end.x,y2:p.end.y};
+    });
+  let shape = gesture.detach ? null : snap(point, objects, 18 / zoom,accept);
+  let line = gesture.detach ? null : snapConnectorEndpoint(point, objects, 18 / zoom, object.id, sourceGroup ?? undefined,accept);
   if (line && (!shape || Math.hypot(point.x-line.point.x, point.y-line.point.y) < Math.hypot(point.x-shape.point.x, point.y-shape.point.y))) {
     shape = null;
     const targetGroup = line.object[junctionField(line.side)];
@@ -49,7 +60,8 @@ export function endpointSnap(gesture: Gesture, object: DeskObject, point: Point,
     const unique = [...new Map(members.map(m => [m.object.id + ':' + m.side, m])).values()];
     if (new Set(unique.map(m => m.object.id)).size !== unique.length) line = null;
   } else line = null;
-  return {objects, shape, line};
+  const position=line?.point??shape?.point??(gesture.grid&&!gesture.detach&&!step?gridPoint(point,gesture.gridSettings):point);
+  return {objects, shape, line, point, position};
 }
 export function gestureOperations(gesture: Gesture, point: Point, zoom: number): Operation[] {
   let dx = point.x - gesture.start.x, dy = point.y - gesture.start.y;
@@ -92,12 +104,11 @@ export function gestureOperations(gesture: Gesture, point: Point, zoom: number):
       const position = candidate?.point ?? (gesture.grid ? gridPoint(next, gesture.gridSettings) : next);
       patch = { callout: { ...object.callout, ...position, binding: candidate?.binding ?? null } };
     } else if (gesture.mode === 'start' || gesture.mode === 'end') {
-      const points = endpoints(object), side = gesture.mode;
+      const points = connectorViewEndpoints(object,gesture.scene,zoom), side = gesture.mode;
       const next = { x: points[side].x + dx, y: points[side].y + dy };
       const jf = junctionField(side), bf = bindingField(side);
       const sourceGroup = object[jf];
-      const {shape, line: candidate} = endpointSnap(gesture, object, next, zoom);
-      const position = candidate?.point ?? shape?.point ?? (gesture.grid ? gridPoint(next, gesture.gridSettings) : next);
+      const {shape, line: candidate,position} = endpointSnap(gesture, object, next, zoom);
       patch = side === 'start' ? { x: position.x, y: position.y } : { x2: position.x, y2: position.y };
       patch[bf] = candidate ? null : shape?.binding ?? null;
       if (gesture.detach) patch[jf] = null;
@@ -170,8 +181,8 @@ export function gesturePreview(gesture: Gesture, point: Point, zoom: number): De
   if(gesture.mode==='resize'&&gesture.originals.some(o=>o.type==='ruler'))return gesture.scene.map(o=>({...o,...updates.get(o.id)}));
   return resolveConnections(gesture.scene.map(o => ({ ...o, ...updates.get(o.id) })), gesture.scene);
 }
-export function endpointDragPoint(gesture: Gesture, point: Point): Point {
+export function endpointDragPoint(gesture: Gesture, point: Point, zoom=1): Point {
   const side = gesture.mode === 'start' ? 'start' : 'end';
-  const initial = endpoints(gesture.originals[0])[side];
+  const initial = connectorViewEndpoints(gesture.originals[0],gesture.scene,zoom)[side];
   return { x: initial.x + point.x - gesture.start.x, y: initial.y + point.y - gesture.start.y };
 }

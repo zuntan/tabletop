@@ -50,7 +50,7 @@ export function createSidebar(app: HTMLElement, connection=true) {
   }
   applyRow.append(bulkActions);
   objectFilter.append(applyRow, categories);
-  const entries = [['properties', [sections[0], sections[1]]], ['objects', [sections[2]]],
+  const entries = [['properties', [sections[0], sections[1]]], ['alignment', [document.createElement('section')]], ['search', [document.createElement('section')]], ['objects', [sections[2]]],
     ['history', [sections[3]]], ['connection', [sections[4]]]] as const;
   const controls = entries.map(([id, content]) => {
     const tab = document.createElement('button'); tab.id = `tab-${id}`; uiText(tab, `controls:tabs.${id}`);
@@ -74,6 +74,7 @@ export function createSidebar(app: HTMLElement, connection=true) {
     toggle.textContent = show ? '›' : '‹';
     toggle.title = show ? t('controls:hideSidebar') : t('controls:showSidebar'); toggle.setAttribute('aria-label', toggle.title);
     if (focused) toggle.focus({ preventScroll: true });
+    app.dispatchEvent(new Event('sidebar-change'));
   }
   function select(id: string) {
     for (const item of controls) {
@@ -82,6 +83,7 @@ export function createSidebar(app: HTMLElement, connection=true) {
       item.panel.hidden = !active;
     }
     objectFilter.hidden = id !== 'objects';
+    app.dispatchEvent(new Event('sidebar-change'));
   }
   toggle.onclick = () => visibility(aside.hidden);
   for (const { id, tab } of controls) tab.onclick = () => select(id);
@@ -98,4 +100,5 @@ export function createSidebar(app: HTMLElement, connection=true) {
   });
   document.addEventListener(languageChangeEvent, () => { toggle.title = t(aside.hidden ? 'controls:showSidebar' : 'controls:hideSidebar'); toggle.setAttribute('aria-label', toggle.title); });
   visibility(true); select('properties');
+  return {show(id:string){visibility(true);select(id);}};
 }

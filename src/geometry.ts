@@ -68,7 +68,7 @@ export function anchorPoint(object: DeskObject, anchor: Anchor): Point {
     }
   }
 }
-export function snap(point: Point, objects: DeskObject[], threshold: number) {
+export function snap(point: Point, objects: DeskObject[], threshold: number, accept?: (point:Point)=>boolean) {
   let closest: { point: Point; binding: Binding } | null = null;
   let distance = threshold;
   // Favor the frontmost object when two anchors coincide.
@@ -76,6 +76,7 @@ export function snap(point: Point, objects: DeskObject[], threshold: number) {
     if (!isConnectable(object,objects)) continue;
     for (const anchor of anchorsFor(object,objects)) {
       const candidate = anchorPoint(object, anchor);
+      if(accept&&!accept(candidate))continue;
       const d = Math.hypot(candidate.x - point.x, candidate.y - point.y);
       if (d <= distance && (!closest || d < distance)) {
         distance = d; closest = { point: candidate, binding: { objectId: object.id, anchor } };
