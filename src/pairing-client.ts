@@ -10,6 +10,7 @@ type Callbacks = {
   status: (state: 'waiting' | 'connected' | 'blocked' | 'released', detail: string, detailKey?: UiKey) => void;
   disconnected: () => void;
   beforeRelease?: () => void;
+  fileBusy?: () => boolean;
   handoff?: (url: string) => void;
   handoffError?: (error: string) => void;
 };
@@ -114,7 +115,10 @@ export class BrowserConnection {
           }
           if (value.type === 'release' && typeof value.id === 'string') {
             const humanHandoff = this.handoffRequested && typeof value.handoffUrl === 'string';
-            try { if (!humanHandoff) this.callbacks.beforeRelease?.(); }
+            try {
+              if(this.transport?.busy||this.filePending.size||this.callbacks.fileBusy?.())throw Error(t('files:fileBusy'));
+              if (!humanHandoff) this.callbacks.beforeRelease?.();
+            }
             catch (error) {
               ws.send(JSON.stringify({ type: 'release_rejected', id: value.id, error: error instanceof Error ? error.message : String(error) }));
               return;

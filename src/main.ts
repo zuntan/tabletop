@@ -1497,6 +1497,7 @@ window.addEventListener('paste', event => {
 const recovery = new BrowserConnection({
   identity: id => { desk.deskId=id; render(); },
   beforeRelease: () => thinkingMode.assertAllowed('release'),
+  fileBusy: () => deskFiles.isBusy(),
   handoff: url => { void connectionPanel.display(url); },
   handoffError: message => notify(uiErrorMessage(message), true),
   disconnected: () => { cancelWayfinding('changed');cancelConfirmDialog(); bhDeletion.stop(); activityLed.clear(); objectAnimator.finish(); cameraAnimator.cancel('Desk disconnected'); desk.point([]); drawSelection(); },
