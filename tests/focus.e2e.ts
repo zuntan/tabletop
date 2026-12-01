@@ -74,7 +74,7 @@ test('floating view controls anchor to the whole work area without lifting the c
   const { page, close, errors } = await openTestDesk('floating-view');
   try {
     assert.equal(await page.locator('nav .toolbar-view').count(), 0);
-    assert.equal(await page.locator('main > .toolbar-view button').count(), 4);
+    for(const id of ['zoom-out','zoom-reset','zoom-in','fit','view-center'])assert.equal(await page.locator(`main > .toolbar-view #${id}`).count(),1);
     for (const width of [1920, 1400, 850, 390]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const hidden of [false, true]) {
@@ -91,7 +91,7 @@ test('floating view controls anchor to the whole work area without lifting the c
         assert.ok(panel.x >= area.x && panel.y >= area.y);
         const hint = (await page.locator('#workspace > .hint').boundingBox())!;
         assert.equal(Math.round(workspace.y + workspace.height - hint.y - hint.height), 12);
-        if (!hidden && width > 580) assert.ok(panel.x >= workspace.x + workspace.width);
+        if (!hidden && width > 580) assert.ok(panel.x + panel.width >= workspace.x + workspace.width);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         const passesThrough = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.toolbar-view') === null,
           { x: panel.x - 8, y: panel.y + 10 });

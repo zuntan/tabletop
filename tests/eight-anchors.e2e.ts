@@ -23,7 +23,7 @@ test('MCP corner and pin-center bindings render, drag-snap, follow and survive f
       await call('desk_camera_move', { zoom, durationMs: 0 });
       const result = await page.evaluate(() => {
         const pin = document.querySelector('[data-id="pin"] .pin-frame')!.getBoundingClientRect();
-        const line = document.querySelector('[data-id="edge"] .connector-line') as SVGLineElement;
+        const line = document.querySelector('[data-id="edge"] .connector-hit') as SVGLineElement;
         const p = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM()!);
         return { dx: p.x - (pin.x + pin.width / 2), dy: p.y - (pin.y + pin.height / 2) };
       });

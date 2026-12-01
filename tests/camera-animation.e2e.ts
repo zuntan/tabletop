@@ -57,7 +57,8 @@ test('human input interrupts at the current frame and never resumes; resize and 
       const result = await pending;
       assert.equal(result.isError, true, interrupt);
       assert.match(JSON.stringify(result), /Camera animation cancelled.*do not retry automatically/);
-      await page.waitForTimeout(100);
+      // A human wheel input finishes its own short zoom chase after stopping the AI flight.
+      await page.waitForTimeout(interrupt==='wheel'?300:100);
       const stopped = await matrix(page);
       await page.waitForTimeout(250);
       assert.deepEqual(await matrix(page), stopped, interrupt);

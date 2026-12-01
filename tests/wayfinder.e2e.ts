@@ -47,7 +47,7 @@ test('wayfinder follows an off-screen bent route at fixed zoom, lands at its car
     await page.locator('.palette-fill').getByRole('button',{name:'塗り #f87171',exact:true}).click();
     assert.equal((await call('desk_get',{id:'go'})).fill,'#f87171');
     assert.equal((await call('desk_get',{id:'go'})).stroke,originalStroke);
-    assert.equal(await page.locator('#color-controls [data-color-role="stroke"]').isVisible(),false);
+    assert.equal(await page.locator('#color-controls [data-color-role="stroke"]').isVisible(),true);
     await page.getByRole('button',{name:'観光',exact:true}).click();
     assert.equal((await call('desk_get',{id:'go'})).wayfinderMode,'tour');
     assert.equal(await page.getByRole('button',{name:'観光',exact:true}).getAttribute('aria-pressed'),'true');

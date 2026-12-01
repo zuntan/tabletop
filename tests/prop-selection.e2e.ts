@@ -48,7 +48,7 @@ test('prop head selection passes through artwork, moves from the head, prevents 
     assert.equal((await call('desk_get',{id:'area'})).propSelection,'head');
     await page.locator('[data-id="area"] [data-prop-body]').click({position:{x:20,y:10}});
     await page.getByRole('switch',{name:'ヘッド選択',exact:true}).click();
-    assert.equal(await page.locator('[data-resize="area"]').count(),1);
+    assert.equal(await page.locator('[data-resize="area"]').count(),8);
     assert.equal(await page.locator('#properties [name="width"]').isDisabled(),false);
     assert.equal((await call('desk_get',{id:'other'})).propSelection,undefined);
     assert.deepEqual(errors,[]);

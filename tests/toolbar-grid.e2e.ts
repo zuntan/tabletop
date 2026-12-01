@@ -95,6 +95,7 @@ test('toolbar, remembered numbering, descriptions and world grid work together',
     const moved = await call('desk_get', { id: label.id });
     assert.equal((moved.x + moved.width / 2) % 24, 0); assert.equal((moved.y + moved.height) % 24, 0);
     await page.locator('#zoom-in').click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1.25)'));
     assert.match((await page.locator('#dots').getAttribute('patternTransform'))!, /scale\(1.25\)/);
     await call('desk_execute', { operations: [{ kind: 'series_update', id: label.seriesId, patch: { shape: 'text' } }] });
     assert.deepEqual((await call('desk_get', { id: 'connection' })).endBinding, { objectId: label.id, anchor: 'bottom' });

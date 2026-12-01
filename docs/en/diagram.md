@@ -16,6 +16,8 @@ Add a Line or Arrow from the toolbar. If two eligible objects are selected, it c
 
 Select a line to show its round endpoint handles; drag either to position it. Change endpoint markers later, including arrows and circles, without starting over.
 
+While drawing a line or dragging an endpoint, Ctrl constrains it to horizontal or vertical; Ctrl+Shift uses 15-degree steps. Alt bypasses snapping while keeping the angle constraint. This does not change whole-line movement or add batch angle editing.
+
 ## Attach to a card or shape
 
 Move an endpoint near an eligible object to see its anchors. Release while the intended anchor is highlighted. A bound endpoint follows the target when it moves or resizes; merely looking close is not a binding.

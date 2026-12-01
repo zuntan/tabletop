@@ -26,7 +26,7 @@ test('wallpaper frames persist independently of local UI theme; dark controls ke
     const before = await call('desk_state'), camera = await call('desk_camera_get');
     const button = page.locator('#ui-theme');
     assert.equal(await button.locator('svg').getAttribute('data-icon'), 'moon');
-    assert.equal((await button.boundingBox())!.width, 36);
+    assert.equal((await button.boundingBox())!.width, 28);
     const order = await page.locator('header > button').evaluateAll(els => els.map(el => el.id));
     assert.ok(order.indexOf('thinking-mode') < order.indexOf('ui-theme') && order.indexOf('ui-theme') < order.indexOf('file-menu'));
     const cardColor = await page.locator('[data-id="note"] .markdown-text').evaluate(el => getComputedStyle(el).color);
@@ -49,7 +49,7 @@ test('wallpaper frames persist independently of local UI theme; dark controls ke
     assert.deepEqual(await call('desk_camera_get'), camera);
     await page.locator('#thinking-mode').click();
     assert.deepEqual(await call('desk_ui_get'), { theme: 'light' });
-    await assert.rejects(call('desk_ui_set', { theme: 'dark' }), /ひとりで考え/);
+    await assert.rejects(call('desk_ui_set', { theme: 'dark' }), /The user is thinking alone/);
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
     await page.locator('#thinking-mode').click();
     await call('desk_ui_set', { theme: 'dark' });

@@ -34,6 +34,12 @@ Human selection and AI pointing are separate sets with separate frames. Their co
 
 AI can also move or zoom the shared view. Say “Show me this area” or “Explain without moving my view” to express what you want.
 
+## Ask for a list of passages
+
+Ask, for example, “List the passages that raise concerns.” AI can provide a titled list of text positions in the Search sidebar, including key points that are not keyword matches. Presenting the list alone does not move your view.
+
+Choose an item to move to its card. Markdown is selected if the text still matches at the stored positions; diagram items show source excerpts and focus the card. The list is temporary and is not saved. Clear restores the normal search field.
+
 ## Multiple desks
 
 One MCP server can connect several desks without closing existing ones. Headers show the name and short desk ID. Distinct names, title colors or wallpapers help tell them apart.

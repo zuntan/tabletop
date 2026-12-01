@@ -57,7 +57,7 @@ test('desk menu edits shared appearance, previews opacity once per gesture, foll
     const manifest=JSON.parse(await readFile(new URL('../public/licenses/generated/manifest.json',import.meta.url),'utf8'));
     const project=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
     assert.equal(await page.locator('.about-license-list a').count(),Object.keys(project.dependencies).length+1);
-    assert.deepEqual((await page.locator('.about-license-list a').allTextContents()).slice(0,4),['Tabler Icons · MIT','mermaid · MIT','markdown-it · MIT','@simonwep/pickr · MIT']);
+    assert.deepEqual((await page.locator('.about-license-list a').allTextContents()).slice(0,5),['Tabler Icons · MIT','mermaid · MIT','wireloom · MIT','markdown-it · MIT','@simonwep/pickr · MIT']);
     assert.equal(await page.getByRole('link',{name:'すべてのライブラリ・ライセンス',exact:true}).getAttribute('href'),'/licenses/THIRD_PARTY_NOTICES.txt');
     const scroll=await page.locator('.about-license-list').evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight,border:getComputedStyle(el).borderWidth}));
     assert.ok(scroll.scroll>scroll.height);assert.ok(scroll.height<=72);assert.equal(scroll.border,'0px');

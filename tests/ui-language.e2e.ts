@@ -273,6 +273,9 @@ test('camera, deletion and pin navigation labels switch without editing the sele
   await page.getByRole('menuitem',{name:'Connected lines',exact:true}).waitFor();
   await page.locator('#line-input-open').click();
   assert.deepEqual(await call('desk_state'),before);
+  // Camera now fits the note; let native scrolling settle before moving back to the pins.
+  await page.waitForTimeout(450);
+  await call('desk_camera_move',{center:{x:350,y:400},zoom:1,durationMs:0});
   await call('desk_select',{ids:['p1']});
   await page.getByRole('button',{name:'Go to next pin',exact:true}).waitFor();
   const pins=await call('desk_state');

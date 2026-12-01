@@ -9,7 +9,8 @@ import {openTestDesk} from './desk-browser';
 test('SAVE AS keeps the original, switches only after success, and handles cancel/conflict/failure safely',{timeout:30_000},async()=>{
  const root=await mkdtemp(join(tmpdir(),'tabletop-save-as-'));const fixture=await openTestDesk('save-as');const{page,call,close,errors}=fixture;
  const a=join(root,'a.tabletop'),b=join(root,'b.tabletop');
- const choose=async(id:string)=>{await page.locator('#file-menu').click();await page.locator(id).click();};
+ // A repeated SAVE has the same success text; discard the prior notice before waiting for a new completion.
+ const choose=async(id:string)=>{await page.locator('#message').evaluate(el=>{el.textContent='';});await page.locator('#file-menu').click();await page.locator(id).click();};
  const enter=async(path:string)=>{await page.getByRole('textbox',{name:'机ファイルのパス',exact:true}).fill(path);await page.locator('[data-dialog-choice="accept"]').click();};
  const saved=async(path:string)=>{await page.waitForFunction(path=>document.querySelector('#message')?.textContent===`保存完了：${path}`,path);};
  const text=async(path:string)=>(await decodeDeskFile(await readFile(path))).objects[0].text;

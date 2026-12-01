@@ -1,7 +1,7 @@
-cross-spawn@7.0.6
+cross-spawn@7.1.2
 License: MIT
 Source: git@github.com:moxystudio/node-cross-spawn
-npm artifact: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz
+npm artifact: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz
 
 
 --- LICENSE ---

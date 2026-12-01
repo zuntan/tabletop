@@ -2,6 +2,48 @@
 
 [日本語](../release-notes.md) · [Guide](README.md)
 
+## v0.3.0
+
+This release makes it easier to arrange multiple cards and work with text and images. It adds multiple-selection properties, alignment tools, search, fill tones and original-resolution image trimming.
+
+### Arrange selected objects
+
+- Edit Properties for multiple selected objects. The panel shows fields editable for all targets, with `---` for differing numeric values and `#------` for differing colors. Only the changed field is applied, with one Undo for the whole change. Content such as text and URLs is still edited individually.
+- The Align sidebar groups edge and center alignment, even center or gap spacing, and matching widths and heights. The selection bounds are the default reference. While Align is open, click an already-selected object to keep it fixed as the reference.
+- Fit frame to text adjusts each selected text card to its own content. Ownership and connection constraints are respected; unsupported targets are not detached or forced into place.
+- When drawing a line or dragging an endpoint, Ctrl constrains its direction to horizontal or vertical; Ctrl+Shift uses 15-degree steps. Alt bypasses snapping while keeping the angle constraint.
+
+### Search and text selection lists
+
+- Search card text and Mermaid/Wireloom sources in the Search sidebar. Run a case-insensitive search with Enter or the Search button. Up to 200 results show the card kind, ID and surrounding text.
+- Click a result to move to its card. Markdown text is selected for copying if the stored text still matches at those positions. Mermaid and Wireloom results show source excerpts and focus the diagram card; they do not select text inside the diagram.
+- An AI can also provide a titled list of arbitrary text ranges, without using a keyword search. The list is temporary and is not saved with the desk. Clear returns to the normal search field.
+
+### Fill tones
+
+- Choose preset dots, stars, triangles, diamonds, hearts and lines from Tone in the toolbar or Properties. Presets include their spacing and size.
+- Fill supplies the base color; outline supplies the pattern color. Fill transparency affects only the base, leaving the marks visible. Choose the solid preset to remove the pattern.
+- The format eyedropper also transfers tones. They support saving, copying, Undo and PNG/PDF export.
+
+### Trim images at their original resolution
+
+- Trim sits between Image and Cutout. Open one image card in the dedicated editor and cut a rectangle into a PNG using the original pixels, independently of desk zoom or card size.
+- Hold Ctrl while creating a selection to make it square. Apply trim repeatedly and use the editor's local Undo. Final confirmation adds a new card or replaces the original as one desk operation.
+- Transparency is preserved. Images retaining cutout information are excluded. External-image restrictions or output limits produce an error in the editor.
+
+### Camera and zoom
+
+- Opening Camera with a selection smoothly fits the targets before showing the capture frame. Zoom out, Zoom in and 100% buttons also animate and retain repeated inputs.
+- The minimum desk zoom is now 1% instead of 5%. Below 10%, the label shows one decimal place. The magnification button has a fixed width.
+- For a normalized wheel input of 120, normal zoom uses ×1.12 or ÷1.12; Ctrl uses ×1.06 or ÷1.06 for finer control. Smaller inputs remain continuous and keep the point under the pointer in place. Reduced-motion settings apply zoom immediately.
+
+### Updating
+
+- Fixed a browser-side error when a pending operation completed after MCP disconnected. Replies for an old connection are not sent after disconnection or through a replacement connection.
+- Updated the transitive MCP dependency `cross-spawn` from 7.0.6 to 7.1.2 to address the [Windows batch-command injection advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+- Save all desks and stop the affected MCP server before updating. Run `npm ci` and `npm run build`, restart MCP, and reopen the browser UI. The new text-list tools, tones and 1% camera commands also require the updated MCP server. There is no autosave.
+- The desk format number remains 1. Existing desks still load, but older builds may not accept desks containing new settings such as tones. Keep a pre-update copy if you may return to an older version.
+
 ## v0.2.0
 
 This release improves working with text on cards and adds Wireloom cards for describing UI wireframes as text.

@@ -6,7 +6,9 @@ Place cards and images, arrange them and add marks while you think. The [English
 
 ## Look around
 
-Zoom with the wheel. Pan with Space+drag or the middle mouse button.
+Zoom with the wheel; hold Ctrl for finer control. For a normalized input of 120, normal zoom uses ×1.12 or ÷1.12; Ctrl uses ×1.06 or ÷1.06. Smaller inputs remain continuous and smoothly preserve the point under the pointer.
+
+Desk zoom ranges from 1% to 800%. Below 10%, the label shows one decimal place. Zoom out, Zoom in and 100% buttons also animate. Reduced-motion settings apply zoom immediately. Pan with Space+drag or the middle mouse button.
 
 Fit all at the bottom right shows the whole desk. With a selection, Fit selection shows the selected items at a useful size. Center returns the view to the origin.
 
@@ -19,6 +21,8 @@ Add cards and shapes with the toolbar. Import image files or drop them onto the 
 Click to select, drag to move, or drag across empty space for a rectangular selection. Shift or Ctrl with a click or rectangle adds to the selection.
 
 Drag a resize handle to change an item’s size. Larger items show eight handles at the corners and edge midpoints; small items show only the bottom-right handle. Corners change both dimensions, while edge midpoints change one dimension, keeping the opposite side fixed. Lock, object type and membership in a tool may restrict movement or resizing. Enter exact positions and dimensions in Properties. Bring to front / Send to back changes stacking. Delete removes selected items.
+
+With multiple objects selected, Properties shows fields editable for all targets. Differing numeric values use `---`; colors use `#------`. Only the edited field is applied, with one Undo for the batch. Content such as text and URLs is edited individually.
 
 ### Keyboard and snapping
 
@@ -56,6 +60,12 @@ Images retain their aspect ratio within the card width; card frames do not grow 
 
 If text overflows, enlarge the card, reduce its font or split the content. Enlarging the inline editor alone does not resize the card itself.
 
+## Search and return to text
+
+The Search sidebar finds text in Markdown cards and Mermaid/Wireloom sources. Run it with Enter or Search; matching is case-insensitive and displays up to 200 results with highlighted excerpts.
+
+Click a result to move to its card. Markdown is selected for copying if the text still matches at the stored positions. Diagram results show source excerpts and focus the card. AI can also supply a titled list of arbitrary ranges. The list is temporary; Clear restores the normal search field.
+
 ## Appearance
 
 Fill, Outline, Text and line-width controls affect selected objects and creation appearance. Merely selecting an object does not change creation defaults. Recommended palettes offer a starting point; Properties provides finer control.
@@ -68,6 +78,8 @@ Card body font switches all Markdown cards on the desk between sans-serif, serif
 
 Font settings are saved in the desk file and support Undo. Your last explicitly configured settings also become the defaults for new desks in the same browser; opening a saved desk uses that file's settings. Available fonts depend on the device. Changing fonts may change wrapping and the required card height.
 
+Tone offers preset dots, stars, triangles, diamonds, hearts and lines. Fill supplies the base color and outline supplies the marks. Fill transparency affects only the base. Choose the solid preset to remove the pattern; the format eyedropper also transfers tones.
+
 ## Copy and paste
 
 Use Ctrl/⌘+C, X and V to copy, cut and paste selected items; a Paste button is also available. Inside a text editor, these shortcuts act on text.
@@ -75,6 +87,22 @@ Use Ctrl/⌘+C, X and V to copy, cut and paste selected items; a Paste button is
 External text becomes a card; a single HTTP(S) URL becomes a link. Images and SVG can also be pasted. If browser clipboard access is unavailable, try Ctrl/⌘+V.
 
 Objects can be copied to another desk connected to the same MCP server. If the source is closed or disconnected, paste may fall back to text or an image.
+
+## Align and match sizes
+
+With multiple objects selected, the Align sidebar offers edge/center alignment, even centers or gaps, and matching widths and heights. While Align is open, click an already-selected object to keep it fixed as the reference. Otherwise the selection bounds are the reference. Distribution needs at least three objects.
+
+Fit frame to text adjusts each text card to its own content. Ownership and connection constraints are respected; unsupported targets are not detached or forced into place.
+
+## Trim images and capture the desk
+
+Select one image card and press Trim, between Image and Cutout. Drag a rectangle, hold Ctrl for a square, and adjust its edge or corner handles. Wheel zooms and middle-button drag pans.
+
+With a selection, Apply trim cuts the working image without closing the editor. Without a selection, Confirm writes the result to the desk. Ctrl+Z/Ctrl+Shift+Z inside the editor use separate local history. The default creates a new card; select Replace original card to replace it. Final confirmation is one desk Undo action. Locked or filed cards cannot be replaced.
+
+The output PNG preserves original pixel dimensions and transparency. Images retaining cutout information are excluded. External-image restrictions and output-limit errors keep the editor open.
+
+Camera copies an arbitrary desk region as an image. With a selection, it smoothly fits the targets before opening the capture frame. Cutout instead uses a shape as a non-destructive content window. These serve different purposes from Trim.
 
 ## Group material
 

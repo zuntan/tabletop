@@ -1,6 +1,6 @@
 # Original-resolution image trim
 
-The toolbar Trim button sits after Cutout. It accepts one `image` card with no cutout history, including disabled cutouts. It opens a full-window dialog, independent of the desk camera. The source remains unchanged until final confirmation.
+The toolbar Trim button sits between Image and Cutout. It accepts one `image` card with no cutout history, including disabled cutouts. It opens a full-window dialog, independent of the desk camera. The source remains unchanged until final confirmation.
 
 Drag to select a rectangle; Ctrl constrains new/corner selections to a square in source pixels. Edge/corner handles resize it and dragging inside moves it. Wheel zooms around the pointer; middle drag pans. The dialog shows integer output dimensions. Selection changes the main button at the same position from Confirm to Apply trim. Applying stores the original-image rectangle and fits the result, without closing or editing the desk. Further trims accumulate source offsets. Ctrl+Z/Ctrl+Shift+Z (or the dialog buttons) undo/redo local trim rectangles only; no intermediate image encodings are retained. Escape cancels a drag or selection first, then cancels the editor. Enter invokes the currently displayed main action.
 

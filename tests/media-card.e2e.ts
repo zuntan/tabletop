@@ -41,7 +41,7 @@ test('media cards edit optional links and add clipboard images or safe SVG sourc
     const id = (await call('desk_selection')).ids[0];
     const card = page.locator(`[data-id="${id}"]`);
     assert.equal(await card.locator('image').getAttribute('y'), '34');
-    assert.equal(await card.locator('image').getAttribute('height'), '120');
+    assert.equal(await card.locator('image').getAttribute('height'), '184');
     assert.equal(await card.locator(':scope > text').textContent(), 'クリップボード.svg');
     assert.equal(await page.evaluate(() => (window as unknown as { svgExecuted?: boolean }).svgExecuted), undefined);
     await card.locator('image').dblclick();
@@ -62,7 +62,7 @@ test('media cards edit optional links and add clipboard images or safe SVG sourc
     const moved = await call('desk_get', { id });
     assert.equal(moved.x, beforeOpen.objects[0].x + 48);
     assert.equal(moved.y, beforeOpen.objects[0].y + 24);
-    const handle = (await page.locator(`[data-resize="${id}"]`).boundingBox())!;
+    const handle = (await page.locator(`[data-resize="${id}"][data-resize-handle="se"]`).boundingBox())!;
     await page.mouse.move(handle.x + 5, handle.y + 5); await page.mouse.down();
     await page.mouse.move(handle.x + 65, handle.y + 45, { steps: 4 }); await page.mouse.up();
     const resized = await call('desk_get', { id });
@@ -84,7 +84,7 @@ test('media cards edit optional links and add clipboard images or safe SVG sourc
     await page.locator('#clipboard').click();
     await page.waitForFunction(() => document.querySelectorAll('#objects > g').length === 2);
     const raster = await call('desk_get', { id: (await call('desk_selection')).ids[0] });
-    assert.equal(raster.type, 'image'); assert.equal(raster.height, 134);
+    assert.equal(raster.type, 'image'); assert.equal(raster.height, 218);
     await page.evaluate(source => {
       Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: async () => [{ types: ['text/plain'], getType: async () => new Blob([source], { type: 'text/plain' }) }] });
     }, svg);

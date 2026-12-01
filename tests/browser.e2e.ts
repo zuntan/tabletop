@@ -52,7 +52,7 @@ test('browser UI and real stdio agent share objects, gestures, selection and his
     const moved = await call('desk_get', { id });
     assert.equal(moved.x, state.objects[0].x + 80); assert.equal(moved.y, state.objects[0].y + 40);
     assert.equal((await call('desk_summary')).revision, state.revision + 1);
-    const handle = page.locator('[data-resize]'); const hb = (await handle.boundingBox())!;
+    const handle = page.locator('[data-resize-handle="se"]'); const hb = (await handle.boundingBox())!;
     await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down();
     await page.mouse.move(hb.x + hb.width / 2 + 40, hb.y + hb.height / 2 + 30, { steps: 3 }); await page.mouse.up();
     assert.equal((await call('desk_get', { id })).width, moved.width + 40);

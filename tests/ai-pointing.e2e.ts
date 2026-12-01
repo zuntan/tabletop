@@ -26,7 +26,7 @@ test('green AI frames coexist with blue selection without replacing media or int
     assert.equal(await green.getAttribute('x'), '233');
     assert.equal(await green.getAttribute('pointer-events'), 'none');
     assert.equal(await green.getAttribute('data-resize'), null);
-    assert.equal(await page.locator('[data-resize="memo"]').count(), 1);
+    assert.equal(await page.locator('[data-resize="memo"]').count(), 8);
     assert.equal(await input.inputValue(), 'Uncommitted draft');
     assert.equal(await input.evaluate(element => element === document.activeElement), true);
     assert.equal(await iframe!.evaluate(element => element === document.querySelector('[data-id="web"] iframe')), true);
@@ -37,10 +37,12 @@ test('green AI frames coexist with blue selection without replacing media or int
     assert.equal((await call('desk_summary')).revision, revision);
     await input.press('Escape');
     await page.locator('#zoom-in').click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1.25)'));
     assert.equal(Number(await green.getAttribute('stroke-width')), 1.6);
     assert.equal(await green.getAttribute('stroke-dasharray'), '0.8 3.2');
     assert.equal(Number(await green.getAttribute('x')), 240 - 7 / 1.25);
     await page.locator('#zoom-reset').click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1)'));
     await call('desk_point', { ids: [] }); assert.equal(await page.locator('[data-ai-point]').count(), 0);
     await call('desk_point', { ids: ['memo'] });
     await call('desk_execute', { operations: [{ kind: 'update', id: 'memo', patch: { x: 270 } }] });

@@ -1,5 +1,5 @@
 {
-  "lockSha256": "24fb02abf0cc4e829ff009d6a4c7699e32db269715a0a4a6da7ab801b806e688",
+  "lockSha256": "6c3779f32755ba58b58afbac789337d059cdf994c2a2d3c906592f3b020dbd43",
   "scope": "Production dependency closure (browser and MCP server); includes conservative transitive/type/CLI entries, excludes devDependencies.",
   "entries": [
     {
@@ -622,11 +622,11 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "path": "node_modules/cross-spawn",
       "source": "git@github.com:moxystudio/node-cross-spawn",
-      "notice": "generated/cross-spawn@7.0.6.txt"
+      "notice": "generated/cross-spawn@7.1.2.txt"
     },
     {
       "name": "cytoscape",

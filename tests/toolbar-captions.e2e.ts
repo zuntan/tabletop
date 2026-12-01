@@ -8,7 +8,7 @@ test('toolbar captions stay visible and flexible groups keep editing actions tog
     await page.setViewportSize({ width: 1920, height: 1080 });
     const tools = page.locator('nav .tool-button'); assert.ok(await tools.count() >= 16);
     assert.deepEqual(await page.locator('.toolbar-parts > button').evaluateAll(elements => elements.map(element => element.getAttribute('data-add') || element.id)),
-      ['selection-mode', 'clear-ai-pointing', 'rect', 'line', 'arrow', 'numbering', 'pin-series-menu', 'text', 'clip-create', 'image', 'mermaid', 'web', 'link', 'clipboard']);
+      ['selection-mode','clear-ai-pointing','rect','arrow','numbering','pin-series-menu','wayfinder-create','text','clip-create','file-create','ruler-create','image','image-trim','cutout-create','doodle-create','mermaid','wireloom','qrcode','web','link']);
     for (const button of await tools.all()) {
       assert.equal(await button.locator('.tool-caption').isVisible(), true);
       assert.ok((await button.locator('.tool-caption').innerText()).length > 0);
@@ -27,15 +27,17 @@ test('toolbar captions stay visible and flexible groups keep editing actions tog
     assert.equal(new Set(rows).size, 1);
     const centerRows = await page.locator('#authoring-tools > *').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2)));
     assert.equal(new Set(centerRows).size, 1);
-    const back = (await page.locator('#back').boundingBox())!;
+    const props = (await page.locator('#prop-controls').boundingBox())!;
     const reaction = (await page.locator('#reaction-more').boundingBox())!;
-    assert.equal(back.y, reaction.y); assert.ok(reaction.x > back.x);
-    const stamps = (await page.locator('#stamp-controls').boundingBox())!;
-    assert.ok(reaction.x - stamps.x - stamps.width < 10);
+    assert.equal(props.y, reaction.y); assert.ok(props.x > reaction.x);
+    const stickers = (await page.locator('#sticker-toolbar').boundingBox())!;
+    assert.ok(reaction.x - stickers.x - stickers.width < 10);
     await page.locator('#zoom-in').click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1.25)'));
     assert.equal(await page.locator('#zoom-reset .tool-icon').innerText(), '125%');
     assert.equal(await page.locator('#zoom-reset .tool-caption').innerText(), '100%へ');
     await page.locator('#zoom-reset').click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1)'));
     assert.equal(await page.locator('#zoom-reset .tool-icon').innerText(), '100%');
     await call('desk_execute', { operations: [{ kind: 'add', object: { id: 'memo', type: 'text', x: 120, y: 120, text: 'Memo', reactions: ['○', '✕'] } }] });
     await call('desk_select', { ids: ['memo'] }); await page.locator('#reaction-more').click();
@@ -61,9 +63,11 @@ test('toolbar captions stay visible and flexible groups keep editing actions tog
       assert.equal(await page.locator('[data-add="text"] .tool-caption').isVisible(), true);
       assert.equal(await page.locator('#clear-ai-pointing').isVisible(), true);
       assert.equal(await page.locator('#clear-ai-pointing .tool-caption').innerText(), 'AI指差し\n解除');
-      const back = (await page.locator('#back').boundingBox())!;
+      const stamp = (await page.locator('#stamp-controls').boundingBox())!;
       const trigger = (await page.locator('#reaction-more').boundingBox())!;
-      assert.equal(back.y, trigger.y);
+      // Stationery controls may wrap onto the next row on narrow screens.
+      assert.ok(trigger.y >= stamp.y);
+      assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= width);
       await page.locator('#reaction-more').click();
       const palette = (await page.locator('#reaction-palette').boundingBox())!;
       assert.ok(palette.x >= 0 && palette.x + palette.width <= width);

@@ -131,6 +131,7 @@ test('round swatch palettes, shape labels, arrow endpoints and attached movement
     await call('desk_undo'); assert.equal((await call('desk_get', { id: 'c' })).startBinding.objectId, 'a');
     // Zoom must not change snapping tolerance in screen pixels.
     await page.getByRole('button', { name: '拡大', exact: true }).click();
+    await page.waitForFunction(()=>document.querySelector('#viewport')?.getAttribute('transform')?.includes('scale(1.25)'));
     await endpoint('end', 556, 200, true);
     assert.equal((await call('desk_get', { id: 'c' })).endBinding.objectId, 'b');
     await call('desk_execute', { operations: [{ kind: 'delete', id: 'b' }] });

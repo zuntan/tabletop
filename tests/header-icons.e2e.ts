@@ -16,7 +16,7 @@ test('header actions use monochrome accessible icons with tooltips and keep thei
       assert.equal(await icon.getAttribute('fill'), 'none');
       assert.equal(await icon.getAttribute('stroke-width'), '1');
       const frame = (await button.boundingBox())!;
-      assert.equal(frame.width, 36); assert.equal(frame.height, 36);
+      assert.equal(frame.width, 28); assert.equal(frame.height, 28);
       // Inherited CSS color, rather than an emoji palette or hard-coded light/dark stroke.
       const colors = await button.evaluate(element => {
         const original = element.style.color;

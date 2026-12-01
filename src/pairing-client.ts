@@ -73,7 +73,16 @@ export class BrowserConnection {
         clearTimeout(pending.timer);this.filePending.delete(value.id);
         if(typeof value.error==='string')pending.reject(new Error(value.error));else pending.resolve(value.result);return;
       }
-      const proxy={send:(data:string)=>{void this.transport!.send(JSON.parse(data)).catch(error=>{const id=JSON.parse(data).id;void this.transport?.send({id,error:error.message});});}} as WebSocket;
+      // Async replies belong to this connection, even if it is replaced while awaiting.
+      const transport=this.transport;if(!transport)return;
+      const canReply=()=>current()&&this.transport===transport&&ws.readyState===WebSocket.OPEN;
+      const proxy={send:(data:string)=>{
+        if(!canReply())return;
+        const value=JSON.parse(data);
+        void transport.send(value).catch(error=>{
+          if(canReply())void transport.send({id:value.id,error:error.message}).catch(()=>{});
+        });
+      }} as WebSocket;
       request(proxy,{data:JSON.stringify(value)} as MessageEvent);
     };
     let chain = Promise.resolve();
