@@ -88,7 +88,7 @@ test('camera writes reject invalid combinations, human editing and gestures with
     } finally { await page.mouse.up({ button: 'middle' }); }
     await page.locator('#thinking-mode').click();
     const alone = await callTestTool(client, { name: 'desk_camera_move', arguments: { zoom: 2 } });
-    assert.equal(alone.isError, true); assert.match(JSON.stringify(alone), /ひとりで考えています/);
+    assert.equal(alone.isError, true); assert.match(JSON.stringify(alone), /The user is thinking alone/);
     assert.deepEqual(await call('desk_camera_get'), before);
     assert.deepEqual(errors, []);
   } finally { await close(); }

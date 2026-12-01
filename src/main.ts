@@ -437,9 +437,9 @@ const lockControls = createLockControls($('#grid-snap'), form, () => {
     if (operations.length) execute(operations);
   });
 });
-const captureCamera=createCaptureCamera(desk,canvas,camera,()=>{cameraChanged();drawSelection();},id=>pinDescriptionVisible(desk.get(id)),notify);
+const captureCamera=createCaptureCamera(desk,canvas,camera,()=>{cameraChanged();drawSelection();},id=>pinDescriptionVisible(desk.get(id)),notify,target=>animateCamera(target,{}));
 const captureButton=document.createElement('button');captureButton.id='camera-capture';captureButton.type='button';iconButton(captureButton,'▣',t('messages:camera'));$('#mouse-lock').after(captureButton);
-captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||imageTrim?.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();captureCamera.open();};
+captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();void captureCamera.open();};
 $('#numbering-settings').after($('#label-descriptions'));
 $('main').append($('.toolbar-view'));
 const activityLed = createActivityLed($('footer'));

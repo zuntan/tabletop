@@ -10,7 +10,7 @@ type Rect={x:number;y:number;width:number;height:number};
 type Camera={x:number;y:number;zoom:number};
 const ns='http://www.w3.org/2000/svg';
 /** A transient crop editor. No scene objects, history entries or saved preferences. */
-export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera,changed:()=>void,descriptions:(id:string)=>boolean,report:(s:string,error?:boolean)=>void){
+export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera,changed:()=>void,descriptions:(id:string)=>boolean,report:(s:string,error?:boolean)=>void,move:(target:Camera)=>Promise<void>){
  const modal=document.createElement('div');modal.id='capture-camera';modal.hidden=true;modal.tabIndex=-1;modal.setAttribute('role','dialog');uiAttribute(modal,'aria-label','actions:cameraRegion');modal.setAttribute('aria-modal','true');
  const surface=document.createElementNS(ns,'svg');surface.id='capture-surface';uiAttribute(surface,'aria-label','actions:cameraDrag');
  const frame=document.createElementNS(ns,'rect');frame.id='capture-frame';surface.append(frame);
@@ -19,7 +19,7 @@ export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera
  const hint=document.createElement('span');uiText(hint,'actions:cameraHint');
  const copy=document.createElement('button');copy.id='capture-copy';uiText(copy,'actions:copy');
  const cancel=document.createElement('button');uiText(cancel,'actions:cancel');cancel.id='capture-cancel';actions.append(hint,copy,cancel);modal.append(surface,actions);document.body.append(modal);
- let rect:Rect|undefined,last:Rect|undefined,generation=desk.documentGeneration,working=false,previous:HTMLElement|null=null;
+ let rect:Rect|undefined,last:Rect|undefined,generation=desk.documentGeneration,working=false,opening=false,previous:HTMLElement|null=null;
  let drag:undefined|{id:number;mode:string;start:{x:number;y:number};rect?:Rect};
  const active=()=>!modal.hidden;
  function screen(r:Rect){return{x:r.x*camera.zoom+camera.x,y:r.y*camera.zoom+camera.y,width:r.width*camera.zoom,height:r.height*camera.zoom};}
@@ -63,11 +63,22 @@ export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera
  modal.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
  document.addEventListener('keydown',e=>{if(!active())return;e.stopImmediatePropagation();if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='Enter'){e.preventDefault();void capture();}else if(e.key==='Tab'){e.preventDefault();(document.activeElement===copy?cancel:copy).focus();}},true);
  window.addEventListener('resize',()=>{if(active())draw();});
- return{isActive:active,open(){
-  if(active())return;if(generation!==desk.documentGeneration){last=undefined;generation=desk.documentGeneration;}
+ return{isActive:()=>opening||active(),async open(){
+  if(opening||active())return;opening=true;
+  try{
+  if(generation!==desk.documentGeneration){last=undefined;generation=desk.documentGeneration;}
   const selected=desk.selected().map(id=>bounds(desk.get(id)));
   if(selected.length){const x=Math.min(...selected.map(b=>b.x)),y=Math.min(...selected.map(b=>b.y));rect={x,y,width:Math.max(1,...selected.map(b=>b.x+b.width-x)),height:Math.max(1,...selected.map(b=>b.y+b.height-y))};}else rect=last?{...last}:undefined;
-  if(rect){const b=screen(rect),w=canvas.clientWidth,h=canvas.clientHeight;if(b.x<24||b.y<24||b.x+b.width>w-24||b.y+b.height>h-72){camera.zoom=Math.max(.001,Math.min(camera.zoom,(w-64)/rect.width,(h-112)/rect.height));camera.x=w/2-(rect.x+rect.width/2)*camera.zoom;camera.y=(h-56)/2-(rect.y+rect.height/2)*camera.zoom;changed();}}
+  if(rect){const b=screen(rect),w=canvas.clientWidth,h=canvas.clientHeight;
+   if(selected.length){
+    // Use the same zoom limits as selection fit; leave room for capture actions.
+    const zoom=Math.max(.05,Math.min(2,(w-64)/rect.width,(h-112)/rect.height));
+    await move({zoom,x:w/2-(rect.x+rect.width/2)*zoom,y:(h-56)/2-(rect.y+rect.height/2)*zoom});
+    if(generation!==desk.documentGeneration)return;
+   }else if(b.x<24||b.y<24||b.x+b.width>w-24||b.y+b.height>h-72){camera.zoom=Math.max(.001,Math.min(camera.zoom,(w-64)/rect.width,(h-112)/rect.height));camera.x=w/2-(rect.x+rect.width/2)*camera.zoom;camera.y=(h-56)/2-(rect.y+rect.height/2)*camera.zoom;changed();}
+  }
   previous=document.activeElement instanceof HTMLElement?document.activeElement:null;modal.hidden=false;draw();modal.focus();
+  }catch(error){if(!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))report(uiErrorMessage(error),true);}
+  finally{opening=false;}
  }};
 }
