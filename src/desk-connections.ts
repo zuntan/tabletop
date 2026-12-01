@@ -23,7 +23,7 @@ export class DeskConnection {
  readonly gate=new PairingGate(()=>this.peer!==null||this.releasing);
  readonly files=new DeskFileService();
  bell=this.newBell();
- readonly sharing=new DeskShareServer(payload=>this.request(payload),()=>this.peer?.readyState===WebSocket.OPEN?this.peer:null);
+ readonly sharing=new DeskShareServer(payload=>this.request(payload,this.peer,true,TRANSFER_IDLE_MS,undefined,true),()=>this.peer?.readyState===WebSocket.OPEN?this.peer:null);
  metadata:Record<string,unknown>={};
  constructor(private changing:()=>boolean,private handoff:(desk:DeskConnection)=>Promise<unknown>,private clipboard:(desk:DeskConnection,token:string,progress?:()=>void)=>Promise<unknown>=async()=>null){}
  get deskId(){const pair=this.gate.info();return pair?connectionDeskId(pair.pairId):undefined;}
@@ -78,14 +78,14 @@ export class DeskConnection {
   const peer=this.peer;if(!peer||!this.connected)throw Error('Desk is disconnected. Inspect desk_connections; do not redirect to another desk.');
   this.activity();return payload=>this.request(payload,peer,false);
  }
- request(payload:Request|ClipboardRead,expectedPeer=this.peer,notify=true,timeoutMs=0,receivedProgress?:()=>void):Promise<unknown>{
+ request(payload:Request|ClipboardRead,expectedPeer=this.peer,notify=true,timeoutMs=0,receivedProgress?:()=>void,progressAware=false):Promise<unknown>{
   return new Promise((resolve,reject)=>{
    if(!expectedPeer||this.peer!==expectedPeer||expectedPeer.readyState!==WebSocket.OPEN){reject(Error('Desk disconnected or connection changed; no request was sent.'));return;}
    if(this.fileBusy||this.releasing||this.changing()){reject(Error('Desk file/release or server network operation in progress; no request was sent.'));return;}
    if(notify&&payload.method!=='share_read')this.activity();
    const id=randomUUID(),pending:Pending={resolve,reject,timer:undefined};
    const arm=(ms:number)=>{clearTimeout(pending.timer);pending.timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Browser response timed out; outcome may be unknown. Inspect this desk before retrying; no automatic replay.'));},ms);};
-   if(timeoutMs>0){arm(timeoutMs);if(payload.method==='clipboard_read')pending.renew=verifying=>{arm(verifying?TRANSFER_VERIFY_MS:timeoutMs);receivedProgress?.();};}
+   if(timeoutMs>0){arm(timeoutMs);if(payload.method==='clipboard_read'||progressAware)pending.renew=verifying=>{arm(verifying?TRANSFER_VERIFY_MS:timeoutMs);receivedProgress?.();};}
    this.pending.set(id,pending);
    if(!this.binaryCapable){clearTimeout(pending.timer);this.pending.delete(id);reject(Error('Browser capabilities are not ready; reload an old browser'));return;}
    void this.transport!.send({id,request:payload}).catch(error=>{clearTimeout(pending.timer);this.pending.delete(id);reject(error);});

@@ -75,7 +75,7 @@ export const settingsOperations = [
 ] as const;
 export type Appearance = z.infer<typeof appearanceSchema>;
 export type Series = z.infer<typeof seriesSchema>;
-export const settingsSchema = z.object({ defaults: appearanceSchema, series: z.array(seriesSchema).max(MAX_OBJECTS),
+export const settingsSchema = z.object({ defaults: appearanceSchema, series: z.array(seriesSchema).max(MAX_OBJECTS).transform(series=>series.length?series:[seriesSchema.parse({id:'series-1',name:'数字'})]),
   grid: gridSettingsSchema.prefault({}),
   background: backgroundSchema.prefault({}),
   fonts: deskFontsSchema.optional(),

@@ -114,3 +114,35 @@ test('stalled final verification has its own deadline and releases the sender sl
   await assert.rejects(sender.send({base64:'BAUG'}),/verification.*timed out/i);
  }finally{clearTimeout(repeat);sender.close();}
 });
+
+for(const phase of ['finish','dispose'] as const)test(`bounded receive verification frees the queue when ${phase} stalls and never delivers late`,async()=>{
+ let resume!:()=>void,entered!:()=>void;
+ const paused=new Promise<void>(resolve=>resume=resolve),blocked=new Promise<void>(resolve=>entered=resolve);
+ const payload=packEnvelope({id:'late',request:{method:'execute'}}),id=crypto.randomUUID(),delivered:any[]=[],controls:any[]=[];
+ const receiver=new BinaryTransfer(data=>controls.push(JSON.parse(data as string)),value=>delivered.push(value),async()=>{
+  const sink=await memorySink();return{...sink,async finish(){const bytes=await sink.finish();if(phase==='finish'){entered();await paused;}return bytes;},async dispose(){if(phase==='dispose'){entered();await paused;}await sink.dispose();}};
+ },()=>{},10,30);
+ try{
+  await receiver.receive(JSON.stringify({type:'binary_begin',id,size:payload.length,hash:sha256Hex(payload)}));
+  const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);await receiver.receive(frame);
+  const completion=receiver.receive(JSON.stringify({type:'binary_end',id}));await blocked;
+  assert.equal(await Promise.race([completion.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),150))]),true);
+  assert.ok(controls.some(c=>c.type==='binary_cancel'&&/verification.*timed out/i.test(c.error)));
+  await receiver.receive(JSON.stringify({id:'next',ok:true}));assert.deepEqual(delivered,[{id:'next',ok:true}]);
+  resume();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(delivered,[{id:'next',ok:true}]);
+ }finally{resume();receiver.close();}
+});
+
+test('elapsed verification budget is enforced even before the timeout task can run',async t=>{
+ for(const phase of ['finish','dispose']){
+  let now=0;t.mock.method(performance,'now',()=>now);
+  const payload=packEnvelope({id:'late'}),id=crypto.randomUUID(),delivered:any[]=[],controls:any[]=[];
+  const receiver=new BinaryTransfer(data=>controls.push(JSON.parse(data as string)),value=>delivered.push(value),async()=>{
+   const sink=await memorySink();return{...sink,async finish(){const bytes=await sink.finish();if(phase==='finish')now=51;return bytes;},async dispose(){if(phase==='dispose')now=51;await sink.dispose();}};
+  },()=>{},10,50);
+  try{
+   await receiver.receive(JSON.stringify({type:'binary_begin',id,size:payload.length,hash:sha256Hex(payload)}));const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);await receiver.receive(frame);
+   await receiver.receive(JSON.stringify({type:'binary_end',id}));assert.deepEqual(delivered,[]);assert.ok(controls.some(c=>c.type==='binary_cancel'));
+  }finally{receiver.close();t.mock.restoreAll();}
+ }
+});

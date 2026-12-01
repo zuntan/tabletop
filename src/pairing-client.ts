@@ -1,3 +1,4 @@
+import {randomUuid} from './portable-crypto';
 import { t, getUiLanguage } from './i18n';
 import type { UiKey } from './i18n/dom';
 import {BinaryTransfer} from './binary-transfer';
@@ -27,7 +28,7 @@ export class BrowserConnection {
   private clearFiles(){this.transport?.close();this.transport=null;this.fileReady=false;this.clipboardProgress=false;for(const p of this.filePending.values()){clearTimeout(p.timer);p.reject(new Error(t('connection:fileDisconnected')));}this.filePending.clear();}
   fileRequest(request:unknown,timeoutMs=0):Promise<any>{
     if(!this.fileReady||this.socket?.readyState!==WebSocket.OPEN)return Promise.reject(new Error(t('connection:fileUnsupported')));
-    const id=crypto.randomUUID();return new Promise((resolve,reject)=>{
+    const id=randomUuid();return new Promise((resolve,reject)=>{
       const pending:{resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>|undefined;renew?:(verifying:boolean)=>void;relay?:()=>void}={resolve,reject,timer:undefined};
       const arm=(ms:number)=>{clearTimeout(pending.timer);pending.timer=setTimeout(()=>{this.filePending.delete(id);reject(new Error(t('connection:fileTimeout')));},ms);};
       if(timeoutMs>0){arm(timeoutMs);if((request as {method?:string})?.method==='clipboard_lookup'){pending.renew=()=>arm(timeoutMs);pending.relay=()=>arm(timeoutMs);}}

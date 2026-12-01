@@ -32,3 +32,19 @@ test('normal SAVE/LOAD, overwrite, links, history and offline download remain di
   assert.deepEqual(errors,[]);
  }finally{await close();await rm(root,{recursive:true,force:true});}
 });
+
+test('server save and load work without secure-context randomUUID',{timeout:30_000},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'tabletop-http-lan-')),path=join(root,'lan.tabletop');
+ const {page,call,close,errors}=await openTestDesk('file-lan-uuid',`Object.defineProperty(crypto,'randomUUID',{configurable:true,value:undefined});`);
+ const choose=async(id:string)=>{await page.locator('#file-menu').click();await page.locator(id).click();};
+ const enter=async()=>{await page.getByRole('textbox',{name:'机ファイルのパス',exact:true}).fill(path);await page.locator('[data-dialog-choice="accept"]').click();};
+ try{
+  await call('desk_execute',{operations:[{kind:'add',object:{id:'note',type:'text',text:'LAN safe save'}}]});
+  await choose('#save-desk');await enter();await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.startsWith('保存完了：'));
+  assert.equal((await decodeDeskFile(await readFile(path))).objects[0].text,'LAN safe save');
+  await call('desk_execute',{operations:[{kind:'update',id:'note',patch:{text:'changed'}}]});
+  await choose('#load-desk');await enter();await page.locator('[data-dialog-choice="discard"]').click();
+  await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.startsWith('読込完了：'));
+  assert.equal((await call('desk_get',{id:'note'})).text,'LAN safe save');assert.deepEqual(errors,[]);
+ }finally{await close();await rm(root,{recursive:true,force:true});}
+});

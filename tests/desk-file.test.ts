@@ -159,3 +159,24 @@ test('a desk at the object limit round-trips with one distinct embedded asset pe
  assert.equal(Object.keys(unzipSync(encoded)).length,MAX_OBJECTS+1);
  assert.deepEqual(decoded.objects.map(o=>o.src),desk.snapshot().map(o=>o.src));
 });
+
+test('unused embedded source fields on text and shapes do not create conflicting asset references',async()=>{
+ const desk=new Desk();desk.execute({operations:[{kind:'add',object:{id:'note',type:'text',text:'content',src:image}},{kind:'add',object:{id:'shape',type:'rect',src:image}}]});
+ const bytes=await encodeDeskFile(desk),decoded=await decodeDeskFile(bytes);
+ assert.deepEqual(decoded.objects.map(publishObject),desk.snapshot().map(publishObject));
+ assert.equal(Object.keys(unzipSync(bytes)).length,1);
+});
+
+test('empty imported pin series are normalized before the desk can reach the authoring UI',async()=>{
+ const desk=new Desk(),settings=desk.settingsSnapshot();settings.series=[];
+ desk.replaceDocument({objects:[],settings});
+ assert.equal(desk.settingsSnapshot().series.length,1);
+ const loaded=await decodeDeskFile(await encodeDeskFile(desk));assert.equal(loaded.settings.series.length,1);
+});
+
+test('old downloads with unused non-media asset references remain readable without weakening media conflicts',async()=>{
+ const legacy=await rewrite(manifest=>{manifest.assets.text=manifest.assets.svg1;});
+ const decoded=await decodeDeskFile(legacy);assert.equal(decoded.objects.find(o=>o.id==='text')?.src,undefined);assert.equal(decoded.objects.find(o=>o.id==='svg1')?.src,image);
+ const conflicting=await rewrite(manifest=>{manifest.objects.find((o:any)=>o.id==='svg1').src=image;});
+ await assert.rejects(decodeDeskFile(conflicting),/Conflicting asset reference/);
+});

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
+import {EventEmitter,once} from 'node:events';
 import {WebSocket} from 'ws';
 import {DeskConnection,DeskConnections} from '../src/desk-connections';
 import type {Pairing} from '../src/pairing-protocol';
@@ -130,4 +130,22 @@ test('optional clipboard progress is sent only to browsers that advertise it',as
    assert.ok(peer.sent.some((m:any)=>m.type==='file_result'&&m.id==='lookup'&&m.result===null));
   }finally{peer.close();}
  }
+});
+
+test('share reads time out without wedging open, close or later desk requests',async t=>{
+ const {createServer}=await import('node:net'),{Desk,dispatch}=await import('../src/model');
+ const reservation=createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=(reservation.address() as {port:number}).port;await new Promise<void>(resolve=>reservation.close(()=>resolve()));
+ const desk=connection(),peer=new Peer(),model=new Desk();let respond=false;
+ const send=peer.send.bind(peer);peer.send=(text,callback)=>{send(text,callback);const message=JSON.parse(text);if(respond&&message.request)queueMicrotask(()=>peer.emit('message',Buffer.from(JSON.stringify({id:message.id,result:dispatch(model,message.request)}))));};
+ desk.attach(peer.socket());desk.binaryCapable=true;t.mock.timers.enable({apis:['setTimeout']});
+ const options={confirm:true as const,publicBaseUrl:'https://public.example.test',port};
+ try{
+  const first=desk.sharing.open(options),rejected=assert.rejects(first,/timed out/);t.mock.timers.tick(30_000);await rejected;assert.equal(desk.pending.size,0);
+  respond=true;const opened=await desk.sharing.open(options);respond=false;
+  const response=fetch(`http://127.0.0.1:${port}/share/${opened.shareId}`);
+  for(let n=0;!desk.pending.size&&n<10000;n++)await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(desk.pending.size,1);const closed=desk.sharing.close();t.mock.timers.tick(30_000);
+  assert.equal((await response).status,503);await closed;assert.equal(desk.pending.size,0);
+  respond=true;assert.ok(await desk.sharing.open(options));await desk.sharing.close();
+ }finally{await desk.sharing.close();peer.close();t.mock.timers.reset();}
 });

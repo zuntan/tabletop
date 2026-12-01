@@ -78,3 +78,15 @@ test('mixed ruler and line movement translates both line endpoints; member resiz
  d.execute({operations:[{kind:'update',id:'a',patch:{height:200}},{kind:'add',object:{id:'bound',type:'line',startBinding:{objectId:'a',anchor:'top'}}}]});assert.equal(d.get('c').y,d.get('r').y+450);assert.equal(d.get('bound').y,d.get('a').y);
  assert.throws(()=>d.execute({operations:[{kind:'add',object:{id:'partial-file',type:'file',fileMembers:['r','a']}}]}));
 });
+
+test('rulers and clear files accept the current maximum member count and round-trip',async()=>{
+ const {MAX_OBJECTS}=await import('../src/data-limits');const {objectSchema}=await import('../src/model');
+ for(const type of ['ruler','file']){
+  const desk=new Desk();desk.replaceDocument({settings:desk.settingsSnapshot(),objects:Array.from({length:MAX_OBJECTS-1},(_,i)=>({id:`p-${i}`,type:'rect',x:i,y:0,width:10,height:10}))});
+  const scene=desk.snapshot(),ids=scene.map(o=>o.id),operations=type==='ruler'?rulerCreateOperations(scene,ids,{x:0,y:0}):fileCreateOperations(scene,ids);
+  desk.execute({operations,snap:'exact'});assert.equal(desk.snapshot().length,MAX_OBJECTS);
+  const loaded=await decodeDeskFile(await encodeDeskFile(desk)),owner=loaded.objects.find(o=>o.type===type)!;
+  assert.equal((type==='ruler'?owner.rulerMembers:owner.fileMembers)?.length,MAX_OBJECTS-1);
+  assert.equal(objectSchema.safeParse({...owner,...(type==='ruler'?{rulerMembers:Array.from({length:MAX_OBJECTS},(_,i)=>({id:`p-${i}`,side:'after'}))}:{fileMembers:Array.from({length:MAX_OBJECTS},(_,i)=>`p-${i}`)})}).success,false);
+ }
+});

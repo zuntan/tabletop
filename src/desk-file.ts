@@ -40,8 +40,9 @@ export async function encodeDeskFile(desk: Desk): Promise<Uint8Array> {
   const objects: Record<string, unknown>[] = [];
   for (const object of document.objects) {
     const copy: Record<string, unknown> = { ...publishObject(object) };
-    if (object.src?.startsWith('data:')) {
-      const match = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/.exec(object.src);
+    const source=copy.src;
+    if (typeof source==='string'&&source.startsWith('data:')) {
+      const match = /^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/.exec(source);
       if (!match) throw new Error('Invalid embedded image');
       const bytes = Uint8Array.from(atob(match[2].replace(/\s/g, '')), char => char.charCodeAt(0));
       if (!bytes.length || bytes.length > MAX_ASSET_BYTES) throw new Error('Image exceeds 10MB');
@@ -90,8 +91,9 @@ export async function decodeDeskFile(bytes: Uint8Array) {
   }
   const objects = manifest.objects.map(object => {
     const src = sources.get(String(object.id));
-    if (src && (object.src !== undefined || !['image', 'svg', 'prop'].includes(String(object.type)))) throw new Error('Conflicting asset reference');
-    return src ? { ...object, src } : object;
+    if (src && object.src !== undefined) throw new Error('Conflicting asset reference');
+    // Older encoders attached unused src attributes that publication removed from non-media cards.
+    return src && ['image','svg','prop'].includes(String(object.type)) ? { ...object, src } : object;
   });
   return { ...validateDocument({ objects, settings: manifest.settings }), warnings };
 }
