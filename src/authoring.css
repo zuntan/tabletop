@@ -15,8 +15,8 @@ nav { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding-top: 6px;
 .toolbar-edit-actions, .toolbar-options-group { padding-left: 10px; border-left: 1px solid var(--ui-border, #cbd5e1); }
 .toolbar-view { position: absolute; right: 12px; bottom: 12px; z-index: 4; flex-wrap: nowrap; gap: 3px; padding: 4px; background: #fffffff2; box-shadow: 0 2px 10px #0f172a26; }
 .toolbar-view .tool-button { min-width: 40px; }
-.toolbar-view #zoom-reset { box-sizing:border-box; flex:0 0 68px; width:68px; min-width:68px; }
-#zoom-reset .tool-icon { font-family:monospace; font-variant-numeric:tabular-nums; }
+.toolbar-view #zoom-reset { box-sizing:border-box; flex:0 0 52px; width:52px; min-width:52px; padding-left:4px; padding-right:4px; }
+#zoom-reset .tool-icon { font-family:monospace; font-variant-numeric:tabular-nums; font-size:16px; }
 #workspace > .hint { max-width: calc(100% - 36px); }
 .sidebar-hidden #workspace > .hint { max-width: max(80px, calc(100% - 240px)); }
 .toolbar-group button { min-width: 34px; }

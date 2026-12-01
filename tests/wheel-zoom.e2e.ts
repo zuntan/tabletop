@@ -32,6 +32,7 @@ for(const locale of ['ja-JP','en-US'])test(`one percent, fit, capture and fixed-
   const widths:number[]=[];
   for(const z of [.01,.06,.063,.1,.99,1,1.11,8]){
    await call('desk_camera_move',{zoom:z,durationMs:0});widths.push((await page.locator('#zoom-reset').boundingBox())!.width);
+   assert.equal(widths.at(-1),52);assert.ok(await page.locator('#zoom-reset').evaluate(el=>el.scrollWidth<=el.clientWidth));
    if(z===.01)assert.equal(await page.locator('#zoom-reset .tool-icon').textContent(),'1.0%');
   }
   assert.equal(new Set(widths).size,1);
@@ -51,5 +52,25 @@ for(const locale of ['ja-JP','en-US'])test(`one percent, fit, capture and fixed-
   await page.locator('#fit').click();let view=await call('desk_camera_get');assert.ok(view.zoom>=.01&&view.zoom<.05);
   await page.locator('#camera-capture').click();await page.locator('#capture-camera').waitFor({state:'visible'});view=await call('desk_camera_get');assert.ok(view.zoom>=.01&&view.zoom<.05);await page.keyboard.press('Escape');
   assert.equal((await call('desk_summary')).revision,revision);assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('zoom buttons animate, accumulate clicks and keyboard activation, and reset exactly',{timeout:60000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('zoom-button-animation');
+ const waitZoom=(z:number)=>page.waitForFunction(z=>Math.abs(Number(document.querySelector('#viewport')!.getAttribute('transform')!.match(/scale\(([^)]+)\)/)![1])-z)<1e-12,z);
+ try{
+  await call('desk_camera_move',{center:{x:400,y:300},zoom:1,durationMs:0});
+  const before=await call('desk_camera_get'),state=await call('desk_state');
+  await page.evaluate(()=>{(window as any).__buttonFrames=[];new MutationObserver(()=>{(window as any).__buttonFrames.push(document.querySelector('#viewport')!.getAttribute('transform'));}).observe(document.querySelector('#viewport')!,{attributes:true,attributeFilter:['transform']});for(let i=0;i<3;i++)(document.querySelector('#zoom-in') as HTMLButtonElement).click();});
+  await waitZoom(1.25**3);const enlarged=await call('desk_camera_get');near(enlarged.zoom,1.25**3);near(enlarged.center.x,before.center.x);near(enlarged.center.y,before.center.y);
+  assert.ok(new Set(await page.evaluate(()=>(window as any).__buttonFrames)).size>3);
+  await page.locator('#zoom-out').click();await waitZoom(1.25**2);
+  // Reset during an unfinished button animation must land at 100%, not scale a stale target.
+  await page.evaluate(()=>{(document.querySelector('#zoom-in') as HTMLButtonElement).click();(document.querySelector('#zoom-reset') as HTMLButtonElement).click();});await waitZoom(1);
+  await page.locator('#zoom-in').focus();await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await waitZoom(1.25**3);
+  await page.locator('#zoom-reset').click();await waitZoom(1);
+  await page.locator('#zoom-in').click();await page.waitForFunction(()=>(document.querySelector('#viewport') as unknown as SVGGElement).transform.baseVal.consolidate()!.matrix.a>1);
+  const box=(await page.locator('#canvas').boundingBox())!;await page.mouse.click(box.x+100,box.y+100);const stopped=await call('desk_camera_get');await page.waitForTimeout(300);assert.deepEqual(await call('desk_camera_get'),stopped);
+  assert.deepEqual(await call('desk_state'),state);assert.deepEqual(errors,[]);
  }finally{await close();}
 });

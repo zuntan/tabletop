@@ -138,7 +138,7 @@ import { fittedCamera } from './focus-camera';
 import { cameraView, movedCamera, type CameraMove } from './camera-control';
 import { HumanScrollGuard } from './camera-activity';
 import { CameraAnimator, type AnimationOptions } from './camera-animation';
-import {clampDeskZoom,zoomCaption} from './camera-zoom';
+import {zoomCaption} from './camera-zoom';
 import {WheelZoom,wheelZoomFactor} from './wheel-zoom';
 import { lockOperations, lockSelectionState } from './object-lock';
 import { createLockControls } from './lock-controls';
@@ -335,7 +335,9 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
 const stopCamera = (event?:Event) => {
   if(event&&wayfinderMap.contains(event.target))return;
-  if(!(event instanceof WheelEvent&&event.target instanceof Node&&canvas.contains(event.target)))wheelZoom.stop();
+  const zoomButton=event?.target instanceof Element&&event.target.closest('#zoom-in,#zoom-out')
+    && (['pointerdown','touchstart','click'].includes(event.type)||event instanceof KeyboardEvent&&['Enter',' '].includes(event.key));
+  if(!zoomButton&&!(event instanceof WheelEvent&&event.target instanceof Node&&canvas.contains(event.target)))wheelZoom.stop();
   const escapeTravel=event instanceof KeyboardEvent&&event.key==='Escape'&&(navigation?.status==='moving'||navigation?.status==='waiting');
   cancelWayfinding(document.hidden?'hidden':'human');cameraAnimator.cancel('Human interaction or viewport change');objectAnimator.finish();
   // Escape stops a journey once; do not then clear selection and overwrite the stop notice.
@@ -584,12 +586,7 @@ function cameraChanged() {
   deskOverview.cameraChanged();
 }
 function zoom(factor: number, center = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }) {
-  wheelZoom.stop();
-  const old = camera.zoom;
-  camera.zoom = clampDeskZoom(old * factor);
-  camera.x = center.x - (center.x - camera.x) * camera.zoom / old;
-  camera.y = center.y - (center.y - camera.y) * camera.zoom / old;
-  cameraChanged(); drawSelection();
+  wheelZoom.zoom(factor,center,reducedMotion.matches);
 }
 function pinMode(object: DeskObject): PinVisibility {
   if (object.type !== 'label') return 'all';
@@ -1060,7 +1057,7 @@ $('#text-measure').onclick = () => {
 };
 $('#zoom-in').onclick = () => zoom(1.25);
 $('#zoom-out').onclick = () => zoom(0.8);
-$('#zoom-reset').onclick = () => zoom(1 / camera.zoom);
+$('#zoom-reset').onclick = () => {wheelZoom.stop();zoom(1 / camera.zoom);};
 $('#grid-snap').onclick = () => {
   if (!busy && !editor.isActive()) attempt(() => execute([{ kind: 'grid_update', patch: { enabled: !gridEnabled } }]));
 };

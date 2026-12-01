@@ -48,6 +48,7 @@ test('AI camera controls use the live view, preserve both selections and never c
     await call('desk_camera_move', { zoom: 1, center: { x: 0, y: 0 } });
     const centered = await checkDOM();
     await page.locator('#zoom-in').click();
+    await page.waitForFunction(()=>Math.abs((document.querySelector('#viewport') as unknown as SVGGElement).transform.baseVal.consolidate()!.matrix.a-1.25)<.00001);
     result = await checkDOM(); near(result.zoom, 1.25);
     near(result.center.x, centered.center.x); near(result.center.y, centered.center.y);
     // Human pan and viewport changes must be reflected by the read tool, not stale cached values.
