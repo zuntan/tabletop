@@ -1,20 +1,20 @@
-import {MAX_WS_BYTES,MAX_DESK_BYTES,MAX_MANIFEST_BYTES,TRANSFER_CHUNK_BYTES,TRANSFER_IDLE_MS} from './data-limits';
+import {MAX_WS_BYTES,MAX_DESK_BYTES,MAX_MANIFEST_BYTES,TRANSFER_CHUNK_BYTES,TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS} from './data-limits';
 import {randomUuid,sha256Hex} from './portable-crypto';
-import {packEnvelope,unpackEnvelope} from './binary-envelope';
+import {packEnvelope,unpackEnvelope,binaryPrefix} from './binary-envelope';
 export interface TransferSink{write(bytes:Uint8Array):Promise<void>;finish():Promise<Uint8Array>;dispose():Promise<void>}
 export const memorySink=async():Promise<TransferSink>=>{const parts:Uint8Array[]=[];return{async write(b){parts.push(b.slice());},async finish(){const size=parts.reduce((n,b)=>n+b.length,0),out=new Uint8Array(size);let offset=0;for(const p of parts){out.set(p,offset);offset+=p.length;}parts.length=0;return out;},async dispose(){parts.length=0;}};};
 const MAX_TRANSFER_BYTES=MAX_DESK_BYTES+MAX_MANIFEST_BYTES+4;
 const uuid=/^[a-f0-9-]{36}$/;
 /** Stop-and-wait, SHA-256 checked, per-connection binary transport. */
 export class BinaryTransfer{
- private outgoing?:{id:string;ack?:{sequence:number;resolve:()=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}};
- private incoming?:{id:string;size:number;hash:string;sequence:number;received:number;sink:TransferSink;timer?:ReturnType<typeof setTimeout>};
+ private outgoing?:{id:string;ack?:{sequence:number;resolve:()=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>;verifying?:boolean}};
+ private incoming?:{id:string;size:number;hash:string;sequence:number;received:number;sink:TransferSink;disposal?:Promise<void>;timer?:ReturnType<typeof setTimeout>};
  private closed=false;
- constructor(private wire:(data:string|Uint8Array)=>void,private deliver:(value:any)=>void,private sink=memorySink,private progress:(done:number,total:number)=>void=()=>{},private idleMs=TRANSFER_IDLE_MS){}
+ constructor(private wire:(data:string|Uint8Array)=>void,private deliver:(value:any)=>void,private sink=memorySink,private progress:(done:number,total:number)=>void=()=>{},private idleMs=TRANSFER_IDLE_MS,private verificationMs=TRANSFER_VERIFY_MS){}
  async send(value:unknown){
   if(this.closed)throw Error('Connection closed');
   // Small control messages do not occupy the bulk-transfer slot.
-  const binary=(v:any):boolean=>typeof v==='string'?/^data:[\w.+/-]+;base64,/.test(v):!!v&&typeof v==='object'&&Object.entries(v).some(([key,item])=>key==='base64'&&typeof item==='string'||binary(item));
+  const binary=(v:unknown,key?:string):boolean=>binaryPrefix(v,key)!==undefined||!!v&&typeof v==='object'&&Object.entries(v).some(([name,item])=>binary(item,name));
   if(!binary(value)){const text=JSON.stringify(value);if(text.length<=TRANSFER_CHUNK_BYTES&&new TextEncoder().encode(text).length<=TRANSFER_CHUNK_BYTES){this.wire(text);return;}}
   if(this.outgoing)throw Error('Another binary transfer is in progress');
   const state={id:randomUuid()} as NonNullable<BinaryTransfer['outgoing']>;this.outgoing=state;
@@ -32,7 +32,8 @@ export class BinaryTransfer{
  private exchange(state:NonNullable<BinaryTransfer['outgoing']>,sequence:number,data:string|Uint8Array){if(this.closed)return Promise.reject(Error('Connection closed during transfer'));return new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>{state.ack=undefined;reject(Error('Binary transfer made no progress for 30 seconds'));},this.idleMs);state.ack={sequence,resolve,reject,timer};try{this.wire(data);}catch(e){clearTimeout(timer);state.ack=undefined;reject(e);}});}
  private control(value:unknown){if(!this.closed)try{this.wire(JSON.stringify(value));}catch{}}
  private touch(){const state=this.incoming;if(!state)return;clearTimeout(state.timer);state.timer=setTimeout(()=>{void this.abortIncoming('Binary transfer made no progress for 30 seconds');},this.idleMs);}
- private async abortIncoming(message:string){const state=this.incoming;if(!state)return;this.incoming=undefined;clearTimeout(state.timer);await state.sink.dispose();this.control({type:'binary_cancel',id:state.id,error:message});}
+ private disposeIncoming(state:NonNullable<BinaryTransfer['incoming']>){return state.disposal??=Promise.resolve().then(()=>state.sink.dispose());}
+ private async abortIncoming(message:string){const state=this.incoming;if(!state)return;this.incoming=undefined;clearTimeout(state.timer);await this.disposeIncoming(state);this.control({type:'binary_cancel',id:state.id,error:message});}
  async receive(data:string|Uint8Array){
   if(this.closed)return;
   try{
@@ -44,7 +45,7 @@ export class BinaryTransfer{
    }
    if(new TextEncoder().encode(data).length>MAX_WS_BYTES)throw Error('Message exceeds 20MB');
    const value=JSON.parse(data);
-   if(value.type==='binary_verifying'){const s=this.outgoing;if(s&&s.id===value.id&&s.ack?.sequence===-2)clearTimeout(s.ack.timer);return;}
+   if(value.type==='binary_verifying'){const s=this.outgoing,a=s?.ack;if(s&&s.id===value.id&&a?.sequence===-2&&!a.verifying){clearTimeout(a.timer);a.verifying=true;a.timer=setTimeout(()=>{if(s.ack===a){s.ack=undefined;a.reject(Error('Binary transfer verification timed out'));}},this.verificationMs);}return;}
    if(value.type==='binary_ack'){const s=this.outgoing,a=s?.ack;if(s&&a&&s.id===value.id&&a.sequence===value.sequence){clearTimeout(a.timer);s.ack=undefined;a.resolve();}return;}
    if(value.type==='binary_cancel'){
     const s=this.outgoing;if(s&&s.id===value.id&&s.ack){clearTimeout(s.ack.timer);s.ack.reject(Error(String(value.error??'Transfer cancelled')));s.ack=undefined;}
@@ -57,10 +58,10 @@ export class BinaryTransfer{
    }
    if(value.type==='binary_end'){
     const s=this.incoming;if(!s||s.id!==value.id||s.received!==s.size)throw Error('Incomplete transfer');clearTimeout(s.timer);this.control({type:'binary_verifying',id:s.id});
-    const bytes=await s.sink.finish();if(bytes.length!==s.size||sha256Hex(bytes)!==s.hash)throw Error('Binary transfer checksum mismatch');const decoded=unpackEnvelope(bytes);await s.sink.dispose();this.incoming=undefined;this.control({type:'binary_ack',id:s.id,sequence:-2});this.deliver(decoded);return;
+    const bytes=await s.sink.finish();if(this.closed||this.incoming!==s)return;if(bytes.length!==s.size||sha256Hex(bytes)!==s.hash)throw Error('Binary transfer checksum mismatch');const decoded=unpackEnvelope(bytes);await this.disposeIncoming(s);if(this.closed||this.incoming!==s)return;this.incoming=undefined;this.control({type:'binary_ack',id:s.id,sequence:-2});this.deliver(decoded);return;
    }
    this.deliver(value);
   }catch(error){await this.abortIncoming(error instanceof Error?error.message:String(error));}
  }
- close(){this.closed=true;const s=this.outgoing;if(s?.ack){clearTimeout(s.ack.timer);s.ack.reject(Error('Connection closed during transfer'));s.ack=undefined;}void this.abortIncoming('Connection closed');}
+ close(){this.closed=true;const s=this.outgoing;if(s?.ack){clearTimeout(s.ack.timer);s.ack.reject(Error('Connection closed during transfer'));s.ack=undefined;}void this.abortIncoming('Connection closed').catch(()=>{});}
 }

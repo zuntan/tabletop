@@ -57,3 +57,20 @@ test('clipboard lookup only accepts the exact marker and rejects conflicting ans
   peers[1].close();peers[2].close();assert.equal(await registry.lookupClipboard(target,token),null);
  }finally{registry.close();}
 });
+
+test('metadata discovery is bounded and preserves responsive desks and cached names',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const registry=new DeskConnections(()=>false,async()=>{}),silent=connection(),live=connection(),a=new Peer(),b=new Peer();
+ for(const [desk,peer] of [[silent,a],[live,b]] as const){desk.gate.restore(pairing());desk.attach(peer.socket());desk.binaryCapable=true;registry.entries.add(desk);}
+ silent.metadata={name:'Cached name'};
+ try{
+  const result=registry.list();
+  for(const message of b.sent){if(message.id)b.emit('message',Buffer.from(JSON.stringify({id:message.id,result:(message.request as {method:string}).method==='summary'?{name:'Live name',revision:5}:{background:{wallpaper:'none'}}})));}
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(3000);
+  const list=await result;
+  assert.equal(list.find(d=>d.deskId===silent.deskId)?.name,'Cached name');
+  assert.equal(list.find(d=>d.deskId===live.deskId)?.name,'Live name');
+  assert.equal(silent.pending.size,0);assert.equal(live.pending.size,0);
+ }finally{registry.close();t.mock.timers.reset();}
+});

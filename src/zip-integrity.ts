@@ -1,3 +1,4 @@
+import {MAX_OBJECTS} from './data-limits';
 // ZIP32 only: reject unsupported/encrypted archives and verify CRCs before use.
 export function zipChecksums(bytes: Uint8Array): Map<string, { crc: number; size: number }> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -10,7 +11,7 @@ export function zipChecksums(bytes: Uint8Array): Map<string, { crc: number; size
   const count = view.getUint16(end + 10, true);
   const length = view.getUint32(end + 12, true);
   let offset = view.getUint32(end + 16, true);
-  if (count > 2001 || count !== view.getUint16(end + 8, true) || offset + length !== end) throw new Error('Invalid ZIP directory');
+  if (count > MAX_OBJECTS + 1 || count !== view.getUint16(end + 8, true) || offset + length !== end) throw new Error('Invalid ZIP directory');
   const entries = new Map<string, { crc: number; size: number }>();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   for (let i = 0; i < count; i++) {

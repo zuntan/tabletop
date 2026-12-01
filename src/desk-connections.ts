@@ -85,7 +85,7 @@ export class DeskConnection {
  rejectPending(reason:string){for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error(reason));}this.pending.clear();}
  async describe():Promise<Record<string,unknown>&{deskId:string|undefined;connected:boolean}>{
   if(this.connected){
-   try{const peer=this.peer;const request:DeskRequest=payload=>this.request(payload,peer,false);const [summary,settings]=await Promise.all([request({method:'summary'}),request({method:'settings'})]) as [Record<string,unknown>,Record<string,unknown>];
+   try{const peer=this.peer;const request:DeskRequest=payload=>this.request(payload,peer,false,3000);const [summary,settings]=await Promise.all([request({method:'summary'}),request({method:'settings'})]) as [Record<string,unknown>,Record<string,unknown>];
     this.metadata={name:summary.name??'',sessionId:summary.sessionId,revision:summary.revision,background:settings.background};
    }catch{/* A disconnect/error does not make the remaining desks inaccessible. */}
   }

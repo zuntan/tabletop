@@ -139,6 +139,7 @@ export function applySettingsOperation(operation: SettingsOperation, objects: De
   } else if (operation.kind === 'defaults_update') {
     settings.defaults = appearanceSchema.parse({ ...settings.defaults, ...operation.patch });
   } else if (operation.kind === 'series_add') {
+    if (settings.series.length >= MAX_OBJECTS) throw new Error('Series limit reached');
     if (settings.series.some(series => series.id === operation.series.id)) throw new Error('Duplicate series ID');
     const fontSize = operation.series.fontSize ?? settings.defaults.fontSize;
     const format=operation.series.format??'decimal';

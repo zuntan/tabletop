@@ -147,3 +147,15 @@ test('oversized invalid manifest arrays stop before allocating per-element valid
     return true;
   });
 });
+
+test('a desk at the object limit round-trips with one distinct embedded asset per object',async()=>{
+ const {MAX_OBJECTS}=await import('../src/data-limits');
+ const desk=new Desk();
+ desk.replaceDocument({settings:desk.settingsSnapshot(),objects:Array.from({length:MAX_OBJECTS},(_,i)=>({
+  id:`image-${i}`,type:'svg',src:`data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><title>${i}</title></svg>`)}`,
+ }))});
+ const encoded=await encodeDeskFile(desk),decoded=await decodeDeskFile(encoded);
+ assert.equal(decoded.objects.length,MAX_OBJECTS);
+ assert.equal(Object.keys(unzipSync(encoded)).length,MAX_OBJECTS+1);
+ assert.deepEqual(decoded.objects.map(o=>o.src),desk.snapshot().map(o=>o.src));
+});

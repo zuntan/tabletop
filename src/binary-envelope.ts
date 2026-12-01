@@ -6,15 +6,20 @@ export function dataBytes(value:string){const text=value.slice(value.indexOf(','
 export function bytesDataUrl(bytes:Uint8Array,mime='application/octet-stream'){
  let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return `data:${mime};base64,${btoa(text)}`;
 }
+/** Only payload fields contain attachments; source/prose may contain literal data URLs. */
+export function binaryPrefix(value:unknown,key?:string|number):string|undefined{
+ if(typeof value!=='string')return;
+ if(key==='base64')return '';
+ if(['src','dataUrl','archiveDataUrl'].includes(String(key))&&/^data:[\w.+/-]+;base64,/.test(value))return value.slice(0,value.indexOf(',')+1);
+}
 /** A metadata JSON plus length-delimited raw attachments. No base64 on the wire. */
 export function packEnvelope(value:unknown):Uint8Array{
  const attachments:Uint8Array[]=[],references:{path:(string|number)[];index:number;prefix:string}[]=[],seen=new Map<string,number>();let total=0;
  function walk(v:any,path:(string|number)[]=[]):any{
-  const binary=typeof v==='string'&&/^data:[\w.+/-]+;base64,/.test(v);
-  const pdf=typeof v==='string'&&path.at(-1)==='base64';
-  if(binary||pdf){
-   const prefix=binary?v.slice(0,v.indexOf(',')+1):'';let index=seen.get(v);
-   if(index===undefined){const bytes=dataBytes(binary?v:`data:application/octet-stream;base64,${v}`);if(prefix.startsWith('data:image/'))checkImage(bytes.length);total+=bytes.length;if(total>MAX_DESK_BYTES)throw Error('Binary payload exceeds 250MB');index=attachments.length;attachments.push(bytes);seen.set(v,index);}
+  const prefix=binaryPrefix(v,path.at(-1));
+  if(prefix!==undefined){
+   let index=seen.get(v);
+   if(index===undefined){const bytes=dataBytes(prefix?v:`data:application/octet-stream;base64,${v}`);if(prefix.startsWith('data:image/'))checkImage(bytes.length);total+=bytes.length;if(total>MAX_DESK_BYTES)throw Error('Binary payload exceeds 250MB');index=attachments.length;attachments.push(bytes);seen.set(v,index);}
    references.push({path,index,prefix});return null;
   }
   if(Array.isArray(v))return v.map((item,i)=>walk(item,[...path,i]));

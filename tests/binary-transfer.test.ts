@@ -48,3 +48,69 @@ test('final verification is distinct from idle network time',async()=>{
  receiver=new BinaryTransfer(data=>queueMicrotask(()=>void sender.receive(data)),value=>delivered.push(value),async()=>{const sink=await memorySink();return{...sink,async finish(){await new Promise(resolve=>setTimeout(resolve,60));return sink.finish();}};},()=>{},20);
  try{await sender.send({dataUrl:bytesDataUrl(new Uint8Array(100),'image/png')});assert.equal(delivered.length,1);}finally{sender.close();receiver.close();}
 });
+
+test('disconnect during final verification never delivers the old connection payload',async()=>{
+ let resume!:()=>void,entered!:()=>void;
+ const paused=new Promise<void>(resolve=>resume=resolve),finishing=new Promise<void>(resolve=>entered=resolve);
+ const controls:any[]=[],delivered:any[]=[];
+ const payload=packEnvelope({id:'stale',request:{method:'summary'}}),id=crypto.randomUUID();
+ const receiver=new BinaryTransfer(data=>controls.push(JSON.parse(data as string)),value=>delivered.push(value),async()=>{
+  const sink=await memorySink();return{...sink,async finish(){const bytes=await sink.finish();entered();await paused;return bytes;}};
+ });
+ try{
+  await receiver.receive(JSON.stringify({type:'binary_begin',id,size:payload.length,hash:sha256Hex(payload)}));
+  const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);
+  await receiver.receive(frame);
+  const completion=receiver.receive(JSON.stringify({type:'binary_end',id}));await finishing;
+  receiver.close();resume();await completion;
+  assert.deepEqual(delivered,[]);
+  assert.equal(controls.some(c=>c.type==='binary_ack'&&c.sequence===-2),false);
+ }finally{resume();receiver.close();}
+});
+
+test('disconnect during sink disposal disposes once and never delivers',async()=>{
+ let resume!:()=>void,entered!:()=>void,disposals=0;
+ const paused=new Promise<void>(resolve=>resume=resolve),disposing=new Promise<void>(resolve=>entered=resolve);
+ const payload=packEnvelope({ok:true}),id=crypto.randomUUID(),delivered:any[]=[];
+ const receiver=new BinaryTransfer(()=>{},value=>delivered.push(value),async()=>{
+  const sink=await memorySink();return{...sink,async dispose(){disposals++;entered();await paused;await sink.dispose();}};
+ });
+ try{
+  await receiver.receive(JSON.stringify({type:'binary_begin',id,size:payload.length,hash:sha256Hex(payload)}));
+  const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);await receiver.receive(frame);
+  const completion=receiver.receive(JSON.stringify({type:'binary_end',id}));await disposing;receiver.close();resume();await completion;
+  assert.equal(disposals,1);assert.deepEqual(delivered,[]);
+ }finally{resume();receiver.close();}
+});
+
+test('binary-looking prose stays literal alongside real image attachments',async()=>{
+ const prose=['data:image/png;base64,Y Q','data:image/png;base64,not a valid example!'];
+ for(const text of prose){
+  const value={request:{operations:[{kind:'add',object:{type:'text',text,mermaidSource:text,wireloomSource:text}},{kind:'add',object:{type:'image',src:bytesDataUrl(new Uint8Array([1,2,3]),'image/png')}}]}};
+  assert.deepEqual(unpackEnvelope(packEnvelope(value)),value);
+ }
+ const controls:string[]=[],sender=new BinaryTransfer(data=>controls.push(data as string),()=>{});
+ try{await sender.send({text:prose[1]});assert.deepEqual(JSON.parse(controls[0]),{text:prose[1]});}finally{sender.close();}
+});
+
+test('stalled final verification has its own deadline and releases the sender slot',async()=>{
+ let sender!:BinaryTransfer,repeat:ReturnType<typeof setTimeout>|undefined;
+ sender=new BinaryTransfer(data=>{
+  if(typeof data!=='string'){
+   const id=new TextDecoder().decode(data.subarray(0,36)),sequence=new DataView(data.buffer,data.byteOffset).getUint32(36);
+   queueMicrotask(()=>void sender.receive(JSON.stringify({type:'binary_ack',id,sequence})));return;
+  }
+  const value=JSON.parse(data);
+  if(value.type==='binary_begin')queueMicrotask(()=>void sender.receive(JSON.stringify({type:'binary_ack',id:value.id,sequence:-1})));
+  if(value.type==='binary_end'){
+   queueMicrotask(()=>void sender.receive(JSON.stringify({type:'binary_verifying',id:value.id})));
+   repeat=setTimeout(()=>void sender.receive(JSON.stringify({type:'binary_verifying',id:value.id})),35);
+  }
+ },()=>{},memorySink,()=>{},10,50);
+ try{
+  const result=await Promise.race([sender.send({base64:'AQID'}).then(()=>'completed',e=>String(e.message)),new Promise<string>(resolve=>setTimeout(()=>resolve('unbounded'),180))]);
+  assert.match(result,/verification.*timed out/i);
+  await sender.send({ok:true});
+  await assert.rejects(sender.send({base64:'BAUG'}),/verification.*timed out/i);
+ }finally{clearTimeout(repeat);sender.close();}
+});

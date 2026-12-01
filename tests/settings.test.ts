@@ -115,3 +115,17 @@ test('rounded rectangles and shaped labels support connections and shared dimens
   execute(desk, [{ kind: 'update', id: 'l', patch: { x: 430 } }]);
   assert.equal(desk.get('c').x2, 430);
 });
+
+test('series additions stop at the serializable limit without committing a partial batch',async()=>{
+ const {MAX_OBJECTS}=await import('../src/data-limits');
+ const {encodeDeskFile,decodeDeskFile}=await import('../src/desk-file');
+ const desk=new Desk(),settings=desk.settingsSnapshot(),base=settings.series[0];
+ settings.series=Array.from({length:MAX_OBJECTS-1},(_,i)=>({...base,id:`series-${i}`,name:`Series ${i}`}));
+ desk.replaceDocument({objects:[],settings});
+ const before=desk.settingsSnapshot(),revision=desk.revision;
+ assert.throws(()=>execute(desk,[{kind:'series_add',series:{id:'last',name:'Last'}},{kind:'series_add',series:{id:'excess',name:'Excess'}}]),/Series limit/);
+ assert.equal(desk.revision,revision);assert.deepEqual(desk.settingsSnapshot(),before);
+ execute(desk,[{kind:'series_add',series:{id:'last',name:'Last'}}]);
+ assert.equal((await decodeDeskFile(await encodeDeskFile(desk))).settings.series.length,MAX_OBJECTS);
+ assert.throws(()=>execute(desk,[{kind:'series_add',series:{id:'excess',name:'Excess'}}]),/Series limit/);
+});
