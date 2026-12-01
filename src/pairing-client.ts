@@ -94,7 +94,7 @@ export class BrowserConnection {
     };
     let chain = Promise.resolve();
     ws.onmessage = event => {
-      if(authenticated&&current()&&ws.readyState===WebSocket.OPEN&&this.transport?.receiveControl(typeof event.data==='string'?event.data:new Uint8Array(event.data)))return;
+      try{if(authenticated&&current()&&ws.readyState===WebSocket.OPEN&&this.transport?.receiveControl(typeof event.data==='string'?event.data:new Uint8Array(event.data)))return;}catch{ws.close(1007,'Invalid transfer');return;}
       chain = chain.then(async () => {
         if (!current() || ws.readyState !== WebSocket.OPEN) return;
         if(authenticated&&(typeof event.data!=='string'||!['release','handoff_error'].includes(JSON.parse(event.data).type))){await this.transport!.receive(typeof event.data==='string'?event.data:new Uint8Array(event.data));return;}

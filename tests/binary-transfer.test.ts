@@ -194,3 +194,23 @@ test('binary receive progress is correlated with its envelope request and mismat
   assert.ok(controls.some(c=>c.type==='binary_cancel'&&/request ID/.test(c.error)));
  }finally{receiver.close();}
 });
+
+test('untrusted cancellation reasons never throw out of synchronous control processing',async()=>{
+ const frames:any[]=[],transfer=new BinaryTransfer(data=>frames.push(JSON.parse(data as string)),()=>{});
+ try{
+  const sent=transfer.send({base64:'AQID'}),rejected=assert.rejects(sent,/Transfer cancelled/),id=frames[0].id;
+  assert.doesNotThrow(()=>assert.equal(transfer.receiveControl(JSON.stringify({type:'binary_cancel',id,error:{toString:0,valueOf:0}})),true));
+  await rejected;
+ }finally{transfer.close();}
+});
+
+test('cancellation of a queued begin retains order and does not block the next transfer',async()=>{
+ const frames:any[]=[],transfer=new BinaryTransfer(data=>frames.push(JSON.parse(data as string)),()=>{});
+ let queue=Promise.resolve();const enqueue=(value:unknown)=>{const data=JSON.stringify(value);if(!transfer.receiveControl(data))queue=queue.then(()=>transfer.receive(data));};
+ const bytes=packEnvelope({ok:true}),first=crypto.randomUUID(),second=crypto.randomUUID(),begin=(id:string)=>({type:'binary_begin',id,size:bytes.length,hash:sha256Hex(bytes)});
+ try{
+  enqueue(begin(first));enqueue({type:'binary_cancel',id:first});enqueue(begin(second));await queue;
+  assert.ok(frames.some(f=>f.type==='binary_ack'&&f.id===second&&f.sequence===-1));
+  assert.ok(!frames.some(f=>f.type==='binary_cancel'&&f.id===second));
+ }finally{transfer.close();}
+});

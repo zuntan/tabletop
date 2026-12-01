@@ -70,7 +70,7 @@ export class DeskConnection {
   };
   const transport=this.transport=new BinaryTransfer(data=>ws.send(data),handle,temporaryTransferSink,undefined,TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,(done,total,requestId)=>{for(const [id,pending] of this.pending)if(requestId===undefined||id===requestId)pending.renew?.(done===total);});
   let receiving=Promise.resolve();
-  ws.on('message',(data,isBinary)=>{const frame=isBinary?new Uint8Array(data as Buffer):data.toString();if(transport.receiveControl(frame))return;receiving=receiving.then(()=>transport.receive(frame)).catch(()=>ws.close(1007,'Invalid transfer'));});
+  ws.on('message',(data,isBinary)=>{const frame=isBinary?new Uint8Array(data as Buffer):data.toString();try{if(transport.receiveControl(frame))return;}catch{ws.close(1007,'Invalid transfer');return;}receiving=receiving.then(()=>transport.receive(frame)).catch(()=>ws.close(1007,'Invalid transfer'));});
   ws.on('error',error=>console.error('[Tabletop] WebSocket:',error.message));
   ws.on('close',()=>{if(this.peer!==ws)return;this.transport?.close();this.peer=null;this.sharing.revoke();this.bell.disconnect();this.rejectPending('Browser disconnected; operation outcome may be unknown. Inspect this desk before retrying.');});
  }

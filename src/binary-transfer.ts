@@ -66,7 +66,8 @@ export class BinaryTransfer{
   if(new TextEncoder().encode(data).length>MAX_WS_BYTES)return false;
   if(value.type==='binary_verifying'){const s=this.outgoing,a=s?.ack;if(s&&s.id===value.id&&a?.sequence===-2&&!a.verifying){clearTimeout(a.timer);a.verifying=true;a.timer=setTimeout(()=>{if(s.ack===a){s.ack=undefined;a.reject(Error('Binary transfer verification timed out; outcome may be unknown. Inspect this desk before retrying; no automatic replay.'));}},this.verificationMs);}return true;}
   if(value.type==='binary_ack'){const s=this.outgoing,a=s?.ack;if(s&&a&&s.id===value.id&&a.sequence===value.sequence){clearTimeout(a.timer);s.ack=undefined;a.resolve();}return true;}
-  const s=this.outgoing;if(s&&s.id===value.id&&s.ack){clearTimeout(s.ack.timer);s.ack.reject(Error(String(value.error??'Transfer cancelled')));s.ack=undefined;}
+  const s=this.outgoing;if(s?.id!==value.id&&this.opening?.id!==value.id&&this.incoming?.id!==value.id)return false;
+  if(s&&s.id===value.id&&s.ack){clearTimeout(s.ack.timer);s.ack.reject(Error(typeof value.error==='string'?value.error:'Transfer cancelled'));s.ack=undefined;}
   if(this.opening?.id===value.id)this.abortOpening('Transfer cancelled');
   if(this.incoming?.id===value.id)this.abortIncoming('Transfer cancelled');return true;
  }
@@ -82,6 +83,8 @@ export class BinaryTransfer{
    }
    if(new TextEncoder().encode(data).length>MAX_WS_BYTES)throw Error('Message exceeds 20MB');
    const value=JSON.parse(data);
+   // An unmatched cancel stays ordered behind any queued begin, then is harmless if still unmatched.
+   if(value.type==='binary_cancel')return;
    if(value.type==='binary_begin'){
     if((value.requestId!==undefined&&(typeof value.requestId!=='string'||!value.requestId.length||value.requestId.length>100))||this.incoming||this.opening||!uuid.test(value.id)||!Number.isSafeInteger(value.size)||value.size<4||value.size>MAX_TRANSFER_BYTES||!/^[a-f0-9]{64}$/.test(value.hash)){this.control({type:'binary_cancel',id:value.id,error:'Invalid or overlapping transfer'});return;}
     const state:NonNullable<BinaryTransfer['opening']>={id:value.id};this.opening=state;
