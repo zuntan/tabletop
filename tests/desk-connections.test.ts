@@ -175,3 +175,17 @@ test('legacy uncorrelated progress cannot extend a request beyond the capacity-b
   await rejected;assert.equal(desk.pending.size,0);
  }finally{peer.close();t.mock.timers.reset();}
 });
+
+
+test('a socket closes its own transfer even after the registry clears the desk peer',async()=>{
+ const {packEnvelope}=await import('../src/binary-envelope'),{sha256Hex}=await import('../src/portable-crypto');
+ const desk=connection(),peer=new Peer();desk.attach(peer.socket());desk.binaryCapable=true;
+ const bytes=packEnvelope({ok:true}),id=crypto.randomUUID(),transport=(desk as any).transport;
+ try{
+  peer.emit('message',Buffer.from(JSON.stringify({type:'binary_begin',id,size:bytes.length,hash:sha256Hex(bytes)})));
+  for(let n=0;n<10000&&!transport.incoming;n++)await new Promise<void>(resolve=>setImmediate(resolve));
+  assert.equal(desk.transferBusy,true);const incoming=transport.incoming;assert.ok(incoming);
+  desk.peer=null;peer.close();assert.equal(transport.closed,true);assert.equal(transport.incoming,undefined);
+  await incoming.disposal;assert.equal(desk.transferBusy,false);
+ }finally{peer.close();}
+});

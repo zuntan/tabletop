@@ -97,7 +97,7 @@ async function releaseDesk(desk:DeskConnection,handoff=false):Promise<Record<str
  const peer=desk.peer;
  if(!peer||!desk.connected)throw Error('Desk is disconnected');
  if(!desk.releaseCapable)throw Error('Browser does not support intentional release. Save the desk before upgrading.');
- if(desk.fileBusy||desk.pending.size)throw Error('Desk requests are pending; inspect outcomes before releasing.');
+ if(desk.fileBusy||desk.pending.size||desk.transferBusy)throw Error('Desk requests are pending; inspect outcomes before releasing.');
  const ticketEpoch=handoff?desks.reserveAdmission():undefined;
  desk.releasing=true;desk.gate.suspend();
  try{

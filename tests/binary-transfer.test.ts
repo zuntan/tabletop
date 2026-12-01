@@ -170,8 +170,8 @@ test('duplex transfer acknowledgements bypass a slow opposite-direction finaliza
  let a!:BinaryTransfer,b!:BinaryTransfer,chainA=Promise.resolve(),chainB=Promise.resolve(),entered!:()=>void;
  const verifying=new Promise<void>(resolve=>entered=resolve),receivedA:any[]=[],receivedB:any[]=[];
  const route=(target:BinaryTransfer,data:string|Uint8Array,side:'a'|'b')=>{queueMicrotask(()=>{
-  if(target.receiveControl?.(data))return;
-  if(side==='a')chainA=chainA.then(()=>target.receive(data));else chainB=chainB.then(()=>target.receive(data));
+  const receive=target.prepareReceive(data);if(!receive)return;
+  if(side==='a')chainA=chainA.then(receive);else chainB=chainB.then(receive);
  });};
  a=new BinaryTransfer(data=>route(b,data,'b'),value=>receivedA.push(value),memorySink,()=>{},50,500);
  b=new BinaryTransfer(data=>route(a,data,'a'),value=>receivedB.push(value),async()=>{const sink=await memorySink();return{...sink,async finish(){entered();await new Promise(resolve=>setTimeout(resolve,120));return sink.finish();}};},()=>{},50,500);
@@ -206,11 +206,25 @@ test('untrusted cancellation reasons never throw out of synchronous control proc
 
 test('cancellation of a queued begin retains order and does not block the next transfer',async()=>{
  const frames:any[]=[],transfer=new BinaryTransfer(data=>frames.push(JSON.parse(data as string)),()=>{});
- let queue=Promise.resolve();const enqueue=(value:unknown)=>{const data=JSON.stringify(value);if(!transfer.receiveControl(data))queue=queue.then(()=>transfer.receive(data));};
+ let queue=Promise.resolve();const enqueue=(value:unknown)=>{const receive=transfer.prepareReceive(JSON.stringify(value));if(receive)queue=queue.then(receive);};
  const bytes=packEnvelope({ok:true}),first=crypto.randomUUID(),second=crypto.randomUUID(),begin=(id:string)=>({type:'binary_begin',id,size:bytes.length,hash:sha256Hex(bytes)});
  try{
   enqueue(begin(first));enqueue({type:'binary_cancel',id:first});enqueue(begin(second));await queue;
   assert.ok(frames.some(f=>f.type==='binary_ack'&&f.id===second&&f.sequence===-1));
   assert.ok(!frames.some(f=>f.type==='binary_cancel'&&f.id===second));
  }finally{transfer.close();}
+});
+
+
+test('cancel before a queued begin skips its slow setup and preserves a later normal transfer',async()=>{
+ let calls=0,slow=true,reply=(data:string|Uint8Array)=>{};const values:unknown[]=[];
+ const transfer=new BinaryTransfer(data=>reply(data),value=>values.push(value),async()=>{calls++;return slow?new Promise(()=>{}):memorySink();},()=>{},80);
+ let queue=Promise.resolve();const enqueue=(data:string|Uint8Array)=>{const receive=transfer.prepareReceive(data);if(receive)queue=queue.then(receive);};
+ const bytes=packEnvelope({ok:true}),id=crypto.randomUUID();let source:BinaryTransfer|undefined;
+ try{
+  enqueue(JSON.stringify({type:'binary_begin',id,size:bytes.length,hash:sha256Hex(bytes)}));assert.equal(transfer.busy,true);
+  enqueue(JSON.stringify({type:'binary_cancel',id}));await queue;assert.equal(calls,0);assert.equal(transfer.busy,false);
+  slow=false;source=new BinaryTransfer(enqueue,()=>{},memorySink,()=>{},80);reply=data=>{void source!.receive(data);};
+  await source.send({base64:'AQID'});assert.equal(values.length,1);assert.equal(calls,1);
+ }finally{source?.close();transfer.close();}
 });

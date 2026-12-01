@@ -27,6 +27,7 @@ export class DeskConnection {
  metadata:Record<string,unknown>={};
  constructor(private changing:()=>boolean,private handoff:(desk:DeskConnection)=>Promise<unknown>,private clipboard:(desk:DeskConnection,token:string,progress?:()=>void)=>Promise<unknown>=async()=>null){}
  get deskId(){const pair=this.gate.info();return pair?connectionDeskId(pair.pairId):undefined;}
+ get transferBusy(){return this.transport?.busy??false;}
  get connected(){return this.peer?.readyState===WebSocket.OPEN;}
  private transport:BinaryTransfer|null=null;
  private send(value:unknown){
@@ -70,9 +71,9 @@ export class DeskConnection {
   };
   const transport=this.transport=new BinaryTransfer(data=>ws.send(data),handle,temporaryTransferSink,undefined,TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,(done,total,requestId)=>{for(const [id,pending] of this.pending)if(requestId===undefined||id===requestId)pending.renew?.(done===total);});
   let receiving=Promise.resolve();
-  ws.on('message',(data,isBinary)=>{const frame=isBinary?new Uint8Array(data as Buffer):data.toString();try{if(transport.receiveControl(frame))return;}catch{ws.close(1007,'Invalid transfer');return;}receiving=receiving.then(()=>transport.receive(frame)).catch(()=>ws.close(1007,'Invalid transfer'));});
+  ws.on('message',(data,isBinary)=>{const frame=isBinary?new Uint8Array(data as Buffer):data.toString();let receive:(()=>Promise<void>)|undefined;try{receive=transport.prepareReceive(frame);if(!receive)return;}catch{ws.close(1007,'Invalid transfer');return;}receiving=receiving.then(receive).catch(()=>ws.close(1007,'Invalid transfer'));});
   ws.on('error',error=>console.error('[Tabletop] WebSocket:',error.message));
-  ws.on('close',()=>{if(this.peer!==ws)return;this.transport?.close();this.peer=null;this.sharing.revoke();this.bell.disconnect();this.rejectPending('Browser disconnected; operation outcome may be unknown. Inspect this desk before retrying.');});
+  ws.on('close',()=>{transport.close();if(this.peer!==ws)return;this.peer=null;this.sharing.revoke();this.bell.disconnect();this.rejectPending('Browser disconnected; operation outcome may be unknown. Inspect this desk before retrying.');});
  }
  bind():DeskRequest{
   const peer=this.peer;if(!peer||!this.connected)throw Error('Desk is disconnected. Inspect desk_connections; do not redirect to another desk.');

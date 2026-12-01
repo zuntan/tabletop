@@ -11,6 +11,8 @@ export class BinaryTransfer{
  private incoming?:{id:string;size:number;hash:string;requestId?:string;sequence:number;received:number;sink:TransferSink;disposal?:Promise<void>;cancelIO?:(message:string)=>void;cancelVerification?:(message:string)=>void;timer?:ReturnType<typeof setTimeout>};
  private opening?:{id:string;sink?:TransferSink;disposal?:Promise<void>;cancelIO?:(message:string)=>void};
  private closed=false;
+ private queuedBegins=new Map<string,Set<{cancelled:boolean}>>();
+ get busy(){return !!(this.outgoing||this.incoming||this.opening||this.queuedBegins.size);}
  constructor(private wire:(data:string|Uint8Array)=>void,private deliver:(value:any)=>void,private sink=memorySink,private progress:(done:number,total:number)=>void=()=>{},private idleMs=TRANSFER_IDLE_MS,private verificationMs=TRANSFER_VERIFY_MS,private receivedProgress:(done:number,total:number,requestId?:string)=>void=()=>{}){}
  async send(value:unknown){
   if(this.closed)throw Error('Connection closed');
@@ -57,6 +59,20 @@ export class BinaryTransfer{
    const decoded=unpackEnvelope(bytes);if(state.requestId!==undefined&&decoded?.id!==state.requestId)throw Error('Binary transfer request ID mismatch');checkDeadline();await this.disposeIncoming(state);checkDeadline();return{decoded,deadlineAt};
   })()]);}finally{clearTimeout(timer);state.cancelVerification=undefined;}
  }
+ /** Prepare at frame arrival, before placing the returned operation in the receive queue. */
+ prepareReceive(data:string|Uint8Array):(()=>Promise<void>)|undefined{
+  if(this.closed)return;
+  let value:any;try{if(typeof data==='string'&&data.length<=MAX_WS_BYTES)value=JSON.parse(data);}catch{}
+  let cancelledQueued=false;
+  if(value?.type==='binary_cancel')for(const queued of this.queuedBegins.get(value.id)??[]){queued.cancelled=true;cancelledQueued=true;}
+  if(this.receiveControl(data)||cancelledQueued)return;
+  const queued={cancelled:false},id=value?.type==='binary_begin'&&typeof value.id==='string'&&uuid.test(value.id)?value.id:undefined;
+  if(id){let entries=this.queuedBegins.get(id);if(!entries)this.queuedBegins.set(id,entries=new Set());entries.add(queued);}
+  return async()=>{
+   if(id){const entries=this.queuedBegins.get(id);entries?.delete(queued);if(!entries?.size)this.queuedBegins.delete(id);}
+   if(!queued.cancelled)await this.receive(data);
+  };
+ }
  /** Control replies cannot wait behind filesystem work in the data queue. Authentication is the caller's responsibility. */
  receiveControl(data:string|Uint8Array):boolean{
   if(this.closed||typeof data!=='string'||data.length>MAX_WS_BYTES)return false;
@@ -101,5 +117,5 @@ export class BinaryTransfer{
    this.deliver(value);
   }catch(error){await this.abortIncoming(error instanceof Error?error.message:String(error));}
  }
- close(){this.closed=true;const s=this.outgoing;if(s?.ack){clearTimeout(s.ack.timer);s.ack.reject(Error('Connection closed during transfer'));s.ack=undefined;}this.abortOpening('Connection closed');this.abortIncoming('Connection closed');}
+ close(){this.closed=true;this.queuedBegins.clear();const s=this.outgoing;if(s?.ack){clearTimeout(s.ack.timer);s.ack.reject(Error('Connection closed during transfer'));s.ack=undefined;}this.abortOpening('Connection closed');this.abortIncoming('Connection closed');}
 }

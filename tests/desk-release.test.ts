@@ -36,6 +36,15 @@ test('release rejects legacy/pending/uncertain peers and isolates stale handshak
     assert.match(JSON.stringify(await call('desk_release', { confirm: true })), /requests are pending/);
     peer.ws.send(JSON.stringify({ id: request.id, result: { count: 7 } }));
     assert.equal(value(await summary).count, 7);
+    // An upload has no application pending item yet, but must still prevent release.
+    const {packEnvelope}=await import('../src/binary-envelope'),{sha256Hex}=await import('../src/portable-crypto');
+    const bytes=packEnvelope({type:'file_request',id:'upload',request:{method:'save'}}),uploadId=crypto.randomUUID();
+    let uploadReply=once(peer.ws,'message');
+    peer.ws.send(JSON.stringify({type:'binary_begin',id:uploadId,size:bytes.length,hash:sha256Hex(bytes)}));
+    assert.equal(JSON.parse(String((await uploadReply)[0])).type,'binary_ack');
+    assert.match(JSON.stringify(await call('desk_release',{confirm:true})),/requests are pending/);
+    uploadReply=once(peer.ws,'message');peer.ws.send(JSON.stringify({type:'binary_cancel',id:uploadId}));
+    assert.equal(JSON.parse(String((await uploadReply)[0])).type,'binary_cancel');
     // A wrong ACK cannot open acceptance. The pairing remains available for inspection.
     peer.ws.once('message', () => peer.ws.send(JSON.stringify({ type: 'release_ack', id: 'wrong' })));
     const timedOut = await call('desk_release', { confirm: true });
