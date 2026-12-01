@@ -35,7 +35,7 @@ test('flight uses screen distance, pulls back on long jumps, eases and lands exa
   for (let i = 0; i <= 100; i++) {
     const value = cameraFlight(from, { x: -2e6, y: 2e6, zoom: 8 }, size).at(i / 100);
     assert.ok(Object.values(value).every(Number.isFinite));
-    assert.ok(value.zoom >= 0.05 && value.zoom <= 8);
+    assert.ok(value.zoom >= 0.01 && value.zoom <= 8);
   }
 });
 

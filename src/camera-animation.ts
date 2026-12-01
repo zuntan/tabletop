@@ -1,3 +1,4 @@
+import {clampDeskZoom} from './camera-zoom';
 import { interpolateZoom } from 'd3-interpolate';
 import { cameraView, type Camera, type CameraSize } from './camera-control';
 
@@ -31,7 +32,7 @@ export function cameraFlight(from: Camera, to: Camera, size: CameraSize, options
       if (progress >= 1) return { ...to };
       const t = progress * progress * (3 - 2 * progress);
       const [x, y, width] = interpolate(t);
-      const zoom = Math.max(0.05, Math.min(8, size.width / width));
+      const zoom = clampDeskZoom(size.width / width);
       return { x: size.width / 2 - x * zoom, y: size.height / 2 - y * zoom, zoom };
     },
   };

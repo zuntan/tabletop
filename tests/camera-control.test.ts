@@ -34,11 +34,12 @@ test('camera supports absolute world center and zoom, relative world pan and cen
 });
 
 test('relative zoom clamps at existing UI limits and reports the applied result', () => {
-  for (const [zoomBy, zoom] of [[100, 8], [0.01, 0.05]]) {
-    const result = movedCamera(initial, size, { zoomBy });
+  const base={...initial,zoom:.5};
+  for (const [zoomBy, zoom] of [[100, 8], [0.01, 0.01]]) {
+    const result = movedCamera(base, size, { zoomBy });
     assert.equal(result.camera.zoom, zoom);
     assert.equal(result.zoomClamped, true);
-    assert.deepEqual(cameraView(result.camera, size).center, cameraView(initial, size).center);
+    assert.deepEqual(cameraView(result.camera, size).center, cameraView(base, size).center);
   }
 });
 

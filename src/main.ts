@@ -138,6 +138,8 @@ import { fittedCamera } from './focus-camera';
 import { cameraView, movedCamera, type CameraMove } from './camera-control';
 import { HumanScrollGuard } from './camera-activity';
 import { CameraAnimator, type AnimationOptions } from './camera-animation';
+import {clampDeskZoom,zoomCaption} from './camera-zoom';
+import {WheelZoom,wheelZoomFactor} from './wheel-zoom';
 import { lockOperations, lockSelectionState } from './object-lock';
 import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
@@ -330,8 +332,10 @@ const cancelWayfinding=(reason:WayfinderStopReason='human')=>{wayfinderTravel.ca
 const wayfinderMarker=svg('g',{'pointer-events':'none','aria-hidden':'true','data-wayfinder-marker':''});viewport.append(wayfinderMarker);
 const objectAnimator = new ObjectMoveAnimator();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
 const stopCamera = (event?:Event) => {
   if(event&&wayfinderMap.contains(event.target))return;
+  if(!(event instanceof WheelEvent&&event.target instanceof Node&&canvas.contains(event.target)))wheelZoom.stop();
   const escapeTravel=event instanceof KeyboardEvent&&event.key==='Escape'&&(navigation?.status==='moving'||navigation?.status==='waiting');
   cancelWayfinding(document.hidden?'hidden':'human');cameraAnimator.cancel('Human interaction or viewport change');objectAnimator.finish();
   // Escape stops a journey once; do not then clear selection and overwrite the stop notice.
@@ -346,10 +350,11 @@ document.addEventListener('visibilitychange', stopCamera);
 window.addEventListener('pagehide', stopCamera);
 reducedMotion.addEventListener('change', stopCamera);
 // Capture before canvas zoom handlers; never cancel or delay the human input itself.
-app.addEventListener('wheel', () => { stopCamera(); humanScroll.record(); }, { capture: true, passive: true });
+app.addEventListener('wheel', event => { stopCamera(event); humanScroll.record(); }, { capture: true, passive: true });
 document.addEventListener('scroll', () => { stopCamera(); humanScroll.record(); }, { capture: true, passive: true });
 const cameraSize = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
 function animateCamera(target: typeof camera, options: AnimationOptions) {
+  wheelZoom.stop();
   cancelWayfinding('superseded');
   if (document.hidden) throw new Error('Camera action cancelled: desk is hidden; do not retry automatically.');
   return cameraAnimator.run({ ...camera }, target, cameraSize(), next => {
@@ -573,14 +578,15 @@ function cameraChanged() {
   dots.querySelector('circle')!.setAttribute('fill',gridColor);dots.querySelector('circle')!.setAttribute('display',gridLines?'none':'inline');
   const gridPath=dots.querySelector('path')!;gridPath.setAttribute('d',`M ${grid.interval/2} 0 V ${grid.interval} M 0 ${grid.interval/2} H ${grid.interval}`);gridPath.setAttribute('stroke',gridColor);gridPath.setAttribute('display',settings.background.gridStyle!=='dots'&&settings.background.gridStyle!==undefined?'inline':'none');
   dots.setAttribute('patternTransform', `translate(${camera.x} ${camera.y}) scale(${camera.zoom})`);
-  $('#zoom-reset .tool-icon').textContent = `${Math.round(camera.zoom * 100)}%`;
+  $('#zoom-reset .tool-icon').textContent = zoomCaption(camera.zoom);
   refreshPinPresentation();
   editor.reposition();
   deskOverview.cameraChanged();
 }
 function zoom(factor: number, center = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }) {
+  wheelZoom.stop();
   const old = camera.zoom;
-  camera.zoom = Math.max(0.05, Math.min(8, old * factor));
+  camera.zoom = clampDeskZoom(old * factor);
   camera.x = center.x - (center.x - camera.x) * camera.zoom / old;
   camera.y = center.y - (center.y - camera.y) * camera.zoom / old;
   cameraChanged(); drawSelection();
@@ -741,7 +747,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   uiAttribute(fit, 'title', fitTitle); uiAttribute(fit, 'aria-label', fitTitle);
   uiText(fit.querySelector('.tool-caption')!, hasSelection ? 'shell:fitSelection' : hasPointing ? 'shell:fitPointing' : 'shell:fitAllCaption');
   overlays.replaceChildren();
-  const selected = preview ?? desk.selected().map(id => desk.get(id));
+  const selected = preview ?? desk.selected().map(id => scene?.find(object=>object.id===id) ?? desk.get(id));
   const pin=selected.length===1&&selected[0].type==='label'&&pinIsVisible(selected[0])?selected[0]:undefined;
   const series=pin&&pinSeriesMap.get(pin.seriesId!);
   pinNavigation.update(editor.isActive()?undefined:pin,series?pinNeighbours(scene??renderedScene,series,pin!.id):undefined,camera,navigation?.status==='moving'||navigation?.status==='waiting');
@@ -1080,6 +1086,7 @@ function fitView(ids: string[], animation?: AnimationOptions) {
   if (!next) return;
   if (animation) return animateCamera(next, animation);
   cameraAnimator.cancel('Instant camera change');
+  wheelZoom.stop();
   Object.assign(camera, next);
   cameraChanged(); drawSelection();
 }
@@ -1168,7 +1175,7 @@ canvas.addEventListener('dblclick', event => {
   if(object.doodle){if(!fileFor(desk.snapshot(),object.id))doodleEditor.open(object);else notify(t('messages:unfileDoodle'),true);return;}
   if (isShapeType(object.type) || ['text', 'link', 'web', 'label', 'image', 'svg', 'mermaid', 'wireloom', 'qrcode', 'prop', 'file'].includes(object.type)) editor.open(object);
 });
-canvas.addEventListener('wheel', event => { event.preventDefault(); if (!gesture && !textSelection.blocksWheel()) zoom(Math.exp(-event.deltaY * 0.001), screen(event)); }, { passive: false });
+canvas.addEventListener('wheel', event => { event.preventDefault(); if (!gesture && !textSelection.blocksWheel()) wheelZoom.zoom(wheelZoomFactor(event.deltaY,event.deltaMode,canvas.clientHeight,event.ctrlKey),screen(event),reducedMotion.matches); }, { passive: false });
 // Middle-button release can paste the Linux primary selection after the pan ends.
 canvas.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
 canvas.addEventListener('pointerdown', event => {

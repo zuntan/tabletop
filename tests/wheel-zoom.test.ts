@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {WheelZoom,wheelZoomFactor} from '../src/wheel-zoom';
+import {zoomCaption} from '../src/camera-zoom';
+const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} vs ${b}`);
+function setup(){
+ let now=0,id=0,view={x:50,y:30,zoom:1};const frames=new Map<number,(time:number)=>void>();
+ const zoom=new WheelZoom(()=>view,next=>{view=next;},{now:()=>now,request:cb=>{frames.set(++id,cb);return id;},cancel:key=>{frames.delete(key);}});
+ return{zoom,frames,view:()=>view,tick(time:number){now=time;const pending=[...frames.values()];frames.clear();pending.forEach(cb=>cb(now));}};
+}
+test('wheel inputs accumulate and reverse smoothly while preserving the pointer anchor',()=>{
+ const s=setup(),p={x:250,y:130},factor=wheelZoomFactor(-120,0,800);
+ near(factor,1.12);near(wheelZoomFactor(-7.5,1,800),factor);near(wheelZoomFactor(-.15,2,800),factor);
+ near(wheelZoomFactor(-120,0,800,true),1.06);near(wheelZoomFactor(120,0,800),1/1.12);near(wheelZoomFactor(120,0,800,true),1/1.06);
+ near(wheelZoomFactor(-60,0,800)**2,1.12);near(wheelZoomFactor(-240,0,800),1.12**2);
+ s.zoom.zoom(factor,p);s.zoom.zoom(factor,p);assert.equal(s.frames.size,1);assert.equal(s.view().zoom,1);
+ s.tick(16);assert.ok(s.view().zoom>1&&s.view().zoom<factor*factor);near((p.x-s.view().x)/s.view().zoom,200);near((p.y-s.view().y)/s.view().zoom,100);
+ s.zoom.zoom(1/factor,p);s.tick(250);near(s.view().zoom,factor);assert.equal(s.frames.size,0);
+});
+test('new pointer anchors preserve the current world point; stopping drops all pending movement',()=>{
+ const s=setup();s.zoom.zoom(2,{x:250,y:130});s.tick(16);
+ const p={x:500,y:300},before=s.view(),world={x:(p.x-before.x)/before.zoom,y:(p.y-before.y)/before.zoom};
+ s.zoom.zoom(1.1,p);s.tick(32);near((p.x-s.view().x)/s.view().zoom,world.x);near((p.y-s.view().y)/s.view().zoom,world.y);
+ s.zoom.stop();const stopped=s.view();s.tick(1000);assert.deepEqual(s.view(),stopped);assert.equal(s.frames.size,0);
+ s.zoom.zoom(1.1,p,true);near(s.view().zoom,stopped.zoom*1.1);assert.equal(s.frames.size,0);
+});
+test('zoom limits and low-magnification captions are stable',()=>{
+ const s=setup(),p={x:0,y:0};s.zoom.zoom(.0001,p);s.tick(300);assert.equal(s.view().zoom,.01);
+ s.zoom.zoom(1e8,p,true);assert.equal(s.view().zoom,8);
+ for(const [z,label]of [[.01,'1.0%'],[.06,'6.0%'],[.063,'6.3%'],[.0999,'10%'],[.1,'10%'],[1,'100%'],[8,'800%']] as const)assert.equal(zoomCaption(z),label);
+});

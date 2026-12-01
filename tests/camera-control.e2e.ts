@@ -44,7 +44,7 @@ test('AI camera controls use the live view, preserve both selections and never c
     assert.equal(result.zoom, 8); assert.equal(result.zoomClamped, true);
     result = await call('desk_camera_move', { zoomBy: 0.01 });
     result = await call('desk_camera_move', { zoomBy: 0.01 });
-    assert.equal(result.zoom, 0.05); assert.equal(result.zoomClamped, true);
+    assert.equal(result.zoom, 0.01); assert.equal(result.zoomClamped, true);
     await call('desk_camera_move', { zoom: 1, center: { x: 0, y: 0 } });
     const centered = await checkDOM();
     await page.locator('#zoom-in').click();

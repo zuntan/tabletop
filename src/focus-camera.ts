@@ -1,3 +1,4 @@
+import {MIN_DESK_ZOOM} from './camera-zoom';
 import type { DeskObject } from './model';
 import { bounds } from './geometry';
 import { labelVisualBounds } from './label-description';
@@ -12,9 +13,9 @@ export function fittedCamera(objects: DeskObject[], width: number, height: numbe
       maxX: Math.max(...boxes.map(box => box.x + box.width)), maxY: Math.max(...boxes.map(box => box.y + box.height)) };
   }
   let { minX, minY, maxX, maxY } = extent(1);
-  let zoom = Math.max(0.05, Math.min(2, availableWidth / Math.max(1, maxX - minX), availableHeight / Math.max(1, maxY - minY)));
+  let zoom = Math.max(MIN_DESK_ZOOM, Math.min(2, availableWidth / Math.max(1, maxX - minX), availableHeight / Math.max(1, maxY - minY)));
   if (objects.some(object => object.type === 'label')) {
-    let low = 0.05, high = 2;
+    let low = MIN_DESK_ZOOM, high = 2;
     for (let i = 0; i < 40; i++) {
       const mid = (low + high) / 2, box = extent(mid);
       if ((box.maxX - box.minX) * mid <= availableWidth && (box.maxY - box.minY) * mid <= availableHeight) low = mid;

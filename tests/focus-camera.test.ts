@@ -30,7 +30,7 @@ test('fit camera frames negative positions, multiple objects and reversed/degene
   assert.equal(fittedCamera(objects, 0, 600), null);
   const small = fittedCamera(objects, 40, 40)!;
   assert.ok(Object.values(small).every(Number.isFinite));
-  assert.equal(small.zoom, 0.05);
+  assert.equal(small.zoom, 0.01);
 });
 
 test('fit includes only visible pin descriptions and caps magnification', () => {

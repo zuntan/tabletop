@@ -1,3 +1,4 @@
+import {MIN_DESK_ZOOM,MAX_DESK_ZOOM,clampDeskZoom} from './camera-zoom';
 import type {WayfinderStartInput} from './wayfinder-input';
 import { z } from 'zod';
 
@@ -10,7 +11,7 @@ export const cameraMoveFields = {
   ...cameraAnimationFields,
   center: worldPoint.optional(),
   pan: worldPoint.optional(),
-  zoom: z.number().finite().min(0.05).max(8).optional(),
+  zoom: z.number().finite().min(MIN_DESK_ZOOM).max(MAX_DESK_ZOOM).optional(),
   zoomBy: z.number().finite().min(0.01).max(100).optional(),
 };
 export const cameraMoveSchema = z.object(cameraMoveFields).strict().superRefine((move, context) => {
@@ -44,7 +45,7 @@ export function movedCamera(camera: Camera, size: CameraSize, input: unknown) {
   const before = cameraView(camera, size);
   const center = move.center ?? { x: before.center.x + (move.pan?.x ?? 0), y: before.center.y + (move.pan?.y ?? 0) };
   const requestedZoom = move.zoom ?? camera.zoom * (move.zoomBy ?? 1);
-  const zoom = Math.max(0.05, Math.min(8, requestedZoom));
+  const zoom = clampDeskZoom(requestedZoom);
   const next = { x: size.width / 2 - center.x * zoom, y: size.height / 2 - center.y * zoom, zoom };
   if (!Object.values(next).every(Number.isFinite)) throw new Error('Camera result is not finite; no camera change was made.');
   return { camera: next, zoomClamped: zoom !== requestedZoom };

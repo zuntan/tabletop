@@ -1,3 +1,4 @@
+import {MIN_DESK_ZOOM} from './camera-zoom';
 import { uiErrorMessage } from './i18n/errors';
 import { uiText, uiAttribute } from './i18n/dom';
 import { t } from './i18n';
@@ -72,10 +73,10 @@ export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera
   if(rect){const b=screen(rect),w=canvas.clientWidth,h=canvas.clientHeight;
    if(selected.length){
     // Use the same zoom limits as selection fit; leave room for capture actions.
-    const zoom=Math.max(.05,Math.min(2,(w-64)/rect.width,(h-112)/rect.height));
+    const zoom=Math.max(MIN_DESK_ZOOM,Math.min(2,(w-64)/rect.width,(h-112)/rect.height));
     await move({zoom,x:w/2-(rect.x+rect.width/2)*zoom,y:(h-56)/2-(rect.y+rect.height/2)*zoom});
     if(generation!==desk.documentGeneration)return;
-   }else if(b.x<24||b.y<24||b.x+b.width>w-24||b.y+b.height>h-72){camera.zoom=Math.max(.001,Math.min(camera.zoom,(w-64)/rect.width,(h-112)/rect.height));camera.x=w/2-(rect.x+rect.width/2)*camera.zoom;camera.y=(h-56)/2-(rect.y+rect.height/2)*camera.zoom;changed();}
+   }else if(b.x<24||b.y<24||b.x+b.width>w-24||b.y+b.height>h-72){camera.zoom=Math.max(MIN_DESK_ZOOM,Math.min(camera.zoom,(w-64)/rect.width,(h-112)/rect.height));camera.x=w/2-(rect.x+rect.width/2)*camera.zoom;camera.y=(h-56)/2-(rect.y+rect.height/2)*camera.zoom;changed();}
   }
   previous=document.activeElement instanceof HTMLElement?document.activeElement:null;modal.hidden=false;draw();modal.focus();
   }catch(error){if(!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))report(uiErrorMessage(error),true);}

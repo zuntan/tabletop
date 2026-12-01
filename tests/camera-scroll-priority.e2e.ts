@@ -12,6 +12,8 @@ test('human wheel zoom wins over AI camera writes and fit without blocking human
   const { page, call, client, close, errors } = await openTestDesk('wheel-priority', clock);
   const time = (value: number) => page.evaluate(value => { (window as unknown as { cameraTestNow: number }).cameraTestNow = value; }, value);
   try {
+    // This test isolates receipt-time priority; smooth wheel motion is tested separately.
+    await page.emulateMedia({reducedMotion:'reduce'});
     await call('desk_execute', { operations: [{ kind: 'add', object: { id: 'memo', type: 'text', text: 'Human view' } }] });
     await call('desk_point', { ids: ['memo'] });
     await page.waitForTimeout(50); await time(1000);
