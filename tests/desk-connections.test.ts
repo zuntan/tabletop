@@ -149,3 +149,29 @@ test('share reads time out without wedging open, close or later desk requests',a
   respond=true;assert.ok(await desk.sharing.open(options));await desk.sharing.close();
  }finally{await desk.sharing.close();peer.close();t.mock.timers.reset();}
 });
+
+test('correlated progress for another reply cannot renew a silent clipboard request',async t=>{
+ const {packEnvelope}=await import('../src/binary-envelope'),{sha256Hex}=await import('../src/portable-crypto');
+ t.mock.timers.enable({apis:['setTimeout']});
+ const registry=new DeskConnections(()=>false,async()=>{}),target=connection(),source=connection(),a=new Peer(),b=new Peer();
+ for(const [desk,peer] of [[target,a],[source,b]] as const){desk.gate.restore(pairing());desk.attach(peer.socket());desk.binaryCapable=true;registry.entries.add(desk);}
+ const flush=async(check:()=>boolean)=>{for(let n=0;n<10000;n++){if(check())return;await new Promise<void>(resolve=>setImmediate(resolve));}throw Error('ack missing');};
+ try{
+  const result=registry.lookupClipboard(target,crypto.randomUUID()),id=crypto.randomUUID(),payload=packEnvelope({id:'another-reply',result:{ok:true}});
+  b.emit('message',Buffer.from(JSON.stringify({type:'binary_begin',id,requestId:'another-reply',size:payload.length,hash:sha256Hex(payload)})));
+  await flush(()=>b.sent.some((m:any)=>m.type==='binary_ack'&&m.sequence===-1));t.mock.timers.tick(20_000);
+  const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);b.emit('message',Buffer.from(frame),true);
+  await flush(()=>b.sent.some((m:any)=>m.type==='binary_ack'&&m.sequence===0));
+  t.mock.timers.tick(10_000);assert.equal(await result,null);assert.equal(source.pending.size,0);
+ }finally{registry.close();t.mock.timers.reset();}
+});
+
+test('legacy uncorrelated progress cannot extend a request beyond the capacity-based absolute bound',async t=>{
+ const {TRANSFER_LEGACY_MAX_MS}=await import('../src/data-limits');t.mock.timers.enable({apis:['setTimeout']});
+ const desk=connection(),peer=new Peer();desk.attach(peer.socket());desk.binaryCapable=true;
+ try{
+  const pending=desk.request({method:'clipboard_read',token:crypto.randomUUID()},desk.peer,false,30_000),rejected=assert.rejects(pending,/timed out/);
+  let elapsed=0;while(elapsed<TRANSFER_LEGACY_MAX_MS){const step=Math.min(20_000,TRANSFER_LEGACY_MAX_MS-elapsed);t.mock.timers.tick(step);elapsed+=step;for(const state of desk.pending.values())state.renew?.(false);}
+  await rejected;assert.equal(desk.pending.size,0);
+ }finally{peer.close();t.mock.timers.reset();}
+});

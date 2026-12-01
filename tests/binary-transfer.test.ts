@@ -146,3 +146,51 @@ test('elapsed verification budget is enforced even before the timeout task can r
   }finally{receiver.close();t.mock.restoreAll();}
  }
 });
+
+for(const phase of ['setup','write'] as const)for(const ending of ['timeout','close'] as const)test(`receive ${phase} ${ending} releases the queue and cleans late resources`,async()=>{
+ let resume!:()=>void,entered!:()=>void,disposed=0;
+ const paused=new Promise<void>(resolve=>resume=resolve),blocked=new Promise<void>(resolve=>entered=resolve);
+ const payload=packEnvelope({ok:true}),id=crypto.randomUUID(),controls:any[]=[],delivered:any[]=[];
+ const receiver=new BinaryTransfer(data=>controls.push(JSON.parse(data as string)),value=>delivered.push(value),async()=>{
+  const sink=await memorySink(),tracked={...sink,async write(bytes:Uint8Array){if(phase==='write'){entered();await paused;}await sink.write(bytes);},async dispose(){disposed++;await sink.dispose();}};
+  if(phase==='setup'){entered();await paused;}return tracked;
+ },()=>{},30,200);
+ try{
+  const begin=receiver.receive(JSON.stringify({type:'binary_begin',id,size:payload.length,hash:sha256Hex(payload)}));
+  let completion=begin;
+  if(phase==='write'){await begin;const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);completion=receiver.receive(frame);}
+  await blocked;if(ending==='close')receiver.close();
+  assert.equal(await Promise.race([completion.then(()=>true),new Promise(resolve=>setTimeout(()=>resolve(false),150))]),true);
+  if(ending==='timeout'){await receiver.receive(JSON.stringify({id:'next'}));assert.deepEqual(delivered,[{id:'next'}]);}
+  const count=controls.length;resume();await new Promise(resolve=>setImmediate(resolve));assert.equal(disposed,1);assert.equal(controls.length,count);
+ }finally{resume();receiver.close();}
+});
+
+test('duplex transfer acknowledgements bypass a slow opposite-direction finalization',async()=>{
+ let a!:BinaryTransfer,b!:BinaryTransfer,chainA=Promise.resolve(),chainB=Promise.resolve(),entered!:()=>void;
+ const verifying=new Promise<void>(resolve=>entered=resolve),receivedA:any[]=[],receivedB:any[]=[];
+ const route=(target:BinaryTransfer,data:string|Uint8Array,side:'a'|'b')=>{queueMicrotask(()=>{
+  if(target.receiveControl?.(data))return;
+  if(side==='a')chainA=chainA.then(()=>target.receive(data));else chainB=chainB.then(()=>target.receive(data));
+ });};
+ a=new BinaryTransfer(data=>route(b,data,'b'),value=>receivedA.push(value),memorySink,()=>{},50,500);
+ b=new BinaryTransfer(data=>route(a,data,'a'),value=>receivedB.push(value),async()=>{const sink=await memorySink();return{...sink,async finish(){entered();await new Promise(resolve=>setTimeout(resolve,120));return sink.finish();}};},()=>{},50,500);
+ try{
+  const first=a.send({id:'a-to-b',base64:'AQID'});await verifying;
+  const outcomes=await Promise.allSettled([first,b.send({id:'b-to-a',base64:'BAUG'})]);
+  assert.ok(outcomes.every(r=>r.status==='fulfilled'),JSON.stringify(outcomes));assert.equal(receivedA.length,1);assert.equal(receivedB.length,1);
+ }finally{a.close();b.close();await Promise.allSettled([chainA,chainB]);}
+});
+
+test('binary receive progress is correlated with its envelope request and mismatches reject',async()=>{
+ let a!:BinaryTransfer,b!:BinaryTransfer;const ids:(string|undefined)[]=[],delivered:any[]=[];
+ a=new BinaryTransfer(data=>queueMicrotask(()=>void b.receive(data)),()=>{});
+ b=new BinaryTransfer(data=>queueMicrotask(()=>void a.receive(data)),value=>delivered.push(value),memorySink,()=>{},30_000,120_000,(_done,_total,id)=>ids.push(id));
+ try{await a.send({id:'reply-id',base64:'AQID'});assert.equal(delivered.length,1);assert.ok(ids.length>=3&&ids.every(id=>id==='reply-id'));}finally{a.close();b.close();}
+ const controls:any[]=[],receiver=new BinaryTransfer(data=>controls.push(JSON.parse(data as string)),()=>assert.fail('mismatched reply must not deliver'));
+ try{
+  const payload=packEnvelope({id:'actual'}),id=crypto.randomUUID();await receiver.receive(JSON.stringify({type:'binary_begin',id,requestId:'different',size:payload.length,hash:sha256Hex(payload)}));
+  const frame=new Uint8Array(40+payload.length);frame.set(new TextEncoder().encode(id));frame.set(payload,40);await receiver.receive(frame);await receiver.receive(JSON.stringify({type:'binary_end',id}));
+  assert.ok(controls.some(c=>c.type==='binary_cancel'&&/request ID/.test(c.error)));
+ }finally{receiver.close();}
+});

@@ -1,5 +1,5 @@
 import { DeskError } from './desk-errors';
-import {TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS} from './data-limits';
+import {TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,TRANSFER_LEGACY_MAX_MS} from './data-limits';
 import {BinaryTransfer} from './binary-transfer';
 import {temporaryTransferSink} from './binary-transfer-node';
 import {clipboardTokenSchema,clipboardTransferSchema,type ClipboardRead} from './clipboard-transfer';
@@ -13,7 +13,7 @@ import {DeskShareServer} from './share-server';
 import type {DeskRequest} from './desk-target';
 import type {Request} from './model';
 
-type Pending={resolve:(result:unknown)=>void;reject:(error:Error)=>void;timer:NodeJS.Timeout|undefined;renew?:(verifying:boolean)=>void};
+type Pending={resolve:(result:unknown)=>void;reject:(error:Error)=>void;timer:NodeJS.Timeout|undefined;hardTimer?:NodeJS.Timeout;renew?:(verifying:boolean)=>void};
 export class DeskConnection {
  peer:WebSocket|null=null;
  releasing=false;
@@ -64,13 +64,13 @@ export class DeskConnection {
     if(message.type==='bell_press'){const press=bellPressSchema.parse(message);this.bell.ring(press.ids,press.text,press.draftVersion);return;}
     if(message.type==='capabilities'&&message.release===true){this.releaseCapable=true;this.bellCapable=message.bell===true;this.toastCapable=message.toast===true;if(message.fileOperations===true&&compatible)this.send({type:'file_ready',binaryTransfer:1,clipboardProgress:true});if(this.bellCapable)this.send({type:'bell_state',...this.bell.state()});return;}
     const item=this.pending.get(message.id);if(!item)return;
-    clearTimeout(item.timer);this.pending.delete(message.id);
+    clearTimeout(item.timer);clearTimeout(item.hardTimer);this.pending.delete(message.id);
     if(typeof message.error==='string')item.reject(Error(message.error));else item.resolve(message.result);
    }catch{ws.close(1007,'Invalid response');}
   };
-  const transport=this.transport=new BinaryTransfer(data=>ws.send(data),handle,temporaryTransferSink,undefined,TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,(done,total)=>{for(const pending of this.pending.values())pending.renew?.(done===total);});
+  const transport=this.transport=new BinaryTransfer(data=>ws.send(data),handle,temporaryTransferSink,undefined,TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,(done,total,requestId)=>{for(const [id,pending] of this.pending)if(requestId===undefined||id===requestId)pending.renew?.(done===total);});
   let receiving=Promise.resolve();
-  ws.on('message',(data,isBinary)=>{receiving=receiving.then(()=>transport.receive(isBinary?new Uint8Array(data as Buffer):data.toString())).catch(()=>ws.close(1007,'Invalid transfer'));});
+  ws.on('message',(data,isBinary)=>{const frame=isBinary?new Uint8Array(data as Buffer):data.toString();if(transport.receiveControl(frame))return;receiving=receiving.then(()=>transport.receive(frame)).catch(()=>ws.close(1007,'Invalid transfer'));});
   ws.on('error',error=>console.error('[Tabletop] WebSocket:',error.message));
   ws.on('close',()=>{if(this.peer!==ws)return;this.transport?.close();this.peer=null;this.sharing.revoke();this.bell.disconnect();this.rejectPending('Browser disconnected; operation outcome may be unknown. Inspect this desk before retrying.');});
  }
@@ -84,14 +84,15 @@ export class DeskConnection {
    if(this.fileBusy||this.releasing||this.changing()){reject(Error('Desk file/release or server network operation in progress; no request was sent.'));return;}
    if(notify&&payload.method!=='share_read')this.activity();
    const id=randomUUID(),pending:Pending={resolve,reject,timer:undefined};
-   const arm=(ms:number)=>{clearTimeout(pending.timer);pending.timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Browser response timed out; outcome may be unknown. Inspect this desk before retrying; no automatic replay.'));},ms);};
-   if(timeoutMs>0){arm(timeoutMs);if(payload.method==='clipboard_read'||progressAware)pending.renew=verifying=>{arm(verifying?TRANSFER_VERIFY_MS:timeoutMs);receivedProgress?.();};}
+   const expire=()=>{clearTimeout(pending.timer);clearTimeout(pending.hardTimer);this.pending.delete(id);reject(Error('Browser response timed out; outcome may be unknown. Inspect this desk before retrying; no automatic replay.'));};
+   const arm=(ms:number)=>{clearTimeout(pending.timer);pending.timer=setTimeout(expire,ms);};
+   if(timeoutMs>0){arm(timeoutMs);if(payload.method==='clipboard_read'||progressAware){pending.hardTimer=setTimeout(expire,TRANSFER_LEGACY_MAX_MS);pending.renew=verifying=>{arm(verifying?TRANSFER_VERIFY_MS:timeoutMs);receivedProgress?.();};}}
    this.pending.set(id,pending);
-   if(!this.binaryCapable){clearTimeout(pending.timer);this.pending.delete(id);reject(Error('Browser capabilities are not ready; reload an old browser'));return;}
-   void this.transport!.send({id,request:payload}).catch(error=>{clearTimeout(pending.timer);this.pending.delete(id);reject(error);});
+   if(!this.binaryCapable){clearTimeout(pending.timer);clearTimeout(pending.hardTimer);this.pending.delete(id);reject(Error('Browser capabilities are not ready; reload an old browser'));return;}
+   void this.transport!.send({id,request:payload}).catch(error=>{clearTimeout(pending.timer);clearTimeout(pending.hardTimer);this.pending.delete(id);reject(error);});
   });
  }
- rejectPending(reason:string){for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error(reason));}this.pending.clear();}
+ rejectPending(reason:string){for(const p of this.pending.values()){clearTimeout(p.timer);clearTimeout(p.hardTimer);p.reject(Error(reason));}this.pending.clear();}
  async describe():Promise<Record<string,unknown>&{deskId:string|undefined;connected:boolean}>{
   if(this.connected){
    try{const peer=this.peer;const request:DeskRequest=payload=>this.request(payload,peer,false,3000);const [summary,settings]=await Promise.all([request({method:'summary'}),request({method:'settings'})]) as [Record<string,unknown>,Record<string,unknown>];
