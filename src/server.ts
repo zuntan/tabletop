@@ -76,7 +76,9 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_BYTES });
 const remotePeers = new WeakSet<WebSocket>();
 const desks:DeskConnections=new DeskConnections(()=>network.isChanging,desk=>releaseDesk(desk,true),()=>handoffTicket.clear());
 http.on('upgrade',(req,socket,head)=>{
- const url=new URL(req.url??'/',baseUrl),resume=url.searchParams.get('resume')==='1';
+ let url:URL;
+ try{url=new URL(req.url??'/',baseUrl);}catch{socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');return;}
+ const resume=url.searchParams.get('resume')==='1';
  if(url.pathname!=='/bridge'||(!resume&&url.searchParams.get('token')!==token&&!handoffTicket.allows(url.searchParams.get('token'),desks.acceptanceEpoch))||!network.allowsOrigin(req.headers.origin)||!network.allowsHost(req.headers.host)||!network.allowsPeer(req.socket.remoteAddress)){
   socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');socket.destroy();return;
  }
@@ -192,7 +194,7 @@ registerHelpTools(mcp);registerStampTools(mcp);registerPropTools(mcp);
 registerAssetTools(mcp,deskId=>{const request=desks.bind(deskId);return payload=>compatibleRequest(request,payload);});
 registerDeskFileTools(mcp,deskId=>desks.bind(deskId));
 registerPdfTools(mcp,deskId=>{const request=desks.bind(deskId);return payload=>compatibleRequest(request,payload);});
-registerShareTools(mcp,deskId=>{const d=desks.get(deskId);d.bind();return d.sharing;});
+registerShareTools(mcp,deskId=>{const d=desks.get(deskId);if(d.connected)d.activity();return d.sharing;});
 registerPairingTools(mcp,desks,releaseDesk);
 registerNetworkTools(mcp,async enabled=>{
  if([...desks.entries].some(d=>d.releasing))throw Error('Desk release in progress');

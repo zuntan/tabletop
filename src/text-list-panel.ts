@@ -5,7 +5,7 @@ import {listItem,searchTextDocuments,type TextListItem,type TextListKind} from '
 import {TEXT_LIST_LIMIT,textListSetSchema,type TextListInput} from './text-list-input';
 import {t,languageChangeEvent} from './i18n';
 import {uiText,uiAttribute} from './i18n/dom';
-import {MAX_WS_BYTES} from './data-limits';
+import {MAX_MANIFEST_BYTES} from './data-limits';
 import './text-list.css';
 
 type Hooks={
@@ -148,7 +148,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       refresh();const documents=ids.map(id=>{const doc=readOne(id);return{id:doc.id,kind:doc.kind,text:doc.text,length:doc.text.length,
         contentToken:doc.contentToken,offsetUnit:'utf16',endExclusive:true,atoms:doc.map?.atoms??[]};});
       const result={...stamp(),documents};
-      if(new TextEncoder().encode(JSON.stringify(result)).byteLength>MAX_WS_BYTES-100000)throw Error('Text list response is too large; read fewer cards');
+      if(new TextEncoder().encode(JSON.stringify(result)).byteLength>MAX_MANIFEST_BYTES-100000)throw Error('Text list response is too large; read fewer cards');
       return result;
     },
     set(raw:TextListInput){

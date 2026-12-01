@@ -1248,7 +1248,10 @@ function previewGesture(current: Gesture, point: { x: number; y: number }) {
 }
 canvas.addEventListener('pointermove', event => {
   desk.pointer = world(event);
-  if(alignmentClick&&Math.hypot(event.clientX-alignmentClick.x,event.clientY-alignmentClick.y)>4)alignmentClick=undefined;
+  if(alignmentClick){
+    if(Math.hypot(event.clientX-alignmentClick.x,event.clientY-alignmentClick.y)<=4)return;
+    alignmentClick=undefined;
+  }
   if (textSelection.isPending(event.pointerId)) return;
   if (!gesture) return;
   gesture.detach = event.altKey;

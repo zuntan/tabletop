@@ -74,3 +74,33 @@ test('native Ctrl+C/Ctrl+V works in both directions and toolbar/local paste stay
   await page.bringToFront();await page.locator('#canvas').focus();await page.keyboard.press('Control+v');await page.waitForFunction(()=>document.querySelector('#count')?.textContent==='4');
  }finally{await other.close();await close();}
 });
+
+for(const progress of [false,true])test(`clipboard relay ${progress?'keeps waiting while the source progresses':'times out and restores text paste when the server is silent'}`,{timeout:30_000},async()=>{
+ const init=`window.__clipboardProgress=0;const NativeWebSocket=WebSocket;window.WebSocket=class extends NativeWebSocket{constructor(...args){super(...args);this.addEventListener('message',event=>{if(typeof event.data==='string'){try{if(JSON.parse(event.data).type==='file_progress')window.__clipboardProgress++;}catch{}}});}};`;
+ const prelude=`const {DeskConnections}=await import('./src/desk-connections.ts');DeskConnections.prototype.lookupClipboard=async function(_desk,_token,progress){return new Promise(resolve=>{${progress?"const timer=setInterval(()=>progress?.(),20);setTimeout(()=>{clearInterval(timer);resolve(null);},10000);":""}});};`;
+ const {page,call,close,errors}=await openTestDesk(`clipboard-relay-${progress}`,init,prelude);
+ try{
+  await page.clock.install();await paste(page,{'application/x-tabletop-copy':crypto.randomUUID(),'text/plain':'fallback text'});
+  if(progress){
+   await page.waitForFunction(()=>(window as any).__clipboardProgress>0);
+   for(let i=0;i<3;i++){
+    const count=await page.evaluate(()=>(window as any).__clipboardProgress);
+    await page.clock.fastForward(150_000);assert.equal(await page.locator('#objects > g').count(),0);
+    await page.waitForFunction(count=>(window as any).__clipboardProgress>count,count);
+   }
+  }else await page.clock.fastForward(180_001);
+  await page.waitForFunction(()=>document.querySelector('#count')?.textContent==='1');
+  assert.equal((await call('desk_state')).objects[0].text,'fallback text');assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('a new browser keeps legacy lookup timing when the server omits optional progress support',{timeout:30_000},async()=>{
+ const prelude=`const {WebSocket}=await import('ws');const send=WebSocket.prototype.send;WebSocket.prototype.send=function(data,...args){if(typeof data==='string'){try{const value=JSON.parse(data);if(value.type==='file_ready'){delete value.clipboardProgress;data=JSON.stringify(value);}}catch{}}return send.call(this,data,...args);};const {DeskConnections}=await import('./src/desk-connections.ts');DeskConnections.prototype.lookupClipboard=async()=>new Promise(resolve=>setTimeout(()=>resolve(null),1500));`;
+ const {page,call,close,errors}=await openTestDesk('clipboard-legacy-progress',undefined,prelude);
+ try{
+  await page.clock.install();await paste(page,{'application/x-tabletop-copy':crypto.randomUUID(),'text/plain':'legacy fallback'});
+  await page.clock.fastForward(180_001);assert.equal(await page.locator('#objects > g').count(),0);
+  await page.waitForFunction(()=>document.querySelector('#count')?.textContent==='1');
+  assert.equal((await call('desk_state')).objects[0].text,'legacy fallback');assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

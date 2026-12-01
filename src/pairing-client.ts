@@ -1,6 +1,7 @@
 import { t, getUiLanguage } from './i18n';
 import type { UiKey } from './i18n/dom';
 import {BinaryTransfer} from './binary-transfer';
+import {TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS} from './data-limits';
 import { challengeSchema, readySchema, randomHex, signPair, verifyPair, type Pairing, connectionDeskId } from './pairing-protocol';
 
 type Callbacks = {
@@ -21,17 +22,20 @@ export class BrowserConnection {
   private attempt = 0;
   private handoffRequested = false;
   private fileReady=false;
-  private filePending=new Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>|undefined}>();
-  private clearFiles(){this.transport?.close();this.transport=null;this.fileReady=false;for(const p of this.filePending.values()){clearTimeout(p.timer);p.reject(new Error(t('connection:fileDisconnected')));}this.filePending.clear();}
+  private clipboardProgress=false;
+  private filePending=new Map<string,{resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>|undefined;renew?:(verifying:boolean)=>void;relay?:()=>void}>();
+  private clearFiles(){this.transport?.close();this.transport=null;this.fileReady=false;this.clipboardProgress=false;for(const p of this.filePending.values()){clearTimeout(p.timer);p.reject(new Error(t('connection:fileDisconnected')));}this.filePending.clear();}
   fileRequest(request:unknown,timeoutMs=0):Promise<any>{
     if(!this.fileReady||this.socket?.readyState!==WebSocket.OPEN)return Promise.reject(new Error(t('connection:fileUnsupported')));
     const id=crypto.randomUUID();return new Promise((resolve,reject)=>{
-      const timer=timeoutMs>0?setTimeout(()=>{this.filePending.delete(id);reject(new Error(t('connection:fileTimeout')));},timeoutMs):undefined;
-      this.filePending.set(id,{resolve,reject,timer});
-      void this.transport!.send({type:'file_request',id,request}).catch(error=>{clearTimeout(timer);this.filePending.delete(id);reject(error);});
+      const pending:{resolve:(value:any)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>|undefined;renew?:(verifying:boolean)=>void;relay?:()=>void}={resolve,reject,timer:undefined};
+      const arm=(ms:number)=>{clearTimeout(pending.timer);pending.timer=setTimeout(()=>{this.filePending.delete(id);reject(new Error(t('connection:fileTimeout')));},ms);};
+      if(timeoutMs>0){arm(timeoutMs);if((request as {method?:string})?.method==='clipboard_lookup'){pending.renew=()=>arm(timeoutMs);pending.relay=()=>arm(timeoutMs);}}
+      this.filePending.set(id,pending);
+      void this.transport!.send({type:'file_request',id,request}).catch(error=>{clearTimeout(pending.timer);this.filePending.delete(id);reject(error);});
     });
   }
-  clipboardRequest(token:string):Promise<unknown>{return this.fileRequest({method:'clipboard_lookup',token});}
+  clipboardRequest(token:string):Promise<unknown>{return this.fileRequest({method:'clipboard_lookup',token},this.clipboardProgress?2*TRANSFER_IDLE_MS+TRANSFER_VERIFY_MS:0);}
   constructor(private callbacks: Callbacks) {}
   private status(state:'waiting'|'blocked'|'released',key:UiKey){this.callbacks.status(state,t(key),key);}
   hasPairing() { return this.pair !== null; }
@@ -67,7 +71,8 @@ export class BrowserConnection {
     ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', pairId: paired?.pairId ?? null, nonce: clientNonce }));
     const handle=(value:any)=>{
       if(!current())return;
-      if(value.type==='file_ready'){this.fileReady=value.binaryTransfer===1;if(!this.fileReady)this.status('blocked','connection:oldTransfer');return;}
+      if(value.type==='file_ready'){this.fileReady=value.binaryTransfer===1;this.clipboardProgress=value.clipboardProgress===true;if(!this.fileReady)this.status('blocked','connection:oldTransfer');return;}
+      if(value.type==='file_progress'){this.filePending.get(value.id)?.relay?.();return;}
       if(value.type==='file_result'){
         const pending=this.filePending.get(value.id);if(!pending)return;
         clearTimeout(pending.timer);this.filePending.delete(value.id);
@@ -93,7 +98,8 @@ export class BrowserConnection {
         const value = JSON.parse(String(event.data));
         if (authenticated) {
           if(value.type==='file_ready'){this.fileReady=true;return;}
-          if(value.type==='file_result'){
+          if(value.type==='file_progress'){this.filePending.get(value.id)?.relay?.();return;}
+      if(value.type==='file_result'){
             const pending=this.filePending.get(value.id);if(!pending)return;
             clearTimeout(pending.timer);this.filePending.delete(value.id);
             if(typeof value.error==='string')pending.reject(new Error(value.error));else pending.resolve(value.result);return;
@@ -135,9 +141,9 @@ export class BrowserConnection {
           if (!current() || ws.readyState !== WebSocket.OPEN) return;
           this.pair = candidate; authenticated = true; this.attempt = 0;
           ws.binaryType='arraybuffer';
-          this.transport=new BinaryTransfer(data=>ws.send(data as any),handle,undefined,(done,total)=>{const message=document.querySelector('#message');if(message){message.removeAttribute('data-i18n');message.textContent=t('connection:progress',{percent:Math.round(done/total*100),done:done.toLocaleString(getUiLanguage()),total:total.toLocaleString(getUiLanguage())});}});
+          this.transport=new BinaryTransfer(data=>ws.send(data as any),handle,undefined,(done,total)=>{const message=document.querySelector('#message');if(message){message.removeAttribute('data-i18n');message.textContent=t('connection:progress',{percent:Math.round(done/total*100),done:done.toLocaleString(getUiLanguage()),total:total.toLocaleString(getUiLanguage())});}},TRANSFER_IDLE_MS,TRANSFER_VERIFY_MS,(done,total)=>{for(const pending of this.filePending.values())pending.renew?.(done===total);});
           this.callbacks.identity?.(connectionDeskId(candidate.pairId));
-          ws.send(JSON.stringify({ type: 'capabilities', release: true, bell:true, toast:true, fileOperations:true, binaryTransfer:1 }));
+          ws.send(JSON.stringify({ type: 'capabilities', release: true, bell:true, toast:true, fileOperations:true, binaryTransfer:1,clipboardProgress:true }));
           clearTimeout(deadline); this.callbacks.status('connected', '');
         }
       }).catch(block);

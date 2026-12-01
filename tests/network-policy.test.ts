@@ -1,7 +1,7 @@
 import {callTestTool} from './mcp-call';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
+import { createServer, connect } from 'node:net';
 import { get } from 'node:http';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -15,6 +15,7 @@ test('stdio network control requires confirmation; startup and restart remain lo
   for (let run = 0; run < 2; run++) {
     const transport = new StdioClientTransport({ command: process.execPath, args: ['--import', 'tsx', 'src/server.ts'], cwd: process.cwd(),
       env: { ...Object.fromEntries(Object.entries(process.env).filter((pair): pair is [string, string] => pair[1] !== undefined)), TABLETOP_PORT: String(port), TABLETOP_TOKEN: token }, stderr: 'pipe' });
+    let serverLog='';transport.stderr?.on('data',chunk=>{serverLog+=chunk.toString();});
     const client = new Client({ name: 'network-policy', version: '1.0.0' });
     try {
       await client.connect(transport);
@@ -45,6 +46,16 @@ test('stdio network control requires confirmation; startup and restart remain lo
         }).on('error', reject);
       });
       assert.equal(rejectedStatus, 403);
+      // Only the isolated test process receives this deliberately malformed upgrade target.
+      const malformed=await new Promise<string>((resolve,reject)=>{
+        const socket=connect(port,'127.0.0.1');let data='';socket.setEncoding('utf8');
+        socket.setTimeout(3000,()=>{socket.destroy();reject(Error('Upgrade rejection timed out'));});
+        socket.on('connect',()=>socket.write(`GET http://[ HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`));
+        socket.on('data',chunk=>data+=chunk);socket.on('close',()=>resolve(data));socket.on('error',reject);
+      });
+      assert.match(malformed,/^HTTP\/1\.1 400 /,serverLog);
+      assert.notEqual((await callTestTool(client,{name:'desk_connection_info',arguments:{}})).isError,true);
+
     } finally { await client.close(); await transport.close(); }
   }
 });

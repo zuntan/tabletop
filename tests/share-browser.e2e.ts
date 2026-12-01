@@ -113,3 +113,18 @@ test('MCP external share lets a human follow the URL and read current context, m
     await human.close();
   } finally { await humanBrowser?.close(); await desk.close(); }
 });
+
+test('sharing can be stopped after its browser disconnects and frees the dedicated port',{timeout:30_000},async()=>{
+ const desk=await openTestDesk('share-close-disconnected');
+ try{
+  const deskId=await desk.page.locator('#desk-id').textContent(),port=await freePort();
+  await desk.call('desk_share_open',{confirm:true,publicBaseUrl:'https://public.example.test',port});
+  await desk.page.close();
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const closed=await callTestTool(desk.client,{name:'desk_share_close',arguments:{deskId,confirm:true}});
+  assert.notEqual(closed.isError,true,JSON.stringify(closed));
+  const listener=createServer();listener.listen(port,'127.0.0.1');await once(listener,'listening');await new Promise<void>(resolve=>listener.close(()=>resolve()));
+  const opened=await callTestTool(desk.client,{name:'desk_share_open',arguments:{deskId,confirm:true,publicBaseUrl:'https://public.example.test',port}});
+  assert.equal(opened.isError,true);
+ }finally{await desk.close();}
+});

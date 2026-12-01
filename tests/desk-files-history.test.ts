@@ -43,3 +43,14 @@ test('desk links round-trip as editable reference cards and stale save cannot at
  assert.deepEqual(dispatch(desk,{method:'file_saved',expectedSessionId:desk.sessionId,expectedRevision:revision,expectedGeneration:original,filePath:'/old.tabletop'}),{marked:false});assert.equal(desk.filePath,null);
  desk.filePath='/new.tabletop';desk.undo();assert.equal(desk.filePath,null);
 });
+
+test('recent files merge sequential updates and removals from different tabs',()=>{
+ let value='[]';const storage={getItem:()=>value,setItem:(_k:string,v:string)=>{value=v;}};
+ const a=new DeskFileHistory(storage),b=new DeskFileHistory(storage);
+ a.record('/a.tabletop','A');b.record('/b.tabletop','B');
+ assert.deepEqual(a.list().map(e=>e.path),['/b.tabletop','/a.tabletop']);
+ a.remove('/b.tabletop');assert.deepEqual(b.list().map(e=>e.path),['/a.tabletop']);
+ b.record('/a.tabletop','Renamed');assert.equal(a.list()[0].name,'Renamed');
+ const readOnly=new DeskFileHistory({getItem:()=>value,setItem:()=>{throw Error('read only');}});
+ readOnly.record('/local.tabletop','Local');assert.equal(readOnly.list()[0].path,'/local.tabletop');
+});

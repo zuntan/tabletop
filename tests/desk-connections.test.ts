@@ -74,3 +74,60 @@ test('metadata discovery is bounded and preserves responsive desks and cached na
   assert.equal(silent.pending.size,0);assert.equal(live.pending.size,0);
  }finally{registry.close();t.mock.timers.reset();}
 });
+
+test('clipboard lookup stops waiting for a silent source and removes its pending request',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const registry=new DeskConnections(()=>false,async()=>{}),target=connection(),source=connection(),a=new Peer(),b=new Peer();
+ for(const [desk,peer] of [[target,a],[source,b]] as const){desk.gate.restore(pairing());desk.attach(peer.socket());desk.binaryCapable=true;registry.entries.add(desk);}
+ try{
+  const result=registry.lookupClipboard(target,crypto.randomUUID());assert.equal(source.pending.size,1);
+  t.mock.timers.tick(30_000);assert.equal(await result,null);assert.equal(source.pending.size,0);
+ }finally{registry.close();t.mock.timers.reset();}
+});
+
+test('clipboard idle deadline follows accepted binary receive progress instead of total duration',async t=>{
+ const {packEnvelope,bytesDataUrl}=await import('../src/binary-envelope');
+ const {sha256Hex}=await import('../src/portable-crypto');const {objectSchema}=await import('../src/model');
+ t.mock.timers.enable({apis:['setTimeout']});
+ const registry=new DeskConnections(()=>false,async()=>{}),target=connection(),source=connection(),a=new Peer(),b=new Peer();
+ for(const [desk,peer] of [[target,a],[source,b]] as const){desk.gate.restore(pairing());desk.attach(peer.socket());desk.binaryCapable=true;registry.entries.add(desk);}
+ const flushUntil=async(check:()=>boolean)=>{for(let n=0;n<10000;n++){if(check())return;await new Promise<void>(resolve=>setImmediate(resolve));}throw Error('Transfer acknowledgement missing');};
+ try{
+  const token=crypto.randomUUID(),result=registry.lookupClipboard(target,token),request=b.sent.at(-1)!;
+  const payload={token,objects:[objectSchema.parse({id:'image',type:'image',src:bytesDataUrl(new Uint8Array(2_100_000),'image/png')})],series:[]};
+  const bytes=packEnvelope({id:request.id,result:payload}),id=crypto.randomUUID();
+  b.emit('message',Buffer.from(JSON.stringify({type:'binary_begin',id,size:bytes.length,hash:sha256Hex(bytes)})));
+  await flushUntil(()=>b.sent.some((m:any)=>m.type==='binary_ack'&&m.sequence===-1));
+  for(let offset=0,sequence=0;offset<bytes.length;offset+=1_000_000,sequence++){
+   t.mock.timers.tick(20_000);assert.equal(source.pending.size,1);
+   const chunk=bytes.subarray(offset,offset+1_000_000),frame=new Uint8Array(40+chunk.length);frame.set(new TextEncoder().encode(id));new DataView(frame.buffer).setUint32(36,sequence);frame.set(chunk,40);
+   b.emit('message',Buffer.from(frame),true);await flushUntil(()=>b.sent.some((m:any)=>m.type==='binary_ack'&&m.sequence===sequence));
+  }
+  b.emit('message',Buffer.from(JSON.stringify({type:'binary_end',id})));
+  assert.deepEqual(await result,payload);assert.equal(source.pending.size,0);
+ }finally{registry.close();t.mock.timers.reset();}
+});
+
+test('a normal disconnect during a server file reply does not leave an unhandled fallback send',async()=>{
+ const {bytesDataUrl}=await import('../src/binary-envelope');
+ class ClosingPeer extends Peer{override send(text:string,callback?:(error?:Error)=>void){super.send(text,callback);if(JSON.parse(text).type==='binary_begin')this.close();}}
+ const desk=connection(),peer=new ClosingPeer();desk.attach(peer.socket());desk.binaryCapable=true;
+ (desk.files as any).browser=async()=>({archiveDataUrl:bytesDataUrl(new Uint8Array([1,2,3]))});
+ peer.emit('message',Buffer.from(JSON.stringify({type:'file_request',id:'file',request:{method:'load'}})));
+ await new Promise(resolve=>setTimeout(resolve,25));
+ assert.equal(desk.connected,false);assert.equal(desk.fileBusy,false);assert.equal(desk.pending.size,0);
+});
+
+test('optional clipboard progress is sent only to browsers that advertise it',async()=>{
+ for(const capable of [false,true]){
+  const desk=new DeskConnection(()=>false,async()=>{},async(_desk,_token,progress)=>{progress?.();return null;}),peer=new Peer();
+  try{
+   desk.attach(peer.socket());peer.emit('message',Buffer.from(JSON.stringify({type:'capabilities',binaryTransfer:1,release:true,fileOperations:true,...(capable?{clipboardProgress:true}:{})})));
+   await new Promise<void>(resolve=>setImmediate(resolve));
+   peer.emit('message',Buffer.from(JSON.stringify({type:'file_request',id:'lookup',request:{method:'clipboard_lookup',token:crypto.randomUUID()}})));
+   await new Promise<void>(resolve=>setImmediate(resolve));
+   assert.equal(peer.sent.filter((m:any)=>m.type==='file_progress').length,capable?1:0);
+   assert.ok(peer.sent.some((m:any)=>m.type==='file_result'&&m.id==='lookup'&&m.result===null));
+  }finally{peer.close();}
+ }
+});

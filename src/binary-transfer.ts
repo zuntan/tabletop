@@ -10,7 +10,7 @@ export class BinaryTransfer{
  private outgoing?:{id:string;ack?:{sequence:number;resolve:()=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>;verifying?:boolean}};
  private incoming?:{id:string;size:number;hash:string;sequence:number;received:number;sink:TransferSink;disposal?:Promise<void>;timer?:ReturnType<typeof setTimeout>};
  private closed=false;
- constructor(private wire:(data:string|Uint8Array)=>void,private deliver:(value:any)=>void,private sink=memorySink,private progress:(done:number,total:number)=>void=()=>{},private idleMs=TRANSFER_IDLE_MS,private verificationMs=TRANSFER_VERIFY_MS){}
+ constructor(private wire:(data:string|Uint8Array)=>void,private deliver:(value:any)=>void,private sink=memorySink,private progress:(done:number,total:number)=>void=()=>{},private idleMs=TRANSFER_IDLE_MS,private verificationMs=TRANSFER_VERIFY_MS,private receivedProgress:(done:number,total:number)=>void=()=>{}){}
  async send(value:unknown){
   if(this.closed)throw Error('Connection closed');
   // Small control messages do not occupy the bulk-transfer slot.
@@ -41,7 +41,7 @@ export class BinaryTransfer{
     const s=this.incoming;if(!s||data.length<41||data.length>TRANSFER_CHUNK_BYTES+40)throw Error('Unexpected binary chunk');
     const id=new TextDecoder().decode(data.subarray(0,36)),sequence=new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(36);
     if(id!==s.id||sequence!==s.sequence||s.received+data.length-40>s.size||data.length-40!==Math.min(TRANSFER_CHUNK_BYTES,s.size-s.received))throw Error('Invalid chunk order or size');
-    clearTimeout(s.timer);await s.sink.write(data.subarray(40));s.received+=data.length-40;s.sequence++;this.touch();this.progress(s.received,s.size);this.control({type:'binary_ack',id:s.id,sequence});return;
+    clearTimeout(s.timer);await s.sink.write(data.subarray(40));if(this.closed||this.incoming!==s)return;s.received+=data.length-40;s.sequence++;this.touch();this.receivedProgress(s.received,s.size);this.progress(s.received,s.size);this.control({type:'binary_ack',id:s.id,sequence});return;
    }
    if(new TextEncoder().encode(data).length>MAX_WS_BYTES)throw Error('Message exceeds 20MB');
    const value=JSON.parse(data);
@@ -54,10 +54,10 @@ export class BinaryTransfer{
    if(value.type==='binary_begin'){
     if(this.incoming||!uuid.test(value.id)||!Number.isSafeInteger(value.size)||value.size<4||value.size>MAX_TRANSFER_BYTES||!/^[a-f0-9]{64}$/.test(value.hash)){this.control({type:'binary_cancel',id:value.id,error:'Invalid or overlapping transfer'});return;}
     const sink=await this.sink();if(this.closed){await sink.dispose();return;}
-    this.incoming={id:value.id,size:value.size,hash:value.hash,sequence:0,received:0,sink};this.touch();this.control({type:'binary_ack',id:value.id,sequence:-1});return;
+    this.incoming={id:value.id,size:value.size,hash:value.hash,sequence:0,received:0,sink};this.touch();this.receivedProgress(0,value.size);this.control({type:'binary_ack',id:value.id,sequence:-1});return;
    }
    if(value.type==='binary_end'){
-    const s=this.incoming;if(!s||s.id!==value.id||s.received!==s.size)throw Error('Incomplete transfer');clearTimeout(s.timer);this.control({type:'binary_verifying',id:s.id});
+    const s=this.incoming;if(!s||s.id!==value.id||s.received!==s.size)throw Error('Incomplete transfer');clearTimeout(s.timer);this.receivedProgress(s.received,s.size);this.control({type:'binary_verifying',id:s.id});
     const bytes=await s.sink.finish();if(this.closed||this.incoming!==s)return;if(bytes.length!==s.size||sha256Hex(bytes)!==s.hash)throw Error('Binary transfer checksum mismatch');const decoded=unpackEnvelope(bytes);await this.disposeIncoming(s);if(this.closed||this.incoming!==s)return;this.incoming=undefined;this.control({type:'binary_ack',id:s.id,sequence:-2});this.deliver(decoded);return;
    }
    this.deliver(value);

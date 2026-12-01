@@ -87,3 +87,15 @@ test('alignment panel labels work in English and fit a narrow viewport', {timeou
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('a reference click with small pointer jitter leaves both model and rendered cards in place',{timeout:30_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('align-jitter');
+ try{
+  await call('desk_execute',{operations:[{kind:'grid_update',patch:{enabled:false}},{kind:'add',object:{id:'a',type:'rect',x:100,y:100,width:160,height:120}},{kind:'add',object:{id:'b',type:'rect',x:400,y:100,width:160,height:120}}]});
+  await call('desk_select',{ids:['a','b']});await page.locator('#tab-alignment').click();
+  const before=await call('desk_state'),card=page.locator('[data-id="a"]'),bounds=await card.boundingBox(),p=await point(page,150,150);
+  await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x+3,p.y+1,{steps:2});await page.mouse.up();
+  assert.equal(await page.locator('[data-alignment-reference="a"]').count(),1);
+  assert.deepEqual(await call('desk_state'),before);assert.deepEqual(await card.boundingBox(),bounds);assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

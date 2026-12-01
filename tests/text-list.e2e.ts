@@ -132,3 +132,15 @@ test('English Search tab and compact results fit a narrow viewport',{timeout:60_
   assert.ok(sizes.every(s=>s.height<100&&!s.overflow));await page.screenshot({path:'/tmp/tabletop-d-search-english.png'});assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('oversized text-list reads explain how to reduce the request before the envelope limit',{timeout:30_000},async()=>{
+ const {page,call,client,close,errors}=await openTestDesk('text-list-size');
+ try{
+  await call('desk_execute',{operations:[{kind:'add',object:{id:'large',type:'mermaid',mermaidSource:'flowchart LR\n A[ok]\n%%'+ 'x'.repeat(99_970)}}]});
+  const before=await call('desk_summary');
+  assert.equal((await call('desk_text_list_read',{ids:['large']})).documents.length,1);
+  const result=await client.callTool({name:'desk_text_list_read',arguments:{deskId:await page.locator('#desk-id').textContent(),ids:Array(110).fill('large')}});
+  assert.equal(result.isError,true);assert.match(JSON.stringify(result),/read fewer cards/);
+  assert.equal((await call('desk_summary')).revision,before.revision);assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
