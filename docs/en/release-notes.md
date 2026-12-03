@@ -16,6 +16,7 @@ This maintenance release fixes issues found during code review and improves savi
 
 ### MCP communication and connections
 
+- Updated the WebSocket dependency `ws` to 8.23.1 to address memory exhaustion from queued automatic Pong responses ([GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)).
 - Fixed unresponsive desks blocking connection lists, read-only sharing and cross-desk paste. Large transfers keep waiting while relevant progress is received.
 - Fixed Data URL-like strings in text and diagram sources being changed during transfer.
 - Added deadlines for receiver setup, writes and final verification, and prevented stale data delivery after cancellation or disconnection. Also fixed stalled reverse-direction transfers and failures when starting a transfer immediately after cancellation.
