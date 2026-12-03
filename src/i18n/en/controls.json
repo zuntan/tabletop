@@ -116,6 +116,8 @@
     "results_one": "{{count}} result",
     "results_other": "{{count}} results",
     "cards_one": "{{count}} card",
-    "cards_other": "{{count}} cards"
+    "cards_other": "{{count}} cards",
+    "tab": "Search {{number}}",
+    "lists": "Search lists"
   }
 }

@@ -32,7 +32,7 @@ import { stickerSchema, stickerTarget } from './sticker-values';
 import {wayfinderStartFields,wayfinderStartSchema} from './wayfinder-input';
 import { textMeasureFields, type TextMeasureBridge } from './text-measure';
 import { textSelectionFields, textSelectionReadFields, textSelectionSchema, type TextSelectionInput } from './text-selection-input';
-import {textListReadFields,textListSetFields,textListSetSchema,type TextListInput} from './text-list-input';
+import {textListReadFields,textListGetFields,textListSetFields,textListSetSchema,type TextListInput,type TextListGetInput} from './text-list-input';
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const dimension = z.number().finite().min(1).max(100_000);
@@ -458,6 +458,7 @@ export const requestSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('text_select'), ...textSelectionFields }).strict(),
   z.object({method:z.literal('text_list_read'),...textListReadFields}).strict(),
   z.object({method:z.literal('text_list_set'),...textListSetFields}).strict(),
+  z.object({method:z.literal('text_list_get'),...textListGetFields}).strict(),
   z.object({ method: z.literal('camera_move'), ...cameraMoveFields }).strict(),
   z.object({ method:z.literal('wayfinder_start'),...wayfinderStartFields }).strict(),
   z.object({ method: z.literal('changes'), sinceRevision: z.number().int().nonnegative(), limit: z.number().int().min(1).max(200).default(100) }),
@@ -466,7 +467,7 @@ export const requestSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('redo'), actor: z.string().min(1).max(100).default('agent-01') }),
 ]);
 export type Request = z.input<typeof requestSchema>;
-export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, textMeasure?: TextMeasureBridge, ui?: { get(): { theme: 'light' | 'dark' }; set(theme: 'light' | 'dark'): { theme: 'light' | 'dark' } }, mermaid?: (source: string) => Promise<{ svg: string }>, raster?: (scale: number) => Promise<unknown>, qr?: (text:string)=>Promise<{svg:string;status:string}>,extra?:{textList?:{read:(ids:string[])=>unknown;set:(input:TextListInput)=>unknown};wireloom?:(source:string)=>Promise<{svg:string}>;textSelection?:{read:(id:string)=>unknown;select:(input:TextSelectionInput)=>unknown};pdf?:()=>Promise<unknown>;capture?:(input:CaptureInput)=>Promise<unknown>;pinFit?:(input:{seriesIds:string[];expectedRevision?:number;actor:string})=>unknown}): unknown {
+export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, textMeasure?: TextMeasureBridge, ui?: { get(): { theme: 'light' | 'dark' }; set(theme: 'light' | 'dark'): { theme: 'light' | 'dark' } }, mermaid?: (source: string) => Promise<{ svg: string }>, raster?: (scale: number) => Promise<unknown>, qr?: (text:string)=>Promise<{svg:string;status:string}>,extra?:{textList?:{read:(ids:string[])=>unknown;get:(input:TextListGetInput)=>unknown;set:(input:TextListInput)=>unknown};wireloom?:(source:string)=>Promise<{svg:string}>;textSelection?:{read:(id:string)=>unknown;select:(input:TextSelectionInput)=>unknown};pdf?:()=>Promise<unknown>;capture?:(input:CaptureInput)=>Promise<unknown>;pinFit?:(input:{seriesIds:string[];expectedRevision?:number;actor:string})=>unknown}): unknown {
   const request = requestSchema.parse(input);
   switch (request.method) {
     case 'pin_fit': {
@@ -517,6 +518,11 @@ export function dispatch(desk: Desk, input: unknown, camera?: CameraBridge, text
     case 'text_list_read': {
       if(!extra?.textList)throw new Error('Text lists require a compatible browser');
       return extra.textList.read(request.ids);
+    }
+    case 'text_list_get': {
+      if(!extra?.textList)throw new Error('Text lists require a compatible browser');
+      const {method:_method,...input}=request;
+      return extra.textList.get(input);
     }
     case 'text_list_set': {
       if(!extra?.textList)throw new Error('Text lists require a compatible browser');

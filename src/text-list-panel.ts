@@ -2,7 +2,7 @@ import type {Desk,DeskObject} from './model';
 import {textPositionMap} from './text-position-map';
 import {randomUuid} from './portable-crypto';
 import {listItem,searchTextDocuments,type TextListItem,type TextListKind} from './text-list';
-import {TEXT_LIST_LIMIT,textListSetSchema,type TextListInput} from './text-list-input';
+import {TEXT_LIST_LIMIT,TEXT_LIST_COUNT,textListGetSchema,textListSetSchema,type TextListGetInput,type TextListInput} from './text-list-input';
 import {t,languageChangeEvent} from './i18n';
 import {uiText,uiAttribute} from './i18n/dom';
 import {MAX_MANIFEST_BYTES} from './data-limits';
@@ -18,10 +18,21 @@ type Hooks={
   controls:{exit:()=>void;activate:(id:string,host:HTMLElement,range?:Range)=>void};
   report:(message:string,error?:boolean)=>void;
 };
+type ListState={
+  listNumber:number;mode:'search'|'custom';draftQuery:string;query:string|null;title:string|null;
+  listId:string|null;createdRevision:number|null;items:TextListItem[];truncated:boolean;active:number;
+  searchRun:number;searching:boolean;
+};
+const newList=(listNumber:number):ListState=>({listNumber,mode:'search',draftQuery:'',query:null,title:null,
+  listId:null,createdRevision:null,items:[],truncated:false,active:-1,searchRun:0,searching:false});
+
 export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   const section=panel.querySelector('section')??document.createElement('section');
   section.id='text-list-controls';if(!section.parentElement)panel.append(section);
   const heading=uiText(document.createElement('h2'),'controls:search.title');
+  const tabs=document.createElement('div');tabs.id='text-list-tabs';tabs.setAttribute('role','tablist');
+  uiAttribute(tabs,'aria-label','controls:search.lists');
+  const body=document.createElement('div');body.id='text-list-body';body.setAttribute('role','tabpanel');
   const form=document.createElement('form');form.className='text-list-search';form.id='text-list-search';
   const input=document.createElement('input');input.type='search';input.id='text-list-query';input.maxLength=1000;
   uiAttribute(input,'aria-label','controls:search.query');uiAttribute(input,'placeholder','controls:search.query');
@@ -34,28 +45,44 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   toolbar.append(count,clear);
   const notice=document.createElement('p');notice.id='text-list-notice';notice.setAttribute('role','status');
   const results=document.createElement('div');results.className='text-list-results';results.id='text-list-results';
-  section.append(heading,form,customHeading,toolbar,notice,results);
+  body.append(form,customHeading,toolbar,notice,results);section.append(heading,tabs,body);
   section.addEventListener('keydown',event=>event.stopPropagation());
 
-  let generation=desk.documentGeneration,lastRevision=-1,mode:'search'|'custom'='search',searched=false;
-  let items:TextListItem[]=[],truncated=false,active=-1,searchRun=0,navigationRun=0,navigating=false,searching=false;
+  let generation=desk.documentGeneration,lastRevision=-1,activeIndex=0,navigationRun=0;
+  let navigationOwner:ListState|undefined,textOwner:ListState|undefined;
+  const lists=Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));
   const tokens=new Map<string,{source:string;text:string;kind:TextListKind;token:string}>();
-  const rows:HTMLButtonElement[]=[];
+  const rows:HTMLButtonElement[]=[],tabButtons:HTMLButtonElement[]=[];
+  const current=()=>lists[activeIndex];
   const stamp=()=>({sessionId:desk.sessionId,revision:desk.revision});
-  const cancelNavigation=()=>{navigationRun++;if(navigating){navigating=false;hooks.cancelFocus();}};
-  function clearList(){
-    searchRun++;cancelNavigation();hooks.controls.exit();
-    items=[];active=-1;truncated=false;mode='search';searched=false;searching=false;input.value='';customHeading.textContent='';
-    paint();
+  function cancelNavigation(owner?:ListState){
+    if(owner&&navigationOwner!==owner)return;
+    navigationRun++;
+    if(navigationOwner){navigationOwner=undefined;hooks.cancelFocus();}
+  }
+  function invalidate(list:ListState){
+    list.searchRun++;list.searching=false;cancelNavigation(list);
+    if(textOwner===list){hooks.controls.exit();textOwner=undefined;}
+  }
+  function clearList(list:ListState){
+    invalidate(list);
+    Object.assign(list,newList(list.listNumber),{searchRun:list.searchRun});
+    if(list===current())paint();
   }
   function refresh(){
-    if(generation!==desk.documentGeneration){generation=desk.documentGeneration;tokens.clear();lastRevision=-1;clearList();}
+    if(generation!==desk.documentGeneration){
+      generation=desk.documentGeneration;tokens.clear();lastRevision=-1;cancelNavigation();
+      if(textOwner)hooks.controls.exit();textOwner=undefined;
+      lists.forEach(list=>Object.assign(list,newList(list.listNumber),{searchRun:list.searchRun+1}));
+      activeIndex=0;paint();return;
+    }
     if(lastRevision===desk.revision)return;
     lastRevision=desk.revision;
     const existing=new Set(hooks.objects().map(o=>o.id));
     rows.forEach((row,i)=>{
-      const deleted=!existing.has(items[i].id);row.disabled=deleted;
-      row.querySelector('.text-list-kind')!.textContent=deleted?t('controls:search.deleted'):kindName(items[i].kind);
+      const item=current().items[i];if(!item)return;
+      const deleted=!existing.has(item.id);row.disabled=deleted;
+      row.querySelector('.text-list-kind')!.textContent=deleted?t('controls:search.deleted'):kindName(item.kind);
     });
   }
   function readOne(id:string,issueToken=true){
@@ -78,21 +105,24 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   }
   const kindName=(kind:TextListKind)=>kind==='text'?t('controls:search.body'):kind==='mermaid'?'Mermaid':'Wireloom';
   function updateStatus(){
-    form.hidden=mode==='custom';customHeading.hidden=mode!=='custom';
-    count.textContent=t('controls:search.results',{count:items.length})+' · '+t('controls:search.cards',{count:new Set(items.map(item=>item.id)).size});
-    notice.textContent=searching?t('controls:search.searching'):truncated?t('controls:search.truncated'):
-      !items.length?t(searched||mode==='custom'?'controls:search.empty':'controls:search.hint'):'';
-    notice.hidden=!notice.textContent;
-    submit.disabled=searching;
+    const list=current();
+    tabButtons.forEach((tab,i)=>{tab.textContent=t('controls:search.tab',{number:i+1});tab.setAttribute('aria-selected',String(i===activeIndex));tab.tabIndex=i===activeIndex?0:-1;});
+    body.setAttribute('aria-labelledby',tabButtons[activeIndex].id);
+    form.hidden=list.mode==='custom';customHeading.hidden=list.mode!=='custom';customHeading.textContent=list.title??'';
+    count.textContent=t('controls:search.results',{count:list.items.length})+' · '+t('controls:search.cards',{count:new Set(list.items.map(item=>item.id)).size});
+    notice.textContent=list.searching?t('controls:search.searching'):list.truncated?t('controls:search.truncated'):
+      !list.items.length?t(list.listId!==null?'controls:search.empty':'controls:search.hint'):'';
+    notice.hidden=!notice.textContent;submit.disabled=list.searching;
   }
   function paint(){
-    results.replaceChildren();rows.length=0;
-    items.forEach((item,i)=>{
+    input.value=current().draftQuery;results.replaceChildren();rows.length=0;
+    current().items.forEach((item,i)=>{
       const row=document.createElement('button');row.type='button';row.className='text-list-row';row.dataset.kind=item.kind;
-      row.dataset.cardId=item.id;row.setAttribute('aria-current',String(i===active));
+      row.dataset.cardId=item.id;row.dataset.number=String(i+1);row.setAttribute('aria-current',String(i===current().active));
       const meta=document.createElement('span');meta.className='text-list-meta';
+      const number=document.createElement('span');number.className='text-list-number';number.textContent=`${i+1}.`;
       const id=document.createElement('span');id.className='text-list-id';id.textContent=item.id;id.title=item.id;
-      const kind=document.createElement('span');kind.className='text-list-kind';kind.textContent=kindName(item.kind);meta.append(id,kind);
+      const kind=document.createElement('span');kind.className='text-list-kind';kind.textContent=kindName(item.kind);meta.append(number,id,kind);
       const snippet=document.createElement('span');snippet.className='text-list-snippet';
       const mark=document.createElement('mark');mark.textContent=item.snippet.match;
       snippet.append((item.snippet.leading?'…':'')+item.snippet.before,mark,item.snippet.after+(item.snippet.trailing?'…':''));
@@ -100,48 +130,68 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     });
     lastRevision=-1;refresh();updateStatus();
   }
+  function switchList(index:number){
+    refresh();if(index===activeIndex)return;
+    cancelNavigation();hooks.controls.exit();textOwner=undefined;
+    activeIndex=index;paint();
+  }
+  lists.forEach((_,i)=>{
+    const tab=document.createElement('button');tab.type='button';tab.id=`text-list-tab-${i+1}`;
+    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',body.id);tab.dataset.listNumber=String(i+1);
+    tab.onclick=()=>switchList(i);
+    tab.onkeydown=event=>{
+      let index:number;
+      if(event.key==='ArrowRight')index=(activeIndex+1)%lists.length;
+      else if(event.key==='ArrowLeft')index=(activeIndex+lists.length-1)%lists.length;
+      else if(event.key==='Home')index=0;else if(event.key==='End')index=lists.length-1;else return;
+      event.preventDefault();switchList(index);tabButtons[index].focus();
+    };
+    tabs.append(tab);tabButtons.push(tab);
+  });
   async function choose(i:number){
-    refresh();const item=items[i];if(!item||rows[i].disabled||!hooks.ready())return;
+    refresh();const list=current(),item=list.items[i];if(!item||rows[i].disabled||!hooks.ready())return;
     cancelNavigation();const run=navigationRun,documentGeneration=generation;
-    hooks.controls.exit();active=i;rows.forEach((row,index)=>row.setAttribute('aria-current',String(index===i)));
-    navigating=true;
+    hooks.controls.exit();textOwner=undefined;list.active=i;rows.forEach((row,index)=>row.setAttribute('aria-current',String(index===i)));
+    navigationOwner=list;
     try{
       await hooks.focus(item.id);
-      if(run!==navigationRun||documentGeneration!==desk.documentGeneration||!hooks.ready())return;
+      if(run!==navigationRun||documentGeneration!==desk.documentGeneration||list!==current()||!hooks.ready())return;
       if(item.kind!=='text')return;
-      const current=readOne(item.id,false);
-      if(current.kind!=='text'||current.text.slice(item.start,item.end)!==item.original||item.end>current.text.length)return;
-      let range:Range;
-      try{range=current.map!.range(item.start,item.end);}catch{return;}
-      hooks.controls.activate(item.id,current.host!,range);
+      const doc=readOne(item.id,false);
+      if(doc.kind!=='text'||doc.text.slice(item.start,item.end)!==item.original||item.end>doc.text.length)return;
+      let range:Range;try{range=doc.map!.range(item.start,item.end);}catch{return;}
+      hooks.controls.activate(item.id,doc.host!,range);textOwner=list;
     }catch(error){
       if(run===navigationRun&&!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))hooks.report(t('controls:search.focusFailed'),true);
-    }finally{if(run===navigationRun)navigating=false;}
+    }finally{if(run===navigationRun)navigationOwner=undefined;}
   }
   async function search(){
     refresh();if(!hooks.ready())return;
-    const query=input.value;
-    searchRun++;cancelNavigation();const run=searchRun,documentGeneration=generation;
+    const list=current(),query=input.value,createdRevision=desk.revision;
+    list.draftQuery=query;invalidate(list);const run=list.searchRun,documentGeneration=generation;
+    if(!query){clearList(list);return;}
     const ids=hooks.objects().slice().reverse().filter(o=>['text','mermaid','wireloom'].includes(o.type)).map(o=>o.id);
-    searching=true;updateStatus();
+    list.searching=true;updateStatus();
     const found:TextListItem[]=[];let over=false,lastYield=performance.now();
     try{
-      if(query)for(const id of ids){
-        if(run!==searchRun||documentGeneration!==desk.documentGeneration)return;
-        let doc:ReturnType<typeof readOne>;
-        try{doc=readOne(id,false);}catch{continue;}
+      for(const id of ids){
+        if(run!==list.searchRun||documentGeneration!==desk.documentGeneration)return;
+        let doc:ReturnType<typeof readOne>;try{doc=readOne(id,false);}catch{continue;}
         const result=searchTextDocuments([doc],query,TEXT_LIST_LIMIT-found.length);
         found.push(...result.items);if(result.truncated){over=true;break;}
         if(performance.now()-lastYield>8){await new Promise<void>(resolve=>setTimeout(resolve,0));lastYield=performance.now();}
       }
-      if(run!==searchRun||documentGeneration!==desk.documentGeneration)return;
-      items=found;truncated=over;active=-1;mode='search';searched=!!query;searching=false;paint();
-    }finally{if(run===searchRun){searching=false;updateStatus();}}
+      if(run!==list.searchRun||documentGeneration!==desk.documentGeneration)return;
+      Object.assign(list,{items:found,truncated:over,active:-1,mode:'search',query,title:null,
+        listId:randomUuid(),createdRevision,searching:false});
+      if(list===current())paint();
+    }finally{if(run===list.searchRun){list.searching=false;if(list===current())updateStatus();}}
   }
+  input.oninput=()=>{current().draftQuery=input.value;};
   form.onsubmit=event=>{event.preventDefault();void search();};
-  clear.onclick=()=>{clearList();input.focus();};
-  document.addEventListener(languageChangeEvent,()=>{paint();});
-  refresh();updateStatus();
+  clear.onclick=()=>{refresh();clearList(current());input.focus();};
+  document.addEventListener(languageChangeEvent,()=>paint());
+  refresh();paint();
   return{
     refresh,
     read(ids:string[]){
@@ -151,19 +201,40 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       if(new TextEncoder().encode(JSON.stringify(result)).byteLength>MAX_MANIFEST_BYTES-100000)throw Error('Text list response is too large; read fewer cards');
       return result;
     },
+    get(raw:TextListGetInput={}){
+      refresh();const {listNumber}=textListGetSchema.parse(raw);
+      const docs=new Map<string,ReturnType<typeof readOne>|null>();
+      const existing=new Set(hooks.objects().map(o=>o.id));
+      const snapshot=(list:ListState)=>({listNumber:list.listNumber,listId:list.listId,createdRevision:list.createdRevision,
+        mode:list.mode,query:list.query,title:list.title,count:list.items.length,cardCount:new Set(list.items.map(item=>item.id)).size,
+        truncated:list.truncated,selectedNumber:list.active<0?null:list.active+1,searching:list.searching,
+        items:list.items.map((item,i)=>{
+          let status:'valid'|'changed'|'deleted'='deleted';
+          if(existing.has(item.id)){
+            if(!docs.has(item.id)){let doc:ReturnType<typeof readOne>|null;try{doc=readOne(item.id,false);}catch{doc=null;}docs.set(item.id,doc);}
+            const doc=docs.get(item.id);status=doc&&doc.kind===item.kind&&item.end<=doc.text.length&&doc.text.slice(item.start,item.end)===item.original?'valid':'changed';
+          }
+          return{number:i+1,id:item.id,kind:item.kind,start:item.start,end:item.end,snippet:{...item.snippet},status};
+        })});
+      return{...stamp(),activeListNumber:activeIndex+1,offsetUnit:'utf16',endExclusive:true,
+        lists:(listNumber===undefined?lists:[lists[listNumber-1]]).map(snapshot)};
+    },
     set(raw:TextListInput){
       refresh();if(!hooks.ready())throw Error(t('controls:search.busy'));
-      const value=textListSetSchema.parse(raw);
-      if(value.action==='clear'){clearList();return{...stamp(),count:0};}
-      // Validate every range before changing the displayed list or opening it.
+      const value=textListSetSchema.parse(raw),list=lists[value.listNumber-1];
+      if(value.action==='clear'){clearList(list);return{...stamp(),listNumber:list.listNumber,count:0,listId:null,createdRevision:null};}
+      // Validate the whole replacement before touching any list or the active tab.
+      const docs=new Map<string,ReturnType<typeof readOne>>();
       const next=value.items!.map(item=>{
-        const doc=readOne(item.id);
+        let doc=docs.get(item.id);if(!doc){doc=readOne(item.id);docs.set(item.id,doc);}
         if(doc.contentToken!==item.contentToken)throw Error('Text changed or document replaced; read text list documents again');
         return listItem(doc,item.start,item.end);
       });
-      searchRun++;cancelNavigation();searching=false;items=next;active=-1;truncated=false;mode='custom';searched=false;
-      customHeading.textContent=value.title!;paint();hooks.show();
-      return{...stamp(),count:items.length};
+      cancelNavigation();hooks.controls.exit();textOwner=undefined;
+      invalidate(list);Object.assign(list,{items:next,active:-1,truncated:false,mode:'custom',query:null,title:value.title!,
+        listId:randomUuid(),createdRevision:desk.revision});
+      activeIndex=value.listNumber-1;paint();hooks.show();
+      return{...stamp(),listNumber:list.listNumber,count:list.items.length,listId:list.listId,createdRevision:list.createdRevision};
     },
   };
 }

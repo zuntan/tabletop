@@ -64,7 +64,7 @@ If text overflows, enlarge the card, reduce its font or split the content. Enlar
 
 The Search sidebar finds text in Markdown cards and Mermaid/Wireloom sources. Run it with Enter or Search; matching is case-insensitive and displays up to 200 results with highlighted excerpts.
 
-Click a result to move to its card. Markdown is selected for copying if the text still matches at the stored positions. Diagram results show source excerpts and focus the card. AI can also supply a titled list of arbitrary ranges. The list is temporary; Clear restores the normal search field.
+Click a result to move to its card. Markdown is selected for copying if the text still matches at the stored positions. Diagram results show source excerpts and focus the card. Search 1–3 are shared with AI, which can also supply a titled list of arbitrary ranges. Each slot independently retains its results and draft query, with up to 200 numbered items. Lists are temporary and reset on reload or document replacement. Clear empties only the displayed slot and restores its normal search field.
 
 ## Appearance
 

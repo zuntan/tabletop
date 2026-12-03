@@ -38,7 +38,7 @@ AI can also move or zoom the shared view. Say “Show me this area” or “Expl
 
 Ask, for example, “List the passages that raise concerns.” AI can provide a titled list of text positions in the Search sidebar, including key points that are not keyword matches. Presenting the list alone does not move your view.
 
-Choose an item to move to its card. Markdown is selected if the text still matches at the stored positions; diagram items show source excerpts and focus the card. The list is temporary and is not saved. Clear restores the normal search field.
+Choose an item to move to its card. Markdown is selected if the text still matches at the stored positions; diagram items show source excerpts and focus the card. Search 1–3 are shared by the user and AI, with numbered items. AI can use `desk_text_list_get` to read executed queries or custom titles, items and their current validity; draft queries are not returned. `desk_text_list_set` requires a target `listNumber` (1–3). Lists are temporary and are not saved. Clear empties only the target slot and restores its normal search field.
 
 ## Multiple desks
 

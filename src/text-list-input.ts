@@ -1,9 +1,15 @@
 import {z} from 'zod';
 
 export const TEXT_LIST_LIMIT=200;
+export const TEXT_LIST_COUNT=3;
+const listNumber=z.number().int().min(1).max(TEXT_LIST_COUNT);
+export const textListGetFields={listNumber:listNumber.optional()};
+export const textListGetSchema=z.object(textListGetFields).strict();
+export type TextListGetInput=z.infer<typeof textListGetSchema>;
 export const textListReadFields={ids:z.array(z.string().min(1).max(100)).min(1).max(TEXT_LIST_LIMIT)};
 export const textListSetFields={
   action:z.enum(['set','clear']),
+  listNumber,
   title:z.string().trim().min(1).max(200).optional(),
   items:z.array(z.object({id:z.string().min(1).max(100),start:z.number().int().nonnegative(),
     end:z.number().int().nonnegative(),contentToken:z.string().uuid()}).strict()).max(TEXT_LIST_LIMIT).optional(),

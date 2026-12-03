@@ -19,3 +19,10 @@
 .text-list-row:disabled { opacity: .55; cursor: default; }
 :root[data-theme="dark"] #app #text-list-results .text-list-row[aria-current="true"] { background: #172c46; border-color: #60a5fa; }
 :root[data-theme="dark"] #app #text-list-results .text-list-row:hover:not(:disabled):not([aria-current="true"]) { background: var(--ui-hover); border-color: var(--ui-border); }
+
+#text-list-tabs { display:flex; gap:2px; border-bottom:1px solid var(--ui-border,#cbd5e1); margin:0 0 9px; }
+#text-list-tabs button { flex:1; min-width:0; padding:5px 4px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; font-size:12px; color:var(--ui-muted,#64748b); }
+#text-list-tabs button[aria-selected="true"] { color:var(--ui-text,#243247); border-bottom-color:#60a5fa; font-weight:600; }
+#text-list-tabs button:hover { background:var(--ui-hover,#f1f5f9); }
+#text-list-tabs button:focus-visible { outline:2px solid #60a5fa; outline-offset:-2px; }
+.text-list-number { flex:none; min-width:3.5ch; font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ui-text,#243247); }

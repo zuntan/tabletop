@@ -116,6 +116,8 @@
     "results_one": "{{count}}件",
     "results_other": "{{count}}件",
     "cards_one": "{{count}}枚のカード",
-    "cards_other": "{{count}}枚のカード"
+    "cards_other": "{{count}}枚のカード",
+    "tab": "検索{{number}}",
+    "lists": "検索リスト"
   }
 }
