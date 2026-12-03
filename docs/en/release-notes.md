@@ -2,6 +2,34 @@
 
 [日本語](../release-notes.md) · [Guide](README.md)
 
+## v0.3.1
+
+This maintenance release fixes issues found during code review and improves saving, loading and MCP communication.
+
+### Saving and loading
+
+- Fixed desks with many distinct embedded images failing to reopen after saving. ZIP entry checks now match the desk limit of 3,000 objects.
+- Fixed unused image information on text and shapes making saved desks unreadable. Similar files produced by older versions can also be loaded.
+- Fixed display updates failing after loading a desk with no pin series. Adding series beyond the supported limit is rejected before it makes the desk unsavable.
+- Aligned ruler and clear-folder member limits with the overall object limit.
+- Fixed recent-desk history being overwritten by another tab, and alignment reference clicks leaving a visual position offset.
+
+### MCP communication and connections
+
+- Fixed unresponsive desks blocking connection lists, read-only sharing and cross-desk paste. Large transfers keep waiting while relevant progress is received.
+- Fixed Data URL-like strings in text and diagram sources being changed during transfer.
+- Added deadlines for receiver setup, writes and final verification, and prevented stale data delivery after cancellation or disconnection. Also fixed stalled reverse-direction transfers and failures when starting a transfer immediately after cancellation.
+- Reject connection release and handoff during save/load operations, and discard temporary transfer data on disconnect. Fixed malformed input and disconnect exceptions that could terminate the MCP server.
+- Fixed saving, loading and cross-desk paste over HTTP LAN connections when a browser API is unavailable.
+- Oversized text-list reads now ask for fewer cards instead of exceeding the communication limit.
+
+### Updating
+
+- Save all desks and stop the affected MCP server before updating. Run `npm ci` and `npm run build`, restart MCP, and reopen the browser UI. There is no autosave.
+- Update both the MCP server and browser UI to receive all communication fixes. The authentication scheme and desk format number (1) are unchanged.
+- Existing desks still load. Desks with large ruler or clear-folder groups may not load in older versions; keep a pre-update copy if you may return to an older build.
+- A transfer timeout can leave the operation outcome uncertain. Inspect the desk before retrying. Operations are not replayed automatically.
+
 ## v0.3.0
 
 This release makes it easier to arrange multiple cards and work with text and images. It adds multiple-selection properties, alignment tools, search, fill tones and original-resolution image trimming.
