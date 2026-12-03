@@ -10574,12 +10574,12 @@ IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 
 ========================================================================
-generated/ws@8.22.0.txt
+generated/ws@8.23.1.txt
 ========================================================================
-ws@8.22.0
+ws@8.23.1
 License: MIT
 Source: https://github.com/websockets/ws
-npm artifact: https://registry.npmjs.org/ws/-/ws-8.22.0.tgz
+npm artifact: https://registry.npmjs.org/ws/-/ws-8.23.1.tgz
 
 
 --- LICENSE ---
