@@ -14,6 +14,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
 }) {
   let pending: { host: HTMLElement; id: string; pointerId: number; x: number; y: number; input: string; timer: ReturnType<typeof setTimeout> } | undefined;
   let active: { host: HTMLElement; input: string; tabIndex: string | null } | undefined;
+  let generation = 0;
   let heldPointer: number | undefined;
   const nativePointers = new Set<number>();
   const cancelHold = () => { if (pending) clearTimeout(pending.timer); pending = undefined; };
@@ -21,6 +22,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
     cancelHold(); heldPointer = undefined;
     nativePointers.clear();
     if (!active) return;
+    generation++;
     const { host, tabIndex } = active;
     const selection = getSelection();
     if (selection && (host.contains(selection.anchorNode) || host.contains(selection.focusNode))) selection.removeAllRanges();
@@ -32,6 +34,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   const inside = (target: EventTarget | null) => !!active && target instanceof Node && active.host.contains(target);
   const enterMode = (id: string, host: HTMLElement, input: string, range?: Range) => {
     exit();
+    generation++;
     active = { host, input, tabIndex: host.getAttribute('tabindex') };
     host.dataset.textSelection = 'active'; host.tabIndex = -1; canvas.dataset.textSelection = id;
     const selection = getSelection(); selection?.removeAllRanges();
@@ -42,7 +45,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   };
   canvas.addEventListener('pointerdown', event => {
     if (active && inside(event.target)) {
-      if (event.button === 0) nativePointers.add(event.pointerId);
+      if (event.button === 0) { generation++; nativePointers.add(event.pointerId); }
       return;
     }
     if (active && event.button === 1 && event.pointerType === 'mouse') return;
@@ -84,6 +87,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
     if (event.key === 'Escape') { event.preventDefault(); exit(); return; }
     if (event.key === 'Delete' || event.key === 'Backspace' || modified && ['x', 'v', 'z', 'y', 'g'].includes(key)) event.preventDefault();
     if (modified && key === 'a') {
+      generation++;
       event.preventDefault();
       const range = document.createRange(); range.selectNodeContents(active.host);
       const selection = getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
@@ -107,6 +111,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   window.addEventListener('blur', () => { cancelHold(); heldPointer = undefined; nativePointers.clear(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) exit(); });
   return {
+    generation: () => generation,
     isInteracting: () => !!pending || heldPointer !== undefined || nativePointers.size > 0,
     activate(id: string, host: HTMLElement, range?: Range) {
       if (!host.isConnected || !options.enter(id)) throw new Error('Cannot enter text selection during human editing');

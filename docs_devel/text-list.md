@@ -58,3 +58,9 @@ Retrieval checks the current kind and entire original substring at the original 
 Slots have no enforced ownership, expected-list-ID check or overwrite confirmation flag. Follow a user-requested slot; otherwise prefer an unused non-active slot and consider asking before replacing a populated slot when all are busy. This is tool-description advice, not an API restriction. A failed set preserves lists and active tab.
 
 For refinement: get the source slot, read the relevant cards with `desk_text_list_read` for fresh content tokens, then set another slot. Retrieval does not replace source reads or provide their content tokens.
+
+## Review hardening
+
+On search completion, cancel any pending flight and text selection owned by that slot’s old results before installing the new snapshot. Native text selection has a local generation counter; a slot may clear its own range only while both that generation and the original DOM range boundaries still match, so a later normal/agent text selection remains intact (even on the same card).
+
+Retrieval and set validation cache only card kind, logical text and, for set, its content token. They do not retain the full per-character DOM position maps across cards. This keeps card-level reuse without accumulating hundreds of maps for a large list.

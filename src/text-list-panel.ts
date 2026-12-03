@@ -15,7 +15,7 @@ type Hooks={
   show:()=>void;
   focus:(id:string)=>Promise<unknown>|undefined;
   cancelFocus:()=>void;
-  controls:{exit:()=>void;activate:(id:string,host:HTMLElement,range?:Range)=>void};
+  controls:{generation:()=>number;exit:()=>void;activate:(id:string,host:HTMLElement,range?:Range)=>void};
   report:(message:string,error?:boolean)=>void;
 };
 type ListState={
@@ -49,7 +49,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   section.addEventListener('keydown',event=>event.stopPropagation());
 
   let generation=desk.documentGeneration,lastRevision=-1,activeIndex=0,navigationRun=0;
-  let navigationOwner:ListState|undefined,textOwner:ListState|undefined;
+  let navigationOwner:ListState|undefined,textOwner:{list:ListState;generation:number;startNode:Node;startOffset:number;endNode:Node;endOffset:number}|undefined;
   const lists=Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));
   const tokens=new Map<string,{source:string;text:string;kind:TextListKind;token:string}>();
   const rows:HTMLButtonElement[]=[],tabButtons:HTMLButtonElement[]=[];
@@ -60,9 +60,19 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     navigationRun++;
     if(navigationOwner){navigationOwner=undefined;hooks.cancelFocus();}
   }
+  function clearOwnedText(list?:ListState){
+    if(!textOwner||list&&textOwner.list!==list)return;
+    const selection=getSelection(),range=selection?.rangeCount===1?selection.getRangeAt(0):undefined;
+    // In-mode Ctrl+A, dragging or native keyboard selection can change the range
+    // without entering a new selection mode. Only clear the original row range.
+    if(textOwner.generation===hooks.controls.generation()&&range&&
+      range.startContainer===textOwner.startNode&&range.startOffset===textOwner.startOffset&&
+      range.endContainer===textOwner.endNode&&range.endOffset===textOwner.endOffset)hooks.controls.exit();
+    textOwner=undefined;
+  }
   function invalidate(list:ListState){
     list.searchRun++;list.searching=false;cancelNavigation(list);
-    if(textOwner===list){hooks.controls.exit();textOwner=undefined;}
+    clearOwnedText(list);
   }
   function clearList(list:ListState){
     invalidate(list);
@@ -72,7 +82,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   function refresh(){
     if(generation!==desk.documentGeneration){
       generation=desk.documentGeneration;tokens.clear();lastRevision=-1;cancelNavigation();
-      if(textOwner)hooks.controls.exit();textOwner=undefined;
+      clearOwnedText();
       lists.forEach(list=>Object.assign(list,newList(list.listNumber),{searchRun:list.searchRun+1}));
       activeIndex=0;paint();return;
     }
@@ -102,6 +112,11 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       while(tokens.size>400)tokens.delete(tokens.keys().next().value!);
     }
     return{id,kind,text,host,map,contentToken:token};
+  }
+  // List snapshots never retain per-character DOM points or grapheme boundary sets.
+  function readSnapshot(id:string,issueToken=true){
+    const {kind,text,contentToken}=readOne(id,issueToken);
+    return{id,kind,text,contentToken};
   }
   const kindName=(kind:TextListKind)=>kind==='text'?t('controls:search.body'):kind==='mermaid'?'Mermaid':'Wireloom';
   function updateStatus(){
@@ -160,7 +175,8 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       const doc=readOne(item.id,false);
       if(doc.kind!=='text'||doc.text.slice(item.start,item.end)!==item.original||item.end>doc.text.length)return;
       let range:Range;try{range=doc.map!.range(item.start,item.end);}catch{return;}
-      hooks.controls.activate(item.id,doc.host!,range);textOwner=list;
+      hooks.controls.activate(item.id,doc.host!,range);textOwner={list,generation:hooks.controls.generation(),
+        startNode:range.startContainer,startOffset:range.startOffset,endNode:range.endContainer,endOffset:range.endOffset};
     }catch(error){
       if(run===navigationRun&&!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))hooks.report(t('controls:search.focusFailed'),true);
     }finally{if(run===navigationRun)navigationOwner=undefined;}
@@ -182,6 +198,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
         if(performance.now()-lastYield>8){await new Promise<void>(resolve=>setTimeout(resolve,0));lastYield=performance.now();}
       }
       if(run!==list.searchRun||documentGeneration!==desk.documentGeneration)return;
+      cancelNavigation(list);clearOwnedText(list);
       Object.assign(list,{items:found,truncated:over,active:-1,mode:'search',query,title:null,
         listId:randomUuid(),createdRevision,searching:false});
       if(list===current())paint();
@@ -203,7 +220,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     },
     get(raw:TextListGetInput={}){
       refresh();const {listNumber}=textListGetSchema.parse(raw);
-      const docs=new Map<string,ReturnType<typeof readOne>|null>();
+      const docs=new Map<string,ReturnType<typeof readSnapshot>|null>();
       const existing=new Set(hooks.objects().map(o=>o.id));
       const snapshot=(list:ListState)=>({listNumber:list.listNumber,listId:list.listId,createdRevision:list.createdRevision,
         mode:list.mode,query:list.query,title:list.title,count:list.items.length,cardCount:new Set(list.items.map(item=>item.id)).size,
@@ -211,7 +228,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
         items:list.items.map((item,i)=>{
           let status:'valid'|'changed'|'deleted'='deleted';
           if(existing.has(item.id)){
-            if(!docs.has(item.id)){let doc:ReturnType<typeof readOne>|null;try{doc=readOne(item.id,false);}catch{doc=null;}docs.set(item.id,doc);}
+            if(!docs.has(item.id)){let doc:ReturnType<typeof readSnapshot>|null;try{doc=readSnapshot(item.id,false);}catch{doc=null;}docs.set(item.id,doc);}
             const doc=docs.get(item.id);status=doc&&doc.kind===item.kind&&item.end<=doc.text.length&&doc.text.slice(item.start,item.end)===item.original?'valid':'changed';
           }
           return{number:i+1,id:item.id,kind:item.kind,start:item.start,end:item.end,snippet:{...item.snippet},status};
@@ -224,9 +241,9 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       const value=textListSetSchema.parse(raw),list=lists[value.listNumber-1];
       if(value.action==='clear'){clearList(list);return{...stamp(),listNumber:list.listNumber,count:0,listId:null,createdRevision:null};}
       // Validate the whole replacement before touching any list or the active tab.
-      const docs=new Map<string,ReturnType<typeof readOne>>();
+      const docs=new Map<string,ReturnType<typeof readSnapshot>>();
       const next=value.items!.map(item=>{
-        let doc=docs.get(item.id);if(!doc){doc=readOne(item.id);docs.set(item.id,doc);}
+        let doc=docs.get(item.id);if(!doc){doc=readSnapshot(item.id);docs.set(item.id,doc);}
         if(doc.contentToken!==item.contentToken)throw Error('Text changed or document replaced; read text list documents again');
         return listItem(doc,item.start,item.end);
       });
