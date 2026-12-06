@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
+import {WebSocket} from 'ws';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {BinaryTransfer} from '../src/binary-transfer';
 import {Desk,dispatch} from '../src/model';
 import {pairPeer} from './pairing-peer';
+import {randomHex} from '../src/pairing-protocol';
 
 async function freePort(){
  const server=createServer();server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -27,10 +29,10 @@ async function start(port:number,prelude?:string){
  try{await client.connect(transport);}catch(error){await close();throw error;}
  return{client,raw,call,close,log:()=>log};
 }
-async function peer(server:Awaited<ReturnType<typeof start>>,name:string){
+async function peer(server:Awaited<ReturnType<typeof start>>,name:string,localAddress?:string){
  await server.call('desk_pairing_open',{confirm:true});
  const info=await server.call('desk_connection_info'),url=new URL(info.url),token=new URLSearchParams(url.hash.slice(1)).get('token')!;
- const paired=await pairPeer(`${url.origin.replace('http:','ws:')}/bridge?token=${encodeURIComponent(token)}`,url.origin);
+ const paired=await pairPeer(`${url.origin.replace('http:','ws:')}/bridge?token=${encodeURIComponent(token)}`,url.origin,undefined,localAddress?{localAddress}:undefined);
  const desk=new Desk();dispatch(desk,{method:'execute',operations:[{kind:'desk_rename',name},{kind:'add',object:{id:'same',type:'text',text:name}}]});
  let hold=false,held:(()=>void)|undefined,notify:(()=>void)|undefined;
  const binary=new BinaryTransfer(data=>paired.ws.send(data),message=>{
@@ -43,6 +45,104 @@ async function peer(server:Awaited<ReturnType<typeof start>>,name:string){
  paired.ws.once('close',()=>binary.close());
  return{...paired,desk,holdSummary:()=>{hold=true;return new Promise<void>(r=>{notify=r;});},release:()=>held?.()};
 }
+
+// Exercise LAN policy on loopback only: never expose the test to a real network.
+const loopbackNetwork=`import {NetworkAccess} from './src/network-access.ts';
+const listen=NetworkAccess.prototype.listen;
+NetworkAccess.prototype.listen=function(){this.addresses=()=>['192.168.1.2'];this.bindHost=()=> '127.0.0.1';return listen.call(this);}`;
+
+for(const failedBinds of [1,2]){
+ test(`failed LAN shutdown enforces the resulting policy on authenticated remote sockets (${failedBinds} failed binds)`,{timeout:20_000},async()=>{
+  const faults=`${loopbackNetwork};
+const setLan=NetworkAccess.prototype.setLan;
+NetworkAccess.prototype.setLan=function(enabled){
+ if(!enabled){let attempts=0;this.bindHost=()=>{if(attempts++<${failedBinds})throw Error('isolated LAN bind failure');return '127.0.0.1';};}
+ return setLan.call(this,enabled);
+}`;
+  const server=await start(await freePort(),faults);let remote:Awaited<ReturnType<typeof peer>>|undefined;
+  try{
+   await server.call('desk_network_set',{enabled:true,confirm:true});
+   remote=await peer(server,'remote desk','127.0.0.2');
+   assert.equal((await server.call('desk_summary',{deskId:remote.deskId})).name,'remote desk');
+   const closed=failedBinds===2?once(remote.ws,'close'):undefined;
+   assert.equal((await server.raw('desk_network_set',{enabled:false,confirm:true})).isError,true);
+   if(closed)await closed;
+   const info=await server.call('desk_connection_info');
+   assert.equal(info.network.lanEnabled,failedBinds===1);assert.equal(info.network.listening,failedBinds===1);
+   assert.equal(info.browserConnected,failedBinds===1);
+   if(failedBinds===1){
+    assert.equal(remote.ws.readyState,WebSocket.OPEN);
+    assert.equal((await server.call('desk_summary',{deskId:remote.deskId})).name,'remote desk');
+   }else assert.equal(remote.ws.readyState,WebSocket.CLOSED);
+  }finally{remote?.ws.terminate();await server.close();}
+ });
+}
+
+for(const connectedDesk of [false,true]){
+ test(`LAN shutdown closes unauthenticated remote sockets without stopping local connections (paired desk: ${connectedDesk})`,{timeout:20_000},async()=>{
+  const server=await start(await freePort(),loopbackNetwork),sockets:WebSocket[]=[];
+  let local:Awaited<ReturnType<typeof peer>>|undefined;
+  try{
+   if(connectedDesk)local=await peer(server,'local stays');
+   await server.call('desk_network_set',{enabled:true,confirm:true});
+   await server.call('desk_pairing_open',{confirm:true});
+   const info=await server.call('desk_connection_info'),url=new URL(info.url),token=new URLSearchParams(url.hash.slice(1)).get('token')!;
+   const bridge=url.origin.replace('http:','ws:')+'/bridge';
+   const initial=new WebSocket(`${bridge}?token=${encodeURIComponent(token)}`,{origin:url.origin,localAddress:'127.0.0.2'});
+   sockets.push(initial);await once(initial,'open');
+   const challenge=once(initial,'message');initial.send(JSON.stringify({type:'hello',pairId:null,nonce:randomHex()}));
+   assert.equal(JSON.parse(String((await challenge)[0])).type,'challenge');
+   // Leave one socket waiting for proof and another waiting for routing hello.
+   const routing=new WebSocket(`${bridge}?resume=1`,{origin:url.origin,localAddress:'127.0.0.2'});
+   sockets.push(routing);await once(routing,'open');
+   const localWaiting=new WebSocket(`${bridge}?token=${encodeURIComponent(token)}`,{origin:url.origin});
+   sockets.push(localWaiting);await once(localWaiting,'open');
+   const closed=sockets.slice(0,2).map(ws=>once(ws,'close'));
+   const stopped=await server.call('desk_network_set',{enabled:false,confirm:true});
+   assert.equal(stopped.lanEnabled,false);assert.equal(stopped.listening,true);await Promise.all(closed);
+   assert.equal(localWaiting.readyState,WebSocket.OPEN);
+   assert.equal((await server.call('desk_connection_info')).connectionCount,connectedDesk?1:0);
+   if(local)assert.equal((await server.call('desk_summary',{deskId:local.deskId})).name,'local stays');
+  }finally{for(const ws of sockets)ws.terminate();local?.ws.terminate();await server.close();}
+ });
+}
+
+test('offline recovery clears an old handoff ticket after a failed attempt on the same target port',{timeout:20_000},async()=>{
+ const ticket='isolated-handoff-ticket-0123456789',target=await freePort();
+ const faults=`import {HandoffTicket} from './src/handoff-ticket.ts';
+const allows=HandoffTicket.prototype.allows;let seeded=false;
+HandoffTicket.prototype.allows=function(value,epoch){
+ if(!seeded){seeded=true;this.ticket={token:${JSON.stringify(ticket)},expires:Date.now()+300000,epoch};}
+ return allows.call(this,value,epoch);
+};
+import {NetworkAccess} from './src/network-access.ts';
+const setPort=NetworkAccess.prototype.setPort;let first=true;
+NetworkAccess.prototype.setPort=function(port){
+ if(first){first=false;let attempts=0;this.bindHost=host=>{if(attempts++<3)throw Error('isolated bind failure');return host;};}
+ return setPort.call(this,port);
+}`;
+ const server=await start(await freePort(),faults);let probe:WebSocket|undefined;
+ try{
+  await server.call('desk_pairing_open',{confirm:true});
+  const initial=await server.call('desk_connection_info'),origin=new URL(initial.url).origin;
+  // Seed a valid, unused ticket at the real gate without completing a pairing.
+  probe=new WebSocket(`${origin.replace('http:','ws:')}/bridge?token=${ticket}`,{origin});
+  await once(probe,'open');const closed=once(probe,'close');probe.close();await closed;
+  const first=await server.raw('desk_port_set',{port:target,confirm:true});assert.equal(first.isError,true);
+  assert.equal((await server.call('desk_connection_info')).network.listening,false);
+  const second=await server.raw('desk_port_set',{port:target,confirm:true});assert.equal(second.isError,true);
+  assert.equal((await server.call('desk_connection_info')).port,target);
+  assert.equal((await server.call('desk_port_set',{port:target,confirm:true})).listening,true);
+  const status=await new Promise<number|undefined>((resolve,reject)=>{
+   const ws=probe=new WebSocket(`ws://127.0.0.1:${target}/bridge?token=${ticket}`,{origin:`http://127.0.0.1:${target}`});
+   ws.on('error',()=>{});ws.once('open',()=>{ws.terminate();resolve(101);});
+   ws.once('unexpected-response',(_req,res)=>{res.resume();ws.terminate();resolve(res.statusCode);});
+   ws.once('close',()=>reject(Error('Ticket probe closed before a response')));
+  });
+  assert.equal(status,403);
+  const current=await peer(server,'recovered');current.ws.terminate();
+ }finally{probe?.terminate();await server.close();}
+});
 
 test('occupied startup keeps MCP tools available and recovers only the later server on another port',{timeout:30_000},async()=>{
  const initial=await freePort(),first=await start(initial),second=await start(initial);

@@ -21,6 +21,11 @@ test('desk_help returns discoverable plain-text manuals without any browser; rej
     for(const [topic,title] of [['bell-conversation','Bell'],['desk-connections','Opening a desk'],['card-splitting','original'],['rulers','ruler'],['wayfinder','desk_wayfinder_start']] as const){
       const result=await callTestTool(client, {name:'desk_help',arguments:{topic}});
       assert.notEqual(result.isError,true,topic);assert.doesNotMatch((result.content as any)[0].text,/[\u3040-\u30ff\u3400-\u9fff]/,topic);assert.ok((result.content as any)[0].text.includes(title),topic);
+      if(topic==='desk-connections'){
+        const text=(result.content as any)[0].text;
+        assert.match(text,/keeps its stdio MCP tools available/);assert.match(text,/desk_port_set/);
+        assert.match(text,/Do not construct or open/);assert.match(text,/original host\/port/);
+      }
     }
     const colors=await callTestTool(client,{name:'desk_help',arguments:{topic:'colors'}});
     assert.notEqual(colors.isError,true);

@@ -193,8 +193,10 @@ registerPortTools(mcp,async target=>{
  if(desks.entries.size)throw Error('Release all paired desks before changing the server port.');
  if(desks.pendingCount||network.isChanging||browserLaunches)throw Error('Connection activity is in progress');
  const previousPort=network.port;
+ const hadListener=network.info().listening;
  const changed=await network.setPort(target);
- if(changed.port!==previousPort)handoffTicket.clear();
+ // An offline retry's port may describe a failed attempt, not the old listener.
+ if(!hadListener||changed.port!==previousPort)handoffTicket.clear();
  return {previousPort,...changed,changed:changed.port!==previousPort};
 });
 registerHelpTools(mcp);registerStampTools(mcp);registerPropTools(mcp);
@@ -204,10 +206,20 @@ registerPdfTools(mcp,deskId=>{const request=desks.bind(deskId);return payload=>c
 registerShareTools(mcp,deskId=>{const d=desks.get(deskId);if(d.connected)d.activity();return d.sharing;});
 registerPairingTools(mcp,desks,releaseDesk,assertListening);
 registerNetworkTools(mcp,async enabled=>{
- if(desks.pendingCount||network.isChanging||browserLaunches)throw Error('Connection or listener change is in progress');
+ if((enabled&&desks.pendingCount)||network.isChanging||browserLaunches)throw Error('Connection or listener change is in progress');
  if([...desks.entries].some(d=>d.releasing))throw Error('Desk release in progress');
  if(!enabled&&[...desks.entries].some(d=>d.peer&&remotePeers.has(d.peer)&&d.pending.size))throw Error('Remote browser requests pending; inspect outcomes before closing LAN.');
- const result=await network.setLan(enabled);if(!enabled){handoffTicket.clear();for(const peer of wss.clients)if(remotePeers.has(peer))peer.terminate();}return result;
+ // Unauthenticated remote sockets must not veto an approved LAN shutdown or
+ // finish pairing while the listener is being rebound. Local handshakes survive.
+ if(!enabled)for(const peer of wss.clients){
+  if(remotePeers.has(peer)&&![...desks.entries].some(d=>d.peer===peer))peer.terminate();
+ }
+ try{return await network.setLan(enabled);}
+ finally{
+  // A failed rollback can also leave LAN disabled. Existing upgraded sockets
+  // outlive the HTTP listener, so enforce the resulting access policy on errors.
+  if(!enabled&&!network.info().lanEnabled){handoffTicket.clear();for(const peer of wss.clients)if(remotePeers.has(peer))peer.terminate();}
+ }
 });
 function connectionStatus(){
  const browserConnected=desks.connectedCount>0;

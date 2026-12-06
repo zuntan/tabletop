@@ -89,14 +89,16 @@ export class NetworkAccess {
     if(enabled&&!this.server.listening)throw new Error('Tabletop server is not listening; recover the local listener before enabling LAN.');
     this.changing = true;
     const previous = this.enabled;
+    const hadListener = this.server.listening;
     try {
       // close() drops the listening handle immediately, not upgraded WebSockets.
       // Do not await its callback: it waits for the paired browser to disconnect.
-      this.server.close();
+      if(hadListener)this.server.close();
       await this.bind(enabled ? '0.0.0.0' : '127.0.0.1');
       this.enabled = enabled;
       return this.info();
     } catch (error) {
+      if(!hadListener){this.enabled=false;throw error;}
       // A failed transition must not silently change the intended access policy.
       try { await this.bind(previous ? '0.0.0.0' : '127.0.0.1'); }
       catch (rollbackError) {

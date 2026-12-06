@@ -19,4 +19,12 @@ The Pages edition is statically served and does not connect to AI or MCP. An ope
 
 ## If the MCP tools themselves are unavailable
 
-If another Codex, Copilot or other agent already started Tabletop, check for a conflict on default port 4317. Look for `EADDRINUSE` in the MCP startup log before concluding that this is the cause. Operate existing desks from the agent that started their server. For an independent server, set the later MCP process's `TABLETOP_PORT` environment variable to an available port. Runtime port tools cannot help when the MCP tools are unavailable. Do not terminate existing processes or desks without permission. This is distinct from a disconnected browser or multiple desks on one MCP server. See README troubleshooting for missing MCP tools and occupied ports. Startup failures may also prevent reading this Help; README and server stderr provide guidance too.
+Check the agent's MCP configuration, initialization errors and startup logs. A missing MCP configuration or a failure to launch the process is distinct from an unavailable HTTP listener. See INSTALL.md or INSTALL_en.md for installation troubleshooting.
+
+## If the HTTP port is occupied or the listener is unavailable
+
+Tabletop keeps its stdio MCP tools available after an HTTP startup failure, including `EADDRINUSE`. Inspect `desk_connection_info`: `network.listening`, `network.lastError` and the attempted `port`. While offline or changing listeners, the connection URL is null and bootstrap is not ready. Do not construct or open that port's URL: another process may own it.
+
+For an independent new desk, obtain a human request and use `desk_port_set({port:4318,confirm:true})` to retry an approved available port without restarting MCP. The same port can also be retried once it becomes free. Success means it is actually listening. After a failed retry, inspect status before choosing the next action. Then use the normal approved pairing and browser-opening procedure.
+
+For an existing tab, recover its original host/port and restore its exact privately retained pairing. Do not reload an unsaved tab. Connected or registered desks prevent port changes; do not release them without human approval. Operate other servers' desks from their owning agents, and do not terminate existing processes by guesswork. `TABLETOP_PORT` sets the next startup's port; the runtime tool does not change that environment setting.

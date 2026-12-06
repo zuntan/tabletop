@@ -72,3 +72,29 @@ for(const failure of ['sync','async'] as const){
   assert.equal((await retry).listening,true);assert.equal(network.info().lastError,null);assert.equal(network.isChanging,false);
  });
 }
+
+for(const failure of ['sync','async'] as const){
+ for(const lanIntent of [false,true]){
+  test(`offline local recovery (${failure}, prior LAN ${lanIntent}) never rolls back to a phantom listener`,async()=>{
+   const listener=new Listener(),network=new NetworkAccess(listener as unknown as Server,4317,()=>['192.168.1.2']);
+   if(lanIntent){
+    await network.listen();await network.setLan(true);
+    listener.failures=[failure,failure];await assert.rejects(network.setPort(4318),/rollback failed/);
+    assert.equal(network.info().listening,false);assert.equal(network.info().lanEnabled,true);
+   }else{
+    listener.failures=[failure];await assert.rejects(network.listen(),/bind failure/);
+   }
+   const binds=listener.binds.length;
+   // A rollback would consume the successful second bind and reopen a listener.
+   listener.failures=[failure,null];
+   await assert.rejects(network.setLan(false),/bind failure/);
+   assert.deepEqual(listener.binds.slice(binds),['127.0.0.1']);
+   assert.equal(network.info().listening,false);assert.equal(network.info().lanEnabled,false);
+   assert.equal(network.info().lastError?.port,4317);assert.equal(network.isChanging,false);
+   assert.equal(listener.listenerCount('error'),0);assert.equal(listener.listenerCount('listening'),0);
+   assert.equal((await network.setPort(4318)).listening,true);
+   assert.equal(network.info().lanEnabled,false);assert.equal(network.info().lastError,null);
+   assert.equal(listener.binds.at(-1),'127.0.0.1');
+  });
+ }
+}

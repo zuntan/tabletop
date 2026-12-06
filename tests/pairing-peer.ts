@@ -2,8 +2,8 @@ import { once } from 'node:events';
 import { WebSocket } from 'ws';
 import { challengeSchema, readySchema, randomHex, signPair, verifyPair, type Pairing,connectionDeskId } from '../src/pairing-protocol';
 
-export async function pairPeer(url: string, origin: string, existing?: Pairing) {
-  const ws = new WebSocket(url, { origin });
+export async function pairPeer(url: string, origin: string, existing?: Pairing, network?:{localAddress:string}) {
+  const ws = new WebSocket(url, { origin, ...network });
   await once(ws, 'open');
   const nonce = randomHex();
   const challengeMessage = once(ws, 'message');
