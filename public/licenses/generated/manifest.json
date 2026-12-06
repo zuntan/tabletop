@@ -1,5 +1,5 @@
 {
-  "lockSha256": "ec3482480ef3a8ea75c954ab3b28048955732ab4af46bc1c73b7d4312df3ef81",
+  "lockSha256": "e34b594f488eaf9ffab9a75a02c4a675cd59e98a5059c39e1969a7fb025f1516",
   "scope": "Production dependency closure (browser and MCP server); includes conservative transitive/type/CLI entries, excludes devDependencies.",
   "entries": [
     {
@@ -1014,11 +1014,11 @@
     },
     {
       "name": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "license": "Apache-2.0",
       "path": "node_modules/dompurify",
       "source": "https://github.com/cure53/DOMPurify",
-      "notice": "generated/dompurify@3.4.17.txt"
+      "notice": "generated/dompurify@3.5.1.txt"
     },
     {
       "name": "dunder-proto",

@@ -22,6 +22,10 @@ This release makes it easier for people and AI agents to refer to the same searc
 - Fixed LAN shutdown, listener recovery and handoff-ticket invalidation so connection handling follows the resulting network policy.
 - The existing arrangement of one listening port and multiple desks per MCP process is retained. Registered desks continue to prevent port changes.
 
+### Dependency maintenance
+
+- Updated DOMPurify, used by Mermaid, from 3.4.17 to 3.5.1 to incorporate published security fixes.
+
 ### Updating
 
 - Save all desks and stop the affected Tabletop MCP server before updating. Run `npm ci` and `npm run build`, restart MCP, and reopen the browser UI. Update both MCP and the browser UI for the new search-list features. There is no autosave.

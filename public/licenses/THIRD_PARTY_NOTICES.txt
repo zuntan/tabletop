@@ -5247,12 +5247,12 @@ THE SOFTWARE.
 
 
 ========================================================================
-generated/dompurify@3.4.17.txt
+generated/dompurify@3.5.1.txt
 ========================================================================
-dompurify@3.4.17
+dompurify@3.5.1
 License: Apache-2.0
 Source: https://github.com/cure53/DOMPurify
-npm artifact: https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz
+npm artifact: https://registry.npmjs.org/dompurify/-/dompurify-3.5.1.tgz
 Tabletop selects the Apache-2.0 option. The upstream alternative license is retained for reference.
 
 --- LICENSE ---
