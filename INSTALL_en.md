@@ -177,15 +177,21 @@ Check whether MCP is enabled and whether the folder, node executable and argumen
 
 ### EADDRINUSE
 
-Another Tabletop instance or application is using port 4317. Do not terminate an existing server by guesswork. Continue from the agent that owns it, or set `TABLETOP_PORT` to a free port, such as 4318, for a separate MCP server.
+Another Tabletop instance or application is using port 4317. MCP stays available after HTTP listener startup failure. Ask AI to inspect `network.listening` and `network.lastError` with `desk_connection_info`.
 
-In an `mcpServers` configuration, add this field inside the tabletop entry:
+While offline, no connection URL is returned. Guessing and opening that port's URL may reach a different server. Do not terminate an existing server by guesswork.
+
+For an independent new desk, request an explicit runtime port change. For example, `desk_port_set({port:4318,confirm:true})` tries to listen on 4318 without restarting MCP. After success, use normal pairing and browser opening. A failed attempt leaves MCP available to retry another number, or the original number once it becomes free.
+
+For an existing unsaved tab, recover its original host and port before restoring its retained pairing. Offline pairing-open and restore requests reject without leaving registrations. Connected or registered desks continue to prevent port changes.
+
+To use the same port on the next process start, set the environment variable in your MCP configuration. An `mcpServers` example:
 
 ```json
 "env": { "TABLETOP_PORT": "4318" }
 ```
 
-Restart that MCP server and use its newly supplied URL. Multiple desks on one MCP server are different from multiple independent MCP servers.
+`desk_port_set` does not change that startup setting. Multiple desks on one MCP server are different from multiple independent MCP servers. Secret connection URLs are not printed in startup logs; retrieve them through the connection-info tool after listening succeeds.
 
 ### Missing or old browser UI
 

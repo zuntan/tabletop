@@ -34,3 +34,13 @@ test('a connected browser directs listing targets and retaining records by ID', 
   assert.match(guidance.message, /privately/);
   assert.match(guidance.message, /desk_connections/);
 });
+
+test('offline and changing listeners never advertise pairing readiness or browser actions',()=>{
+ for(const state of ['waiting-for-AI','new-pairing-open','paired'] as const){
+  const offline=connectionGuidance(false,state,false);
+  assert.equal(offline.bootstrapReady,false);assert.equal(offline.nextAction.topic,'listener-recovery');
+  assert.match(offline.message,/desk_port_set/);assert.match(offline.message,/original host\/port/);
+  const changing=connectionGuidance(true,state,true,true);
+  assert.equal(changing.bootstrapReady,false);assert.equal(changing.nextAction.kind,'wait-for-server');
+ }
+});

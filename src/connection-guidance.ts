@@ -1,7 +1,17 @@
 export type PairingState = 'waiting-for-AI' | 'new-pairing-open' | 'paired';
 
 /** Guidance only: never opens acceptance, restores credentials or changes a connection. */
-export function connectionGuidance(browserConnected: boolean, pairingState: PairingState) {
+export function connectionGuidance(browserConnected: boolean, pairingState: PairingState, listening=true, changing=false) {
+  if(changing)return {
+    bootstrapReady:false,
+    nextAction:{kind:'wait-for-server',verifyWith:'desk_connection_info'},
+    message:'Listener change is in progress. Wait for it to finish and inspect desk_connection_info; do not open a browser or change pairing meanwhile.',
+  };
+  if(!listening)return {
+    bootstrapReady:false,
+    nextAction:{kind:'ask-user',topic:'listener-recovery'},
+    message:'The Tabletop listener is unavailable, but MCP is running. Inspect network.lastError and port. Do not present or open a connection URL: that port may belong to another server. For an independent new desk, request an approved desk_port_set({port,confirm:true}) to retry this or another port without restarting MCP. For an existing tab, recover its original host/port first, then restore its exact pairing; do not reload an unsaved tab. Registered desks still prevent port changes. After failed LAN changes, an approved desk_network_set({enabled:false,confirm:true}) can recover the local listener.',
+  };
   const bootstrapReady = pairingState === 'new-pairing-open';
   if (browserConnected && !bootstrapReady) return {
     bootstrapReady,

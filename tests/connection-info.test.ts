@@ -49,7 +49,7 @@ for (const configured of [false, true]) {
         assert.ok(!log.includes(fixedToken)); assert.match(first.message, /configured TABLETOP_TOKEN/);
       } else {
         assert.match(token, /^[A-Za-z0-9_-]{22}$/); assert.equal(Buffer.from(token, 'base64url').length, 16); assert.equal(params.get('port'), String(port));
-        assert.match(first.message, /temporary secret/);
+        assert.match(first.message, /temporary secret/);assert.ok(!log.includes(token));assert.doesNotMatch(log, /#token=/);
       }
       assert.deepEqual(await info(), first);
       const unavailable = await callTestTool(client, { name: 'desk_summary' });

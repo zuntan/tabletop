@@ -41,12 +41,10 @@ import { registerShareTools } from './share-tools.js';
 
 const handoffTicket = new HandoffTicket();
 
-let port = Number(process.env.TABLETOP_PORT ?? 4317);
+const port = Number(process.env.TABLETOP_PORT ?? 4317);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid TABLETOP_PORT');
 const tokenFromEnv = process.env.TABLETOP_TOKEN !== undefined;
 const token = process.env.TABLETOP_TOKEN ?? randomBytes(16).toString('base64url');
-let baseUrl = `http://127.0.0.1:${port}/`;
-let connectionUrl = tokenFromEnv ? baseUrl : `${baseUrl}#token=${encodeURIComponent(token)}&port=${port}`;
 if (token.length < 22) throw new Error('TABLETOP_TOKEN must be at least 22 characters');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../dist');
 const mime: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -74,10 +72,17 @@ const http = createServer(async (req, res) => {
 const network = new NetworkAccess(http, port);
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_BYTES });
 const remotePeers = new WeakSet<WebSocket>();
+let browserLaunches=0;
+function assertListening(){
+ if(network.isChanging)throw Error('Listener change is in progress; inspect desk_connection_info after it completes.');
+ if(!network.info().listening)throw Error('Tabletop server is not listening. Inspect desk_connection_info and recover the port before opening or restoring pairing.');
+}
+function baseUrl(){return `http://127.0.0.1:${network.port}/`;}
+function connectionUrl(){return tokenFromEnv?baseUrl():`${baseUrl()}#token=${encodeURIComponent(token)}&port=${network.port}`;}
 const desks:DeskConnections=new DeskConnections(()=>network.isChanging,desk=>releaseDesk(desk,true),()=>handoffTicket.clear());
 http.on('upgrade',(req,socket,head)=>{
  let url:URL;
- try{url=new URL(req.url??'/',baseUrl);}catch{socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');return;}
+ try{url=new URL(req.url??'/',baseUrl());}catch{socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');return;}
  const resume=url.searchParams.get('resume')==='1';
  if(url.pathname!=='/bridge'||(!resume&&url.searchParams.get('token')!==token&&!handoffTicket.allows(url.searchParams.get('token'),desks.acceptanceEpoch))||!network.allowsOrigin(req.headers.origin)||!network.allowsHost(req.headers.host)||!network.allowsPeer(req.socket.remoteAddress)){
   socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');socket.destroy();return;
@@ -88,7 +93,7 @@ http.on('upgrade',(req,socket,head)=>{
 });
 wss.on('connection',(ws:WebSocket,req:import('node:http').IncomingMessage)=>{
  if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress??''))remotePeers.add(ws);
- desks.accept(ws,new URL(req.url!,baseUrl).searchParams.get('resume')!=='1');
+ desks.accept(ws,new URL(req.url!,baseUrl()).searchParams.get('resume')!=='1');
 });
 async function releaseDesk(desk:DeskConnection,handoff=false):Promise<Record<string,unknown>>{
  const lanHost=network.info().lanAddresses[0];
@@ -182,22 +187,24 @@ for (const [name, description, inputSchema] of tools) {
 }
 registerBrowserTools(mcp,async()=>{
  const initialName=nextAutomaticDeskName((await desks.list()).filter(d=>d.connected).map(d=>typeof d.name==='string'?d.name:''));
- return {url:`${baseUrl}#token=${encodeURIComponent(token)}&port=${port}`,listening:network.info().listening,accepting:desks.canBootstrap&&!network.isChanging,connected:desks.connectedCount>0,initialName};
-});
+ return {url:`${baseUrl()}#token=${encodeURIComponent(token)}&port=${network.port}`,listening:network.info().listening&&!network.isChanging,accepting:desks.canBootstrap&&!network.isChanging,connected:desks.connectedCount>0,initialName};
+},undefined,()=>{assertListening();browserLaunches++;return()=>{browserLaunches--;};});
 registerPortTools(mcp,async target=>{
  if(desks.entries.size)throw Error('Release all paired desks before changing the server port.');
- if(desks.pendingCount||network.isChanging)throw Error('Connection activity is in progress');
- const previousPort=port,changed=await network.setPort(target);port=changed.port;baseUrl=`http://127.0.0.1:${port}/`;
- connectionUrl=tokenFromEnv?baseUrl:`${baseUrl}#token=${encodeURIComponent(token)}&port=${port}`;
- if(port!==previousPort)handoffTicket.clear();return {previousPort,...changed,changed:port!==previousPort};
+ if(desks.pendingCount||network.isChanging||browserLaunches)throw Error('Connection activity is in progress');
+ const previousPort=network.port;
+ const changed=await network.setPort(target);
+ if(changed.port!==previousPort)handoffTicket.clear();
+ return {previousPort,...changed,changed:changed.port!==previousPort};
 });
 registerHelpTools(mcp);registerStampTools(mcp);registerPropTools(mcp);
 registerAssetTools(mcp,deskId=>{const request=desks.bind(deskId);return payload=>compatibleRequest(request,payload);});
 registerDeskFileTools(mcp,deskId=>desks.bind(deskId));
 registerPdfTools(mcp,deskId=>{const request=desks.bind(deskId);return payload=>compatibleRequest(request,payload);});
 registerShareTools(mcp,deskId=>{const d=desks.get(deskId);if(d.connected)d.activity();return d.sharing;});
-registerPairingTools(mcp,desks,releaseDesk);
+registerPairingTools(mcp,desks,releaseDesk,assertListening);
 registerNetworkTools(mcp,async enabled=>{
+ if(desks.pendingCount||network.isChanging||browserLaunches)throw Error('Connection or listener change is in progress');
  if([...desks.entries].some(d=>d.releasing))throw Error('Desk release in progress');
  if(!enabled&&[...desks.entries].some(d=>d.peer&&remotePeers.has(d.peer)&&d.pending.size))throw Error('Remote browser requests pending; inspect outcomes before closing LAN.');
  const result=await network.setLan(enabled);if(!enabled){handoffTicket.clear();for(const peer of wss.clients)if(remotePeers.has(peer))peer.terminate();}return result;
@@ -205,35 +212,37 @@ registerNetworkTools(mcp,async enabled=>{
 function connectionStatus(){
  const browserConnected=desks.connectedCount>0;
  const pairingState=desks.canBootstrap?'new-pairing-open':desks.entries.size?'paired':'waiting-for-AI';
- const guidance=connectionGuidance(browserConnected,pairingState);
+ const guidance=connectionGuidance(browserConnected,pairingState,network.info().listening,network.isChanging);
  return {browserConnected,pairingState,...guidance,connectionCount:desks.connectedCount,
-  message:guidance.message+' '+(tokenFromEnv?'The configured TABLETOP_TOKEN is not returned; append it manually when connecting.':'The URL contains a temporary secret; do not share it publicly.')};
+  message:guidance.message+(network.info().listening&&!network.isChanging?' '+(tokenFromEnv?'The configured TABLETOP_TOKEN is not returned; append it manually when connecting.':'The URL contains a temporary secret; do not share it publicly.'):'')};
 }
 mcp.registerTool('desk_connection_info', {
-  description: 'Get bootstrap URL, network status (including listening), and enabled LAN URLs without changing pairing or network access. Follow state-specific nextAction (ask-user, browser-connect, wait-for-browser, call-tool). waiting-for-AI requires choosing new/manual pairing versus recovery before using desk_browser_open (OS default browser) or presenting a URL; a URL alone cannot open acceptance. bootstrapReady means acceptance is open, not connected. paired means credentials are registered, not necessarily connected; only browserConnected:true confirms a connected browser. Only explicit human authorization allows desk_network_set to open LAN. For a device handoff explicitly desk_release the old desk first; content is never automatically saved, copied or loaded. If a nonempty original desk has unspecified content disposition, consider asking once whether to transfer it; this is advisory, not mandatory. For NEW/manual pairing first call desk_pairing_open with user approval unless release already opened acceptance. After pairing call desk_connections, then retain desk_pairing_info({deskId}) privately for each endpoint. All individual tools require deskId even with one desk; there is no current desk. Additional pairing leaves existing desks connected. After process restart restore authorized LAN intent if needed, then desk_pairing_restore with the exact record, never a new URL or browser automation. If credentials are lost, ask the human to save or manually reconnect without reload. Only generated tokens are included; configured TABLETOP_TOKEN is never disclosed and must be manually URL-encoded in #token= by the user. No HTTP token endpoint.',
+  description: 'Get bootstrap URL, network status (including listening and lastError), and enabled LAN URLs without changing pairing or network access. MCP remains usable after listener startup failure: while offline or changing, url is null, lanUrls is empty and bootstrapReady/tokenIncluded are false. Inspect port and network.lastError; obtain a human request before desk_port_set to retry the same or another port. Never open an offline port URL, as it may belong to another server. Recover an existing tab on its original host/port before restoring pairing. Follow state-specific nextAction (ask-user, browser-connect, wait-for-browser, call-tool). waiting-for-AI requires choosing new/manual pairing versus recovery before using desk_browser_open (OS default browser) or presenting a URL; a URL alone cannot open acceptance. bootstrapReady means acceptance is open, not connected. paired means credentials are registered, not necessarily connected; only browserConnected:true confirms a connected browser. Only explicit human authorization allows desk_network_set to open LAN. For a device handoff explicitly desk_release the old desk first; content is never automatically saved, copied or loaded. If a nonempty original desk has unspecified content disposition, consider asking once whether to transfer it; this is advisory, not mandatory. For NEW/manual pairing first call desk_pairing_open with user approval unless release already opened acceptance. After pairing call desk_connections, then retain desk_pairing_info({deskId}) privately for each endpoint. All individual tools require deskId even with one desk; there is no current desk. Additional pairing leaves existing desks connected. After process restart restore authorized LAN intent if needed, then desk_pairing_restore with the exact record, never a new URL or browser automation. If credentials are lost, ask the human to save or manually reconnect without reload. Only generated tokens are included; configured TABLETOP_TOKEN is never disclosed and must be manually URL-encoded in #token= by the user. No HTTP token endpoint.',
   inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }, async () => ({ content: [{ type: 'text', text: JSON.stringify({
-  url: connectionUrl, port, tokenSource: tokenFromEnv ? 'environment' : 'generated', tokenIncluded: !tokenFromEnv,
+  url: network.info().listening&&!network.isChanging?connectionUrl():null, port:network.port, tokenSource: tokenFromEnv ? 'environment' : 'generated', tokenIncluded: network.info().listening&&!network.isChanging&&!tokenFromEnv,
   network: network.info(),
   connections:[...desks.entries].map(d=>({...d.metadata,deskId:d.deskId,connected:d.connected})),
-  lanUrls: network.info().lanAddresses.map(host => {
+  lanUrls: (network.info().listening&&!network.isChanging?network.info().lanAddresses:[]).map(host => {
     const url = `http://${network.authority(host)}/`;
-    return tokenFromEnv ? url : `${url}#token=${encodeURIComponent(token)}&port=${port}`;
+    return tokenFromEnv ? url : `${url}#token=${encodeURIComponent(token)}&port=${network.port}`;
   }),
   ...connectionStatus(),
 }) }] }));
 http.on('error', error => {
-  console.error('[Tabletop] Cannot listen:', error.message);
-  if (!network.isChanging && (error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-    console.error(`[Tabletop] ポート${network.port}は使用中です。別のCodex・CopilotなどでTabletopが起動している可能性があります（他のアプリの場合もあります）。`);
-    console.error('[Tabletop] 既存のサーバーや机を勝手に終了しないでください。既存の机を継続する場合は、起動元のエージェントから操作してください。');
-    console.error('[Tabletop] 独立した机サーバーを起動する場合は、MCP起動設定の環境変数TABLETOP_PORTに別の空きポート（例: 4318）を指定し、このMCP接続だけを再起動してください。');
-    console.error('[Tabletop] このサーバーはMCPツールを公開する前に起動失敗しています。「ツールがない」ときもMCP起動ログを確認してください。詳細: README.md「MCPツールが見つからない・ポート使用中」');
-  }
-  if (!network.isChanging) { process.exitCode = 1; void mcp.close(); }
+  network.recordError(error);
+  console.error(`[Tabletop] Listener error on port ${network.port}: ${error.message}`);
 });
-await network.listen();
-console.error(`[Tabletop] Open ${connectionUrl}${tokenFromEnv ? ' (manually append #token=<URL-encoded configured TABLETOP_TOKEN> in the Connection tab)' : ''}`);
+try{
+ await network.listen();
+ console.error(`[Tabletop] Listening on 127.0.0.1:${network.port}. Use desk_connection_info for connection details.`);
+}catch(error){
+ console.error(`[Tabletop] ポート${network.port}で待受できません。MCPは稼働を続けます。`);
+ if((error as NodeJS.ErrnoException).code==='EADDRINUSE'){
+  console.error('[Tabletop] 別のCodex・Copilotなど、他のプロセスが使用中の可能性があります。既存のサーバーや机を勝手に終了しないでください。');
+ }
+ console.error('[Tabletop] desk_connection_infoで状態を確認し、人の依頼に基づきdesk_port_setで同じポートか別のポートを再試行できます。TABLETOP_PORTは次回起動時の設定です。');
+}
 const stdio=new StdioServerTransport();
 await mcp.connect(stdio);
 let closing = false;

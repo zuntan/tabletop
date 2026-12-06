@@ -66,7 +66,7 @@ Lock protects against accidental human geometry changes; it does not prohibit AI
 
 - **No Tabletop tools in the AI session**: check MCP configuration, connection and startup logs. An open desk does not mean that agent has the tools.
 - **Tools exist but no desk is found**: check the browser connection and desk ID.
-- **Port occupied**: another server may be using it. Continue with the owning agent or configure a separate port; do not terminate it by guesswork.
+- **Port occupied**: MCP remains available even if its HTTP listener cannot start. Inspect `desk_connection_info` (`network.listening`, `network.lastError`). With your approval, `desk_port_set({port:4318,confirm:true})` retries the same or another port without restarting MCP. While offline, no connection URL is returned, because that port may belong to another server. Recover an existing tab on its original host/port before restoring its pairing; do not terminate another server by guesswork. `TABLETOP_PORT` controls the next startup and is not changed by the tool.
 - **Cannot open the browser**: this may be separate from MCP pairing. Try opening the supplied URL manually.
 - **Edits refused**: check Thinking mode and active text edits or gestures.
 

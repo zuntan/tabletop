@@ -52,3 +52,18 @@ test('standalone launch strips all credentials and never needs or changes pairin
   state.listening=false;assert.equal((await callTestTool(client, {name:'desk_browser_open',arguments:{mode:'standalone'}})).isError,true);assert.equal(launched.length,2);
  }finally{await client.close();await server.close();}
 });
+
+test('browser launch holds its activity guard across awaits and releases it on failure',async()=>{
+ const server=new McpServer({name:'guarded-launch',version:'1'}),client=new Client({name:'reader',version:'1'});
+ let active=0,blocked=false,finish=()=>{},entered=()=>{};
+ const launchStarted=new Promise<void>(resolve=>{entered=resolve;});
+ registerBrowserTools(server,()=>({url:'http://127.0.0.1:4317/#token=private',listening:true,accepting:true,connected:false}),
+  async()=>{entered();await new Promise<void>(resolve=>{finish=resolve;});throw Error('private launch URL');},
+  ()=>{if(blocked)throw Error('changing');active++;return()=>{active--;};});
+ const [a,b]=InMemoryTransport.createLinkedPair();
+ try{await server.connect(a);await client.connect(b);
+  const pending=client.callTool({name:'desk_browser_open',arguments:{}});await launchStarted;assert.equal(active,1);
+  finish();const failed=await pending;assert.equal(failed.isError,true);assert.equal(active,0);assert.doesNotMatch(JSON.stringify(failed),/private launch/);
+  blocked=true;assert.equal((await client.callTool({name:'desk_browser_open',arguments:{}})).isError,true);assert.equal(active,0);
+ }finally{await client.close();await server.close();}
+});

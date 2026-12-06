@@ -56,3 +56,19 @@ test('failed rollback reports offline, denies LAN, and allows explicit local rec
   assert.equal(listener.listenerCount('listening'), 0);
   assert.equal((await network.setLan(false)).listening, true);
 });
+
+for(const failure of ['sync','async'] as const){
+ test(`offline ${failure} startup and port retries never create a phantom rollback listener`,async()=>{
+  const listener=new Listener(),network=new NetworkAccess(listener as unknown as Server,4317,()=>['192.168.1.2']);
+  listener.failures=[failure];await assert.rejects(network.listen(),/bind failure/);
+  assert.equal(network.info().listening,false);assert.equal(network.info().lastError?.port,4317);
+  listener.failures=[failure];await assert.rejects(network.setPort(4318),/bind failure/);
+  assert.equal(network.port,4318);assert.equal(network.info().listening,false);assert.equal(network.info().lastError?.port,4318);
+  assert.deepEqual(listener.binds,['127.0.0.1','127.0.0.1']);assert.equal(network.isChanging,false);
+  assert.equal(listener.listenerCount('error'),0);assert.equal(listener.listenerCount('listening'),0);
+  await assert.rejects(network.setLan(true),/recover the local listener/);assert.equal(network.info().lanEnabled,false);
+  const retry=network.setPort(4318);
+  await Promise.all([assert.rejects(network.setPort(4319),/in progress/),assert.rejects(network.setLan(false),/in progress/)]);
+  assert.equal((await retry).listening,true);assert.equal(network.info().lastError,null);assert.equal(network.isChanging,false);
+ });
+}

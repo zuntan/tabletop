@@ -18,10 +18,14 @@ export function isPrivateIpv4(host: string): boolean {
 export class NetworkAccess {
   private enabled = false;
   private changing = false;
+  private failure: {port:number;code:string|null;message:string}|null = null;
   constructor(private server: Server, private currentPort: number, private addresses = lanAddresses,
     private bindHost: (host: string) => string = host => host) {}
   get port() { return this.currentPort; }
   get isChanging() { return this.changing; }
+  recordError(error: Error) {
+    this.failure = {port:this.port,code:(error as NodeJS.ErrnoException).code ?? null,message:error.message};
+  }
   allowsPeer(address: string | undefined) {
     return this.enabled || ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address ?? '');
   }
@@ -38,17 +42,19 @@ export class NetworkAccess {
   }
   info() {
     return { lanEnabled: this.enabled, bindAddress: this.enabled ? '0.0.0.0' : '127.0.0.1', port: this.port,
-      listening: this.server.listening, allowedHosts: this.hosts(), lanAddresses: this.enabled ? this.addresses() : [] };
+      listening: this.server.listening, lastError:this.failure?{...this.failure}:null,
+      allowedHosts: this.hosts(), lanAddresses: this.enabled ? this.addresses() : [] };
   }
   async listen() { await this.bind('127.0.0.1'); }
   private bind(host: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const failed = (error: Error) => { this.server.off('listening', ready); reject(error); };
-      const ready = () => { this.server.off('error', failed); resolve(); };
+      const failed = (error: Error) => { this.server.off('listening', ready); this.recordError(error); reject(error); };
+      const ready = () => { this.server.off('error', failed); this.failure=null; resolve(); };
       this.server.once('error', failed); this.server.once('listening', ready);
       try { this.server.listen(this.port, this.bindHost(host)); }
       catch (error) {
         this.server.off('error', failed); this.server.off('listening', ready);
+        this.recordError(error as Error);
         reject(error);
       }
     });
@@ -59,16 +65,19 @@ export class NetworkAccess {
     if (port === this.port && this.server.listening) return this.info();
     this.changing = true;
     const previous = this.port;
+    const hadListener = this.server.listening;
     try {
-      this.server.close();
+      if(hadListener)this.server.close();
       this.currentPort = port;
       await this.bind(this.enabled ? '0.0.0.0' : '127.0.0.1');
       return this.info();
     } catch (error) {
-      this.currentPort = previous;
-      try { await this.bind(this.enabled ? '0.0.0.0' : '127.0.0.1'); }
-      catch (rollbackError) {
-        throw new AggregateError([error, rollbackError], 'Port change and rollback failed; inspect network status before recovery.');
+      if(hadListener){
+        this.currentPort = previous;
+        try { await this.bind(this.enabled ? '0.0.0.0' : '127.0.0.1'); }
+        catch (rollbackError) {
+          throw new AggregateError([error, rollbackError], 'Port change and rollback failed; inspect network status before recovery.');
+        }
       }
       throw error;
     } finally { this.changing = false; }
@@ -77,6 +86,7 @@ export class NetworkAccess {
     if (this.changing) throw new Error('Network listener change already in progress; inspect status before retrying.');
     if (enabled === this.enabled && this.server.listening) return this.info();
     if (enabled && this.addresses().length === 0) throw new Error('No private IPv4 LAN address found; listener remains local-only.');
+    if(enabled&&!this.server.listening)throw new Error('Tabletop server is not listening; recover the local listener before enabling LAN.');
     this.changing = true;
     const previous = this.enabled;
     try {
