@@ -2,6 +2,33 @@
 
 [日本語](../release-notes.md) · [Guide](README.md)
 
+## v0.4.0
+
+This release makes it easier for people and AI agents to refer to the same search results and text locations. It also improves recovery from listening-port conflicts when multiple agents use Tabletop.
+
+### Shared search lists
+
+- The Search sidebar now has Search 1, Search 2 and Search 3. Each retains its own search results or agent-provided text ranges. Numbered rows let you refer to an item such as “item 3 in Search 2.”
+- All three lists are shared between the user and AI; slots have no fixed ownership. Ordinary searches still run with Enter or the Search button.
+- The new `desk_text_list_get` tool reads the executed query or custom title, items, selected row and each item's current validity. It does not expose a query that is still being edited.
+- Setting an agent list opens Search and its numbered tab without moving the camera or selecting a result. Choosing a Markdown row selects text only when the stored text still matches at the original positions; otherwise it focuses the card. Mermaid and Wireloom rows show source excerpts and focus the diagram card.
+- Lists are temporary, are not saved in desk files, and contain up to 200 items each. Ordinary card edits do not automatically rerun a search.
+
+### Connections and recovery with multiple agents
+
+- MCP now remains available when its HTTP/WebSocket listener cannot start, including when another process occupies the port. Inspect the listener status and failure details with `desk_connection_info`.
+- With a human request, `desk_port_set` retries the same port or an explicitly selected alternative without restarting MCP. Ports are not selected automatically, and another process's desks do not need to be stopped.
+- Connection URLs are withheld while offline or changing listeners. Browser launch, new-pairing acceptance and pairing restoration are refused in those states, preventing misleading connection URLs and leftover registrations from failed recovery.
+- Fixed LAN shutdown, listener recovery and handoff-ticket invalidation so connection handling follows the resulting network policy.
+- The existing arrangement of one listening port and multiple desks per MCP process is retained. Registered desks continue to prevent port changes.
+
+### Updating
+
+- Save all desks and stop the affected Tabletop MCP server before updating. Run `npm ci` and `npm run build`, restart MCP, and reopen the browser UI. Update both MCP and the browser UI for the new search-list features. There is no autosave.
+- **MCP API change:** `desk_text_list_set` requires `listNumber` (1–3) for both set and clear. Existing calls that omit it now fail validation; update them to match the new tool definition. Omit the number from `desk_text_list_get` to retrieve all three lists.
+- Recover an existing tab on its original host/port with its exact pairing record. Opening a new desk on another port does not reconnect that tab. Do not reload an unsaved tab.
+- The authentication scheme is unchanged. Existing desk files still load.
+
 ## v0.3.1
 
 This maintenance release fixes issues found during code review and improves saving, loading and MCP communication.

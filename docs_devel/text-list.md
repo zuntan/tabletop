@@ -45,7 +45,7 @@ node --import tsx --test tests/text-list.test.ts
 node --import tsx --test tests/text-list.e2e.ts tests/sidebar.e2e.ts tests/ai-text-selection.e2e.ts
 ```
 
-New MCP tool registration requires restarting the existing daemon. Update the browser only after saving the desk, and restore the saved file into the refreshed connected desk.
+New MCP tool registration requires restarting the affected Tabletop MCP process. How to restart that process depends on the AI client; a shared Codex daemon restart can affect other sessions. Update the browser only after saving the desk, and restore the saved file into the refreshed connected desk.
 
 ## Snapshot retrieval and shared-slot policy
 
