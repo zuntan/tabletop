@@ -86,6 +86,8 @@ test('touch long press enters read-only selection and blocks camera gestures unt
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
     await page.waitForFunction(() => document.querySelector('#canvas')?.getAttribute('data-text-selection') === 'memo');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.match(await page.locator('#operation-hint').textContent()??'',/タッチ文字選択中/);
+    assert.doesNotMatch(await page.locator('#operation-hint').textContent()??'',/ホイール：上下移動/);
     const before = await call('desk_camera_get');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touch.x + 100, y: touch.y + 60 }] });

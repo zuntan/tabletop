@@ -4,6 +4,46 @@ import {openTestDesk} from './desk-browser';
 import {fittedCamera} from '../src/focus-camera';
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<.001,`${a} vs ${b}`);
 
+test('Escape ends text selection and cancels pending wheel scrolling immediately',{timeout:60000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('reading-escape');
+ try{
+  await call('desk_execute',{operations:[{kind:'add',object:{id:'memo',type:'text',text:'Select this text.',width:600,height:300}}]});
+  await call('desk_text_select',{action:'all',id:'memo'});
+  const stopped=await page.locator('#canvas').evaluate(el=>{
+   el.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:240}));
+   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+   return document.querySelector('#viewport')!.getAttribute('transform');
+  });
+  assert.equal(await page.locator('#canvas').getAttribute('data-text-selection'),null);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#viewport').getAttribute('transform'),stopped);
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
+test('width fitting follows visible pin-bound lines and callouts without editing their saved geometry',{timeout:60000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('reading-pin-fit');
+ try{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await call('desk_execute',{operations:[
+   {kind:'series_update',id:'series-1',patch:{width:40,height:40}},
+   {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+   {kind:'add',object:{id:'line',type:'line',x:120,y:120,x2:220,y2:400,startBinding:{objectId:'pin',anchor:'center'}}},
+   {kind:'add',object:{id:'card',type:'text',x:200,y:400,width:100,height:300,text:'Tail',callout:{x:120,y:120,binding:{objectId:'pin',anchor:'center'}}}},
+  ]});
+  for(const id of ['line','card']){
+   await call('desk_select',{ids:[id]});const state=await call('desk_state');
+   await page.locator('#fit-width').click();
+   const top=await page.locator(`[data-id="${id}"]`).evaluate(el=>{
+    const group=el as unknown as SVGGraphicsElement,box=group.getBBox(),point=new DOMPoint(box.x,box.y).matrixTransform(group.getScreenCTM()!);
+    return point.y-document.querySelector('#canvas')!.getBoundingClientRect().top;
+   });
+   near(top,50);assert.deepEqual(await call('desk_state'),state);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});
+
 test('animated scroll accumulates, yields to zoom, and stops on a new pointer gesture',{timeout:60000},async()=>{
  const {page,call,close,errors}=await openTestDesk('reading-motion');
  try{

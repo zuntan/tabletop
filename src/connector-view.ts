@@ -1,5 +1,5 @@
 import type {DeskObject} from './model';
-import {anchorPoint,endpoints} from './geometry';
+import {anchorPoint,endpoints,isConnector} from './geometry';
 import {pinScreenObject} from './pin-series';
 
 type Member={object:DeskObject;side:'start'|'end'};
@@ -32,4 +32,14 @@ export function connectorViewEndpoints(object:DeskObject,scene:DeskObject[],zoom
     if(target?.type==='label')points[side]=anchorPoint(pinScreenObject(target,zoom),binding!.anchor);
   }
   return points;
+}
+
+/** Resolve the geometry actually drawn at this zoom, including pin-bound callouts. */
+export function connectedObjectForView(object:DeskObject,scene:DeskObject[],zoom:number):DeskObject{
+ if(isConnector(object)){
+  const points=connectorViewEndpoints(object,scene,zoom);
+  return{...object,x:points.start.x,y:points.start.y,x2:points.end.x,y2:points.end.y};
+ }
+ const binding=object.callout?.binding,target=binding&&index(scene).byId.get(binding.objectId);
+ return target?.type==='label'?{...object,callout:{...object.callout!,...anchorPoint(pinScreenObject(target,zoom),binding!.anchor)}}:object;
 }

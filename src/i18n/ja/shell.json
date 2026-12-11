@@ -137,5 +137,6 @@
   "fitBothCaption": "縦横\nフィット",
   "fitWidthCaption": "横幅\nフィット",
   "fitBothTitle": "選択した対象を縦横にフィット",
-  "fitWidthTitle": "選択した対象の横幅にフィット"
+  "fitWidthTitle": "選択した対象の横幅にフィット",
+  "touchTextSelectionHint": "タッチ文字選択中：ドラッグで範囲選択 · コピー可 · 机の移動・ズームは停止中 · カード外をタップして終了"
 }

@@ -3,7 +3,7 @@ import {createToneControls} from './tone-controls';
 import {toneFill,toneFillOpacity} from './tone-drawing';
 import { alignmentUnits } from './alignment';
 import {lineAngleStep} from './line-angle';
-import {connectorViewEndpoints} from './connector-view';
+import {connectedObjectForView} from './connector-view';
 import { createAlignmentPanel } from './alignment-panel';
 import {drawWireloomCard,renderWireloom} from './wireloom-card';
 import {resizeHandles, type ResizeHandle} from './resize-handles';
@@ -351,7 +351,8 @@ const stopCamera = (event?:Event) => {
   if(escapeTravel)event!.stopPropagation();
 };
 for (const event of ['pointerdown', 'touchstart', 'keydown', 'click', 'input']) {
-  document.addEventListener(event, stopCamera, { capture: true, passive: true });
+  // Text selection consumes window-capture keys; stop motion before that handler.
+  (event==='keydown'?window:document).addEventListener(event, stopCamera, { capture: true, passive: true });
 }
 window.addEventListener('resize', stopCamera);
 new ResizeObserver(()=>stopCamera()).observe(canvas);
@@ -605,12 +606,7 @@ function pinMode(object: DeskObject): PinVisibility {
 function pinIsVisible(object: DeskObject) { return pinMode(object) !== 'hidden'; }
 function pinDescriptionVisible(object: DeskObject) { return pinMode(object) === 'all'; }
 function connectorForView(object: DeskObject): DeskObject {
-  if (!isConnector(object)) {
-    const binding = object.callout?.binding, target = binding && renderedById.get(binding.objectId);
-    return target?.type === 'label' ? { ...object, callout: { ...object.callout!, ...anchorPoint(pinScreenObject(target, camera.zoom), binding!.anchor) } } : object;
-  }
-  const points = connectorViewEndpoints(object,renderedScene,camera.zoom);
-  return { ...object, x: points.start.x, y: points.start.y, x2: points.end.x, y2: points.end.y };
+  return connectedObjectForView(object,renderedScene,camera.zoom);
 }
 function refreshPinPresentation() {
   renderedRounding = buildJunctionRounding(renderedScene.map(connectorForView));
@@ -755,7 +751,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   fitWidth.hidden=count!==1;
   uiAttribute(fitWidth,'title','shell:fitWidthTitle');uiAttribute(fitWidth,'aria-label','shell:fitWidthTitle');
   uiText(fitWidth.querySelector('.tool-caption')!,'shell:fitWidthCaption');
-  uiText(operationHint,textSelection.isActive()?'shell:textSelectionHint':'shell:operationHint');
+  uiText(operationHint,textSelection.isActive()?(textSelection.blocksWheel()?'shell:touchTextSelectionHint':'shell:textSelectionHint'):'shell:operationHint');
   overlays.replaceChildren();
   const selected = preview ?? desk.selected().map(id => scene?.find(object=>object.id===id) ?? desk.get(id));
   const pin=selected.length===1&&selected[0].type==='label'&&pinIsVisible(selected[0])?selected[0]:undefined;
@@ -1092,7 +1088,7 @@ updatePinVisibilityButton();
 function fitView(ids: string[], animation?: AnimationOptions, mode:'all'|'width'='all') {
   const objects = (ids.length ? ids.map(id => desk.get(id)) : desk.snapshot()).filter(pinIsVisible)
     .map(object => pinDescriptionVisible(object) ? object : { ...object, description: '' });
-  const next = fittedCamera(objects, canvas.clientWidth, canvas.clientHeight, true,mode);
+  const next = fittedCamera(objects, canvas.clientWidth, canvas.clientHeight, true,mode,desk.snapshot());
   if (!next) return;
   if (animation) return animateCamera(next, animation);
   cameraAnimator.cancel('Instant camera change');

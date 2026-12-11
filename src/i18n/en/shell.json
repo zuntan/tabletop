@@ -137,5 +137,6 @@
   "fitBothCaption": "Fit\nboth",
   "fitWidthCaption": "Fit\nwidth",
   "fitBothTitle": "Fit selected object to view",
-  "fitWidthTitle": "Fit selected object to view width"
+  "fitWidthTitle": "Fit selected object to view width",
+  "touchTextSelectionHint": "Touch text selection: drag to select · Copy available · Desk panning and zoom are paused · Tap outside the card to exit"
 }

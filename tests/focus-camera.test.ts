@@ -4,6 +4,9 @@ import { Desk, dispatch, objectSchema } from '../src/model';
 import { fittedCamera } from '../src/focus-camera';
 import { bounds } from '../src/geometry';
 import { labelVisualBounds } from '../src/label-description';
+import {connectorViewEndpoints} from '../src/connector-view';
+import {anchorPoint} from '../src/geometry';
+import {pinScreenObject} from '../src/pin-series';
 
 test('fit camera frames negative positions, multiple objects and reversed/degenerate connectors without mutations', () => {
   const objects = [
@@ -69,4 +72,25 @@ test('width fit ignores tall card height, centers horizontally and starts at its
  const pin=objectSchema.parse({id:'p',type:'label',seriesId:'series-1',number:1,description:'Wide pin'});
  const p=fittedCamera([pin],1000,700,true,'width')!,box=labelVisualBounds(pin,true,p.zoom);
  assert.ok(box.width*p.zoom<=900.001);assert.ok(Object.values(p).every(Number.isFinite));
+});
+
+test('width fit uses displayed pin-bound line endpoints and callout tips at the final zoom',()=>{
+ const desk=new Desk();
+ desk.execute({operations:[
+  {kind:'series_update',id:'series-1',patch:{width:40,height:40}},
+  {kind:'label_add',id:'pin',seriesId:'series-1',x:100,y:100},
+  {kind:'add',object:{id:'line',type:'line',x:120,y:120,x2:220,y2:400,startBinding:{objectId:'pin',anchor:'center'}}},
+  {kind:'add',object:{id:'card',type:'text',x:200,y:400,width:100,height:300,text:'Callout',callout:{x:120,y:120,binding:{objectId:'pin',anchor:'center'}}}},
+ ]});
+ const scene=desk.snapshot(),before=structuredClone(scene),pin=desk.get('pin');
+ for(const id of ['line','card']){
+  const o=desk.get(id),view=fittedCamera([o],1000,700,true,'width',scene)!;
+  const tip=anchorPoint(pinScreenObject(pin,view.zoom),'center');
+  const points=id==='line'?connectorViewEndpoints(o,scene,view.zoom):null;
+  const box=points?{x:Math.min(points.start.x,points.end.x),y:Math.min(points.start.y,points.end.y),width:Math.abs(points.end.x-points.start.x)}:{x:Math.min(o.x,tip.x),y:Math.min(o.y,tip.y),width:Math.max(o.x+o.width,tip.x)-Math.min(o.x,tip.x)};
+  assert.ok(Math.abs(box.y*view.zoom+view.y-50)<.001);
+  assert.ok(box.width*view.zoom<=900.001);
+  assert.ok(Math.abs((box.x+box.width/2)*view.zoom+view.x-500)<.001);
+ }
+ assert.deepEqual(desk.snapshot(),before);
 });
