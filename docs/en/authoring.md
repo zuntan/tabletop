@@ -6,11 +6,11 @@ Place cards and images, arrange them and add marks while you think. The [English
 
 ## Look around
 
-Zoom with the wheel; hold Ctrl for finer control. For a normalized input of 120, normal zoom uses ×1.12 or ÷1.12; Ctrl uses ×1.06 or ÷1.06. Smaller inputs remain continuous and smoothly preserve the point under the pointer.
+Normally, the wheel zooms and Ctrl+wheel scrolls vertically. Hold Shift while zooming for finer control. For a normalized input of 120, normal zoom uses ×1.12 or ÷1.12; fine zoom uses ×1.06 or ÷1.06. Smaller inputs remain continuous and smoothly preserve the point under the pointer.
 
 Desk zoom ranges from 1% to 800%. Below 10%, the label shows one decimal place. Zoom out, Zoom in and 100% buttons also animate. Reduced-motion settings apply zoom immediately. Pan with Space+drag or the middle mouse button.
 
-Fit all at the bottom right shows the whole desk. With a selection, Fit selection shows the selected items at a useful size. Center returns the view to the origin.
+With nothing selected, All at the bottom right fits the whole desk. With two or more objects selected, Fit selection shows those objects. A single selection splits the control into Fit both and Fit width. Fit width matches the horizontal space and starts at the top of the object, leaving tall cards free to extend below the view. Center returns the view to the origin.
 
 The top toolbar, right panel and bottom instructions each have their own collapse control. Hide them for more space and reopen them when needed.
 
@@ -44,7 +44,7 @@ Cards support safe Markdown: headings, emphasis, lists, quotes, code, tables, ta
 
 Hold still on rendered card text for about 0.6 seconds to enter text selection mode. Release, then drag to select text and use Ctrl/⌘+C to copy it. Ctrl/⌘+A selects that card's entire body. Esc or a click/tap outside the card exits. This does not edit the document. Delete, Backspace, cut, paste and desk keyboard shortcuts are disabled in this mode. Holding a link or checkbox does not enter the mode; their click actions are also disabled while selecting text.
 
-With a mouse, middle-button panning and wheel zoom preserve the text selection. When entered by touch, desk panning and zooming are disabled until the mode ends. Text clipped by the card frame remains clipped.
+In mouse text-selection mode, the wheel scrolls vertically and Ctrl+wheel zooms, reversing their normal roles. Shift while zooming gives finer control. These controls work anywhere on the canvas, including outside the selected card. Middle-button panning also preserves the text selection. When entered by touch, desk panning and zooming are disabled until the mode ends. Text clipped by the card frame remains clipped.
 
 Copying from text selection mode preserves a fully selected link as `[label](URL)`, an image as `![description](source)` and a task checkbox as `[ ]` or `[x]`. Selecting only part of a link label copies that text alone. Tables, emphasis and headings remain rendered text without added Markdown syntax.
 

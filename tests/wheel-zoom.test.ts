@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WheelZoom,wheelZoomFactor} from '../src/wheel-zoom';
+import {WheelZoom,WheelPan,wheelZoomFactor,wheelPixels} from '../src/wheel-zoom';
 import {zoomCaption} from '../src/camera-zoom';
 const near=(a:number,b:number)=>assert.ok(Math.abs(a-b)<1e-8,`${a} vs ${b}`);
 function setup(){
@@ -28,4 +28,17 @@ test('zoom limits and low-magnification captions are stable',()=>{
  const s=setup(),p={x:0,y:0};s.zoom.zoom(.0001,p);s.tick(300);assert.equal(s.view().zoom,.01);
  s.zoom.zoom(1e8,p,true);assert.equal(s.view().zoom,8);
  for(const [z,label]of [[.01,'1.0%'],[.06,'6.0%'],[.063,'6.3%'],[.0999,'10%'],[.1,'10%'],[1,'100%'],[8,'800%']] as const)assert.equal(zoomCaption(z),label);
+});
+
+test('vertical wheel pan accumulates in screen pixels, reverses, and cancels without changing zoom',()=>{
+ let now=0,id=0,view={x:40,y:100,zoom:.05};const frames=new Map<number,(time:number)=>void>();
+ const pan=new WheelPan(()=>view,v=>{view=v;},{now:()=>now,request:cb=>{frames.set(++id,cb);return id;},cancel:key=>{frames.delete(key);}});
+ const tick=(time:number)=>{now=time;const pending=[...frames.values()];frames.clear();pending.forEach(cb=>cb(now));};
+ assert.equal(wheelPixels(7.5,1,800),120);assert.equal(wheelPixels(.15,2,800),120);
+ pan.scroll(120);pan.scroll(120);assert.equal(frames.size,1);tick(16);
+ assert.ok(view.y<100&&view.y> -140);assert.equal(view.zoom,.05);assert.equal(view.x,40);
+ pan.scroll(-120);tick(250);near(view.y,-20);assert.equal(frames.size,0);
+ pan.scroll(120);tick(270);pan.stop();const stopped={...view};tick(1000);assert.deepEqual(view,stopped);
+ pan.scroll(-60,true);near(view.y,stopped.y+60);assert.equal(frames.size,0);
+ pan.scroll(NaN);assert.equal(frames.size,0);
 });

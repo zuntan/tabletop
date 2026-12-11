@@ -39,8 +39,10 @@ test('long press selects rendered Markdown without editing, and preserves ranges
     await page.mouse.move(start.x + 300, start.y + 70, { steps: 5 }); await page.mouse.up({ button: 'middle' });
     assert.notDeepEqual(await call('desk_camera_get'), cameraBefore);
     assert.equal(await page.evaluate(() => getSelection()?.toString()), selected);
+    const beforeScroll=await call('desk_camera_get');
     await page.mouse.wheel(0, -100);
-    await page.waitForFunction(zoom => document.querySelector('#zoom-reset .tool-icon')?.textContent !== zoom, `${Math.round(cameraBefore.zoom * 100)}%`);
+    await page.waitForFunction(y=>(document.querySelector('#viewport') as unknown as SVGGElement).transform.baseVal.consolidate()!.matrix.f>y,beforeScroll.viewport.height/2-beforeScroll.center.y*beforeScroll.zoom);
+    assert.equal((await call('desk_camera_get')).zoom,beforeScroll.zoom);
     assert.equal(await page.evaluate(() => getSelection()?.toString()), selected);
     await page.keyboard.press('Control+a');
     const all = await page.evaluate(() => getSelection()?.toString());

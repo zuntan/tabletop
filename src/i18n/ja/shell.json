@@ -18,7 +18,7 @@
   "fitAll": "全体表示",
   "emptyTitle": "ここに資料を広げて、いっしょに考える。",
   "emptyHint": "上のツールから追加 · 画像をドロップ · AIからMCPで操作",
-  "operationHint": "Shift / Ctrl＋クリック・範囲選択：追加選択 · Space＋ドラッグ / 中ボタン：パン · ホイール：ズーム · 矢印キー：移動 · Shift＋矢印：リサイズ · Alt併用：スナップ解除 · Delete：削除",
+  "operationHint": "Shift / Ctrl＋クリック・範囲選択：追加選択 · Space＋ドラッグ / 中ボタン：パン · ホイール：ズーム · Ctrl＋ホイール：上下移動 · ズーム時Shift：微調整 · 矢印キー：移動 · Shift＋矢印：リサイズ · Alt併用：スナップ解除 · Delete：削除",
   "selectionProperties": "選択・プロパティ",
   "nothingSelected": "未選択",
   "startX": "X / 始点X",
@@ -123,7 +123,7 @@
   "handoffQr": "別端末用の接続QR",
   "showHint": "操作説明を表示",
   "selected": "{{count}} 個選択 · {{ids}}",
-  "fitSelection": "選択範囲",
+  "fitSelection": "選択\n範囲",
   "fitPointing": "AI指差し",
   "fitAllCaption": "全体",
   "fitSelectionTitle": "選択範囲を表示",
@@ -132,5 +132,10 @@
   "released": "AI接続解放済み",
   "blocked": "接続確認が必要",
   "reconnecting": "AI再接続待ち",
-  "wireloomSource": "Wireloomソース"
+  "wireloomSource": "Wireloomソース",
+  "textSelectionHint": "文字選択中：ドラッグで範囲選択 · Ctrl/⌘＋A：全文選択 · Ctrl/⌘＋C：コピー · ホイール：上下移動 · Ctrl＋ホイール：ズーム · ズーム時Shift：微調整 · Esc / カード外クリック：終了",
+  "fitBothCaption": "縦横\nフィット",
+  "fitWidthCaption": "横幅\nフィット",
+  "fitBothTitle": "選択した対象を縦横にフィット",
+  "fitWidthTitle": "選択した対象の横幅にフィット"
 }

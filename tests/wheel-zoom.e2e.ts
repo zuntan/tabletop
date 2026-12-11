@@ -41,9 +41,9 @@ for(const locale of ['ja-JP','en-US'])test(`one percent, fit, capture and fixed-
   await page.mouse.wheel(0,120);assert.equal((await call('desk_camera_get')).zoom,.01);
   await page.mouse.wheel(0,-120);near((await call('desk_camera_get')).zoom,.01*1.12);
   const pixelRatio=await page.evaluate(()=>devicePixelRatio);
-  await page.keyboard.down('Control');await page.mouse.wheel(0,-120);
+  await page.keyboard.down('Shift');await page.mouse.wheel(0,-120);
   near((await call('desk_camera_get')).zoom,.01*1.12*1.06);
-  await page.mouse.wheel(0,120);await page.keyboard.up('Control');
+  await page.mouse.wheel(0,120);await page.keyboard.up('Shift');
   near((await call('desk_camera_get')).zoom,.01*1.12);
   assert.equal(await page.evaluate(()=>devicePixelRatio),pixelRatio);
   await page.waitForTimeout(450);

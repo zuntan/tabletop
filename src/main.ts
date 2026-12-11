@@ -139,7 +139,7 @@ import { cameraView, movedCamera, type CameraMove } from './camera-control';
 import { HumanScrollGuard } from './camera-activity';
 import { CameraAnimator, type AnimationOptions } from './camera-animation';
 import {zoomCaption} from './camera-zoom';
-import {WheelZoom,wheelZoomFactor} from './wheel-zoom';
+import {WheelZoom,WheelPan,wheelZoomFactor,wheelPixels} from './wheel-zoom';
 import { lockOperations, lockSelectionState } from './object-lock';
 import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
@@ -333,11 +333,18 @@ const wayfinderMarker=svg('g',{'pointer-events':'none','aria-hidden':'true','dat
 const objectAnimator = new ObjectMoveAnimator();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
+const wheelPan = new WheelPan(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
+// Chromium emits Ctrl+wheel for trackpad pinch without a physical Ctrl key.
+let physicalControl=false;
+for(const type of ['keydown','keyup'] as const)window.addEventListener(type,event=>{physicalControl=event.ctrlKey;},true);
+window.addEventListener('blur',()=>{physicalControl=false;});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)physicalControl=false;});
 const stopCamera = (event?:Event) => {
   if(event&&wayfinderMap.contains(event.target))return;
   const zoomButton=event?.target instanceof Element&&event.target.closest('#zoom-in,#zoom-out')
     && (['pointerdown','touchstart','click'].includes(event.type)||event instanceof KeyboardEvent&&['Enter',' '].includes(event.key));
   if(!zoomButton&&!(event instanceof WheelEvent&&event.target instanceof Node&&canvas.contains(event.target)))wheelZoom.stop();
+  if(!(event instanceof WheelEvent&&event.target instanceof Node&&canvas.contains(event.target)))wheelPan.stop();
   const escapeTravel=event instanceof KeyboardEvent&&event.key==='Escape'&&(navigation?.status==='moving'||navigation?.status==='waiting');
   cancelWayfinding(document.hidden?'hidden':'human');cameraAnimator.cancel('Human interaction or viewport change');objectAnimator.finish();
   // Escape stops a journey once; do not then clear selection and overwrite the stop notice.
@@ -357,6 +364,7 @@ document.addEventListener('scroll', () => { stopCamera(); humanScroll.record(); 
 const cameraSize = () => ({ width: canvas.clientWidth, height: canvas.clientHeight });
 function animateCamera(target: typeof camera, options: AnimationOptions) {
   wheelZoom.stop();
+  wheelPan.stop();
   cancelWayfinding('superseded');
   if (document.hidden) throw new Error('Camera action cancelled: desk is hidden; do not retry automatically.');
   return cameraAnimator.run({ ...camera }, target, cameraSize(), next => {
@@ -451,7 +459,7 @@ $('#numbering-settings').after($('#label-descriptions'));
 $('main').append($('.toolbar-view'));
 const activityLed = createActivityLed($('footer'));
 const centerViewButton=document.createElement('button');centerViewButton.id='view-center';centerViewButton.type='button';
-iconButton(centerViewButton,'',t('messages:originCenter'));$('#fit').after(centerViewButton);
+iconButton(centerViewButton,'',t('messages:originCenter'));$('#fit-controls').after(centerViewButton);
 centerViewButton.onclick=()=>{void cameraControls.move({center:{x:0,y:0}}).catch(error=>{
   if(!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))notify(uiErrorMessage(error),true);
 });};
@@ -586,6 +594,7 @@ function cameraChanged() {
   deskOverview.cameraChanged();
 }
 function zoom(factor: number, center = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }) {
+  wheelPan.stop();
   wheelZoom.zoom(factor,center,reducedMotion.matches);
 }
 function pinMode(object: DeskObject): PinVisibility {
@@ -739,10 +748,14 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   alignmentPanel?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
-  const fit = $('#fit'), hasSelection = desk.selected().length > 0, hasPointing = desk.pointed().length > 0;
-  const fitTitle = hasSelection ? 'shell:fitSelectionTitle' : hasPointing ? 'shell:fitPointingTitle' : 'shell:fitAll';
+  const fit = $('#fit'), count=desk.selected().length, fitWidth=$<HTMLButtonElement>('#fit-width');
+  const fitTitle = count===1?'shell:fitBothTitle':count>1?'shell:fitSelectionTitle':'shell:fitAll';
   uiAttribute(fit, 'title', fitTitle); uiAttribute(fit, 'aria-label', fitTitle);
-  uiText(fit.querySelector('.tool-caption')!, hasSelection ? 'shell:fitSelection' : hasPointing ? 'shell:fitPointing' : 'shell:fitAllCaption');
+  uiText(fit.querySelector('.tool-caption')!,count===1?'shell:fitBothCaption':count>1?'shell:fitSelection':'shell:fitAllCaption');
+  fitWidth.hidden=count!==1;
+  uiAttribute(fitWidth,'title','shell:fitWidthTitle');uiAttribute(fitWidth,'aria-label','shell:fitWidthTitle');
+  uiText(fitWidth.querySelector('.tool-caption')!,'shell:fitWidthCaption');
+  uiText(operationHint,textSelection.isActive()?'shell:textSelectionHint':'shell:operationHint');
   overlays.replaceChildren();
   const selected = preview ?? desk.selected().map(id => scene?.find(object=>object.id===id) ?? desk.get(id));
   const pin=selected.length===1&&selected[0].type==='label'&&pinIsVisible(selected[0])?selected[0]:undefined;
@@ -1076,25 +1089,27 @@ $('#label-descriptions').onclick = () => {
   updatePinVisibilityButton(); render();
 };
 updatePinVisibilityButton();
-function fitView(ids: string[], animation?: AnimationOptions) {
+function fitView(ids: string[], animation?: AnimationOptions, mode:'all'|'width'='all') {
   const objects = (ids.length ? ids.map(id => desk.get(id)) : desk.snapshot()).filter(pinIsVisible)
     .map(object => pinDescriptionVisible(object) ? object : { ...object, description: '' });
-  const next = fittedCamera(objects, canvas.clientWidth, canvas.clientHeight, true);
+  const next = fittedCamera(objects, canvas.clientWidth, canvas.clientHeight, true,mode);
   if (!next) return;
   if (animation) return animateCamera(next, animation);
   cameraAnimator.cancel('Instant camera change');
   wheelZoom.stop();
+  wheelPan.stop();
   Object.assign(camera, next);
   cameraChanged(); drawSelection();
 }
-function focusObjects(ids: string[]) {
-  void fitView(ids, {})?.catch(error => {
+function focusObjects(ids: string[],mode:'all'|'width'='all') {
+  void fitView(ids, {},mode)?.catch(error => {
     if (!(error instanceof Error && error.message.startsWith('Camera animation cancelled:')))
       notify(uiErrorMessage(error), true);
   });
 }
 function focusHumanSelection() { focusObjects(desk.selected()); }
-$('#fit').onclick = () => focusObjects(desk.selected().length ? desk.selected() : desk.pointed());
+$('#fit').onclick = () => focusObjects(desk.selected());
+$('#fit-width').onclick = () => {if(desk.selected().length===1)focusObjects(desk.selected(),'width');};
 let wayfinderRun=0;
 function beginWayfinder(raw:WayfinderStartInput){
   if(busy||editor.isActive()||identityControls.isEditing()||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||document.hidden)throw new Error('Human editing or hidden desk; no wayfinder movement was started');
@@ -1172,7 +1187,20 @@ canvas.addEventListener('dblclick', event => {
   if(object.doodle){if(!fileFor(desk.snapshot(),object.id))doodleEditor.open(object);else notify(t('messages:unfileDoodle'),true);return;}
   if (isShapeType(object.type) || ['text', 'link', 'web', 'label', 'image', 'svg', 'mermaid', 'wireloom', 'qrcode', 'prop', 'file'].includes(object.type)) editor.open(object);
 });
-canvas.addEventListener('wheel', event => { event.preventDefault(); if (!gesture && !textSelection.blocksWheel()) wheelZoom.zoom(wheelZoomFactor(event.deltaY,event.deltaMode,canvas.clientHeight,event.ctrlKey),screen(event),reducedMotion.matches); }, { passive: false });
+canvas.addEventListener('wheel', event => {
+  event.preventDefault();
+  if(gesture||textSelection.blocksWheel())return;
+  const pinch=event.ctrlKey&&!physicalControl;
+  const delta=event.deltaY||(event.shiftKey?event.deltaX:0);
+  const zooming=pinch||(textSelection.isActive()?event.ctrlKey:!event.ctrlKey);
+  if(zooming){
+    wheelPan.stop();
+    wheelZoom.zoom(wheelZoomFactor(delta,event.deltaMode,canvas.clientHeight,event.shiftKey),screen(event),reducedMotion.matches);
+  }else{
+    wheelZoom.stop();
+    wheelPan.scroll(wheelPixels(delta,event.deltaMode,canvas.clientHeight),reducedMotion.matches);
+  }
+}, { passive: false });
 // Middle-button release can paste the Linux primary selection after the pan ends.
 canvas.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
 canvas.addEventListener('pointerdown', event => {

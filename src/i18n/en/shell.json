@@ -18,7 +18,7 @@
   "fitAll": "Fit all",
   "emptyTitle": "Spread out your ideas. Think together.",
   "emptyHint": "Add from the toolbar · Drop images · Work with AI through MCP",
-  "operationHint": "Shift / Ctrl + click or drag: add to selection · Space + drag / middle button: pan · Wheel: zoom · Arrows: move · Shift + arrows: resize · Alt: bypass snap · Delete: remove",
+  "operationHint": "Shift / Ctrl + click or drag: add to selection · Space + drag / middle button: pan · Wheel: zoom · Ctrl+wheel: scroll vertically · Shift while zooming: fine zoom · Arrows: move · Shift + arrows: resize · Alt: bypass snap · Delete: remove",
   "selectionProperties": "Selection and properties",
   "nothingSelected": "Nothing selected",
   "startX": "X / Start X",
@@ -123,7 +123,7 @@
   "handoffQr": "Connection QR for another device",
   "showHint": "Show shortcuts",
   "selected": "{{count}} selected · {{ids}}",
-  "fitSelection": "Selection",
+  "fitSelection": "Fit\nselection",
   "fitPointing": "AI pointing",
   "fitAllCaption": "All",
   "fitSelectionTitle": "Fit selection",
@@ -132,5 +132,10 @@
   "released": "AI connection released",
   "blocked": "Check connection",
   "reconnecting": "Waiting to reconnect",
-  "wireloomSource": "Wireloom source"
+  "wireloomSource": "Wireloom source",
+  "textSelectionHint": "Text selection: drag to select · Ctrl/⌘+A: select all · Ctrl/⌘+C: copy · Wheel: scroll vertically · Ctrl+wheel: zoom · Shift while zooming: fine zoom · Esc / click outside: exit",
+  "fitBothCaption": "Fit\nboth",
+  "fitWidthCaption": "Fit\nwidth",
+  "fitBothTitle": "Fit selected object to view",
+  "fitWidthTitle": "Fit selected object to view width"
 }

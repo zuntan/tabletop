@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { openTestDesk } from './desk-browser';
 import { fittedCamera } from '../src/focus-camera';
 
-test('human fit prioritizes selection then AI pointing then all, while MCP fit and the document stay independent', { timeout: 35_000 }, async () => {
+test('human fit uses selection or all, while MCP fit still uses AI pointing and leaves the document independent', { timeout: 35_000 }, async () => {
   const { page, call, client, close, errors } = await openTestDesk('focus-camera');
   const camera = () => page.locator('#viewport').evaluate(el => {
     const matrix = (el as unknown as SVGGElement).transform.baseVal.consolidate()!.matrix;
@@ -30,7 +30,7 @@ test('human fit prioritizes selection then AI pointing then all, while MCP fit a
       const actual = await camera();
       for (const key of ['x', 'y', 'zoom'] as const) assert.ok(Math.abs(actual[key] - expected[key]) < 0.001, `${key}: ${actual[key]} vs ${expected[key]}`);
     }
-    assert.equal(await page.locator('#fit').getAttribute('aria-label'), '選択範囲を表示');
+    assert.equal(await page.locator('#fit').getAttribute('aria-label'), '選択した対象を縦横にフィット');
     await page.locator('#fit').click();
     assert.notDeepEqual(await camera(), fittedCamera(before.objects.filter((o: { id: string }) => o.id === 'human'), size.width, size.height), 'selection focus exposes intermediate frames');
     await check(['human']);
@@ -44,9 +44,9 @@ test('human fit prioritizes selection then AI pointing then all, while MCP fit a
     await page.locator('#fit').click(); await check(['human', 'memo']);
     await call('desk_select', { ids: [] });
     await call('desk_point', { ids: ['ai'] });
-    assert.equal(await page.locator('#fit .tool-caption').textContent(), 'AI指差し');
-    assert.equal(await page.locator('#fit').getAttribute('aria-label'), 'AI指差し範囲を表示');
-    await page.locator('#fit').click(); await check(['ai']);
+    assert.equal(await page.locator('#fit .tool-caption').textContent(), '全体');
+    assert.equal(await page.locator('#fit').getAttribute('aria-label'), '全体表示');
+    await page.locator('#fit').click(); await check([]);
     assert.deepEqual((await call('desk_state')).selection, []);
     await page.locator('#clear-ai-pointing').click();
     assert.equal(await page.locator('#fit .tool-caption').textContent(), '全体');

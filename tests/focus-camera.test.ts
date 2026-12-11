@@ -55,3 +55,18 @@ test('AI fit target resolution uses only green pointing, with no revision/histor
   desk.point([]);
   assert.deepEqual(dispatch(desk, { method: 'fit' }), { ids: [] });
 });
+
+test('width fit ignores tall card height, centers horizontally and starts at its top without mutation',()=>{
+ const card=objectSchema.parse({id:'long',type:'text',x:-500,y:2000,width:600,height:10000,text:'Long card'});
+ const before=structuredClone(card),size={width:1000,height:700};
+ const full=fittedCamera([card],size.width,size.height)!;
+ const width=fittedCamera([card],size.width,size.height,true,'width')!;
+ assert.equal(width.zoom,1.5);assert.ok(width.zoom>full.zoom);
+ assert.equal(card.x*width.zoom+width.x,50);assert.equal(card.y*width.zoom+width.y,50);
+ assert.deepEqual(card,before);
+ const tiny=objectSchema.parse({...card,width:1,height:1});
+ assert.equal(fittedCamera([tiny],1000,700,true,'width')!.zoom,8);
+ const pin=objectSchema.parse({id:'p',type:'label',seriesId:'series-1',number:1,description:'Wide pin'});
+ const p=fittedCamera([pin],1000,700,true,'width')!,box=labelVisualBounds(pin,true,p.zoom);
+ assert.ok(box.width*p.zoom<=900.001);assert.ok(Object.values(p).every(Number.isFinite));
+});

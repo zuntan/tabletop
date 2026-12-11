@@ -118,6 +118,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
       enterMode(id, host, 'mouse', range);
     },
     exit,
+    isActive: () => !!active,
     isPending: (pointerId: number) => pending?.pointerId === pointerId,
     blocksPointer: (event: PointerEvent) => !!active && (inside(event.target) && event.button !== 1 || active.input !== 'mouse'),
     blocksDoubleClick: () => !!active,
