@@ -26,7 +26,7 @@
 - Pages：https://github.com/zuntan/tabletop/actions/runs/48938803186
 - Windows：https://github.com/zuntan/tabletop/actions/runs/48938802814
 
-## 公開を保留している理由
+## 初回CI失敗と再実行（履歴）
 
 リリースCI初回は、Gitのない展開先で両ビルドが成功した後、単体テスト487/488件で失敗。
 `startup-port-conflict.test.ts:132` の「offline recovery clears an old handoff ticket after a failed attempt on the same target port」が、待受停止を期待していたところ稼働中だった。
@@ -36,6 +36,22 @@
 - Release CI：https://github.com/zuntan/tabletop/actions/runs/48938802951
 - 現在のGit認証はcontents操作には使えるが、Actions再実行は `Resource not accessible by personal access token` (403)。
 - CUAのブラウザアクセスホストも利用できず、マスターへ「Re-run failed jobs」を依頼した。
-- GitHub Release草案を作成済み（ID 479206830、tag_name v0.5.0）。**未公開。**
-- 再実行成功後、CIの添付ZIPを取得し、SHA-256・全内容・release-infoを照合。実際の添付物から動作確認してから草案を公開する。
+- GitHub Release草案（ID 479206830、tag_name v0.5.0）を用意し、再実行成功を確認するまで公開を保留した。
+- マスターによる再実行（attempt 2）が成功。初回の失敗を隠さず記録し、テストコードはこのリリースでは変更していない。
 - mainと公開タグを動かさず、この進捗記録と机はdevelopへ保存する。
+
+## 正式公開・最終照合
+
+- 2026-12-12 06:07:47 UTC（15:07:47 JST）公開：https://github.com/zuntan/tabletop/releases/tag/v0.5.0
+- Release ID：479206830。通常リリースとして公開。公開タグ/mainは9997883に固定。
+- GitHubの配布ZIP検証CIは再実行成功。タグからのnpm ci・通常/Pagesビルド・単体テストが成功して添付された実物を取得。
+- ZIP asset ID：868851949、SHA-256 asset ID：868852020。
+- ZIP：15,759,755 bytes、1,256 entries。
+- SHA-256：`e32054c56b5162355aa9d1d969bee979cfa72a1f3b8836aa6909a5aa77da148b`。
+- CI ZIPと最終ローカルZIPの全ファイル内容・release-infoが一致。UTCで作ったローカルZIPとはZIP全体のSHA-256も一致。
+- 実際のCI ZIPを展開し直し、既にnpm ci済みの同一依存環境で通常ビルドとMCP接続・保存読込を再確認。Aboutは `Tabletop 0.5.0 (9997883)`。独立3ボタン、ベル/▲非表示、ブラウザエラー0件を確認。
+- 公開後の認証なしダウンロードも、検証済みの草案添付物とバイト単位で一致。
+- 公開Pagesも同じバージョン・コミット、英語ガイド774個、ブラウザエラー0件。
+- 最終ログ：`/tmp/tabletop-v050-ci-asset-{build,smoke}.log`、`/tmp/tabletop-v050-public-pages.log`、`/tmp/tabletop-v050-public-verification.json`。
+- 接続復旧テスト8件の独立再確認も成功。初回CI失敗箇所のサーバー側切断完了待ちの安定化は未変更で、将来同様の失敗が出た場合の調査対象として記録する。
+- 開発机を完了/チェック済みに更新して保存。最終記録はdevelopへコミット・pushする。
