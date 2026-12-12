@@ -2,7 +2,7 @@
 
 ## 現在の状態
 
-2026-12-12：npm公開・公開物の取得照合・隔離導入テストまで完了。公開名は `@zuntan/tabletop@0.5.1`。Linux/Windows・Node.js 22のCIも成功。日英導入手順と机へ結果を記録した。GitHub反映先は `feature/npm-distribution`。main/developへのマージやGitHub Release作成は別作業。
+2026-12-12：npm公開・公開物の取得照合・隔離導入テストまで完了。公開名は `@zuntan/tabletop@0.5.1`。Linux/Windows・Node.js 22のCIも成功。日英導入手順と机へ結果を記録した。GitHubのmain/developへ反映済み。v0.5.1 GitHub Releaseも正式公開済み（最終タグ64ee7ef）。詳細は `release-v0.5.1.md` を参照。
 
 以下の未公開・未コミット等の表記は、各作業時点の経過記録。
 
