@@ -1,5 +1,5 @@
 {
-  "lockSha256": "2c635ceee5ff81888af250b1393ef1dca5bc84178f6c239effbf29a0ccb580de",
+  "lockSha256": "54393d67409ca413c1b32e3a87e4013c705fcc6ba28201fbc835046112761867",
   "scope": "Production dependency closure (browser and MCP server); includes conservative transitive/type/CLI entries, excludes devDependencies.",
   "entries": [
     {

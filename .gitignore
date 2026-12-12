@@ -8,3 +8,5 @@ release-artifacts/
 tmp/
 output/pdf/tabletop-desk-export-test.pdf
 output/pdf/tabletop-desk-export-test.png
+dist-server/
+npm-package/

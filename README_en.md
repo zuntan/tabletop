@@ -46,7 +46,7 @@ The [workflow](docs/images/tabletop-workflow-en.svg) and [collaboration sequence
 
 ## Start using your desk with AI
 
-Install the normal edition on your PC and register Tabletop with an AI agent that supports local stdio MCP. Then ask:
+Install the Browser Edition (with MCP) on your PC and register Tabletop with an AI agent that supports local stdio MCP. Then ask:
 
 **“Open a Tabletop desk.”**
 

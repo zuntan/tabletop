@@ -1,0 +1,34 @@
+name: Check npm distribution
+on:
+  pull_request:
+    paths: ['src/**', 'public/**', 'scripts/**', 'docs/help/**', 'docs/npm/**', 'package*.json', 'vite.config.ts', '.github/workflows/npm-package-check.yml']
+  push:
+    branches: [develop, feature/npm-distribution]
+    paths: ['src/**', 'public/**', 'scripts/**', 'docs/help/**', 'docs/npm/**', 'package*.json', 'vite.config.ts', '.github/workflows/npm-package-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run package:npm
+      - name: Install tarball and verify MCP, browser, help, artwork and save/load
+        run: npm run check:npm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-check-${{ matrix.os }}
+          path: tmp/npm-package-check/
