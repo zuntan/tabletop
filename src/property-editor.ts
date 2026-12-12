@@ -90,6 +90,8 @@ export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
   }, true);
   form.onsubmit = event => event.preventDefault();
   return {
+    isEditing:()=>drafts.size>0||composing.size>0,
+    bindDesk(next:Desk){desk=next;selectionEpoch++;shownIds=[];drafts.clear();composing.clear();},
     clear() { selectionEpoch++; shownIds = []; drafts.clear(); composing.clear(); },
     sync(selected: DeskObject | DeskObject[]) {
       const objects = Array.isArray(selected) ? selected : [selected];

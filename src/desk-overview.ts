@@ -44,7 +44,7 @@ export function createDeskOverview(workspace:HTMLElement,canvas:SVGSVGElement,me
   toggle.onkeydown=event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation();};
   control.addEventListener('pointerdown',event=>event.stopPropagation());control.addEventListener('wheel',event=>event.stopPropagation());
   new ResizeObserver(schedule).observe(canvas);
-  return {cameraChanged:schedule,setObjects(objects:readonly DeskObject[]){
+  return {bindCamera(next:Camera){camera=next;all=null;},cameraChanged:schedule,setObjects(objects:readonly DeskObject[]){
     const boxes=objects.map(object=>isConnector(object)?bounds(object):{x:object.x,y:object.y,width:object.width,height:object.height});
     all=overviewUnion(boxes);schedule();
   }};

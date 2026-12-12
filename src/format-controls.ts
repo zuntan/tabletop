@@ -11,7 +11,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
   const persist = () => { try { localStorage.setItem(formatStorageKey, JSON.stringify(memory)); } catch { report(t('paint:localOnly'), true); } };
   // Common creation settings remain shared desk defaults; extras and the three snapshots are browser-local.
   const initial = formatDefaults(memory.current);
-  if (Object.keys(initial).length) desk.execute({ actor: 'human', operations: [{ kind: 'defaults_update', patch: initial }] });
+  if (Object.entries(initial).some(([key,value])=>JSON.stringify(desk.settingsSnapshot().defaults[key as keyof Appearance])!==JSON.stringify(value))) desk.execute({ actor: 'human', operations: [{ kind: 'defaults_update', patch: initial }] });
   let lastDefaults = '';
   const block = document.createElement('div'); block.className = 'format-control';
   const caption = document.createElement('small'); uiText(caption, 'paint:format');
@@ -70,5 +70,5 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       row.paste.title = row.index > 0 && !memory.slots[row.index - 1] ? t('paint:emptySlot') : t('paint:applyHint');
     }
   }
-  return { update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
+  return { bindDesk(next:Desk){desk=next;lastDefaults='';}, update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
 }

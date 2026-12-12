@@ -50,8 +50,10 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
 
   let generation=desk.documentGeneration,lastRevision=-1,activeIndex=0,navigationRun=0;
   let navigationOwner:ListState|undefined,textOwner:{list:ListState;generation:number;startNode:Node;startOffset:number;endNode:Node;endOffset:number}|undefined;
-  const lists=Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));
-  const tokens=new Map<string,{source:string;text:string;kind:TextListKind;token:string}>();
+  let lists=Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));
+  let tokens=new Map<string,{source:string;text:string;kind:TextListKind;token:string}>();
+  const states=new WeakMap<Desk,{generation:string;activeIndex:number;lists:ListState[];tokens:typeof tokens}>();
+  let needsPaint=false;
   const rows:HTMLButtonElement[]=[],tabButtons:HTMLButtonElement[]=[];
   const current=()=>lists[activeIndex];
   const stamp=()=>({sessionId:desk.sessionId,revision:desk.revision});
@@ -80,6 +82,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     if(list===current())paint();
   }
   function refresh(){
+    if(needsPaint){needsPaint=false;paint();return;}
     if(generation!==desk.documentGeneration){
       generation=desk.documentGeneration;tokens.clear();lastRevision=-1;cancelNavigation();
       clearOwnedText();
@@ -210,6 +213,14 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   document.addEventListener(languageChangeEvent,()=>paint());
   refresh();paint();
   return{
+    isBusy:()=>lists.some(list=>list.searching),
+    bindDesk(next:Desk){
+      cancelNavigation();clearOwnedText();
+      states.set(desk,{generation,activeIndex,lists,tokens});desk=next;
+      const state=states.get(next);generation=state?.generation??next.documentGeneration;activeIndex=state?.activeIndex??0;
+      lists=state?.lists??Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));tokens=state?.tokens??new Map();
+      rows.length=0;lastRevision=-1;needsPaint=true;
+    },
     refresh,
     read(ids:string[]){
       refresh();const documents=ids.map(id=>{const doc=readOne(id);return{id:doc.id,kind:doc.kind,text:doc.text,length:doc.text.length,

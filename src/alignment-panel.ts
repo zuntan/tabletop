@@ -92,7 +92,7 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
  const fitHint=document.createElement('small');uiText(fitHint,'controls:alignment.fitHint');section.append(fitHint);
  document.addEventListener(languageChangeEvent,refresh);
  refresh();
- return {isOpen,refresh,referenceId,choose(id:string){
+ return {bindDesk(next:Desk){desk=next;selectedKey='';reference=undefined;},isOpen,refresh,referenceId,choose(id:string){
   syncSelection();if(!isOpen()||!desk.selected().includes(id))return;
   reference=alignmentUnits(desk.snapshot(),desk.selected()).find(u=>u.members.includes(id))?.id;
   refresh();hooks.redraw();

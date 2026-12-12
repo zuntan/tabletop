@@ -1,8 +1,10 @@
+import {textPositionMap} from './text-position-map';
 import { t } from './i18n';
 import { copySelectedMarkdown } from './text-selection-copy';
 
 const holdMilliseconds = 600;
 const moveTolerance = 6; // CSS pixels, independent of desk zoom.
+export type TextSelectionSnapshot={id:string;text:string;input:string;range?:{start:number;end:number}};
 const interactive = 'a,input,button,[data-markdown-task],[data-open-url],[data-open-media],[data-open-desk]';
 
 /** Transient browser text selection; never edits the desk or its history. */
@@ -65,7 +67,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
     pending = { host, id, pointerId: event.pointerId, x: event.clientX, y: event.clientY, input: event.pointerType, timer };
   }, true);
   window.addEventListener('pointerdown', event => {
-    if (active && !canvas.contains(event.target as Node) && event.button !== 1) exit();
+    if (active && !canvas.contains(event.target as Node) && event.button !== 1 && !(event.target instanceof Element&&event.target.closest('[data-desk-switch]'))) exit();
     if (pending && event.pointerId !== pending.pointerId) cancelHold();
   }, true);
   window.addEventListener('pointermove', event => {
@@ -111,6 +113,21 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   window.addEventListener('blur', () => { cancelHold(); heldPointer = undefined; nativePointers.clear(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) exit(); });
   return {
+    snapshot():TextSelectionSnapshot|undefined {
+      if(!active)return;
+      const {host,input}=active,id=canvas.dataset.textSelection!;
+      const selection=getSelection(),range=selection?.rangeCount===1?selection.getRangeAt(0):undefined;
+      const map=textPositionMap(host);
+      return {id,text:map.text,input,...(range?{range:map.offsets(range)}:{})};
+    },
+    restore(snapshot:TextSelectionSnapshot,host:HTMLElement){
+      const map=textPositionMap(host);let range:Range|undefined;
+      if(snapshot.text===map.text&&snapshot.range){
+        try{range=map.range(snapshot.range.start,snapshot.range.end);}catch{/* A partial grapheme cannot be restored. */}
+      }
+      if(!host.isConnected||!options.enter(snapshot.id))return;
+      enterMode(snapshot.id,host,snapshot.input,range);
+    },
     generation: () => generation,
     isInteracting: () => !!pending || heldPointer !== undefined || nativePointers.size > 0,
     activate(id: string, host: HTMLElement, range?: Range) {

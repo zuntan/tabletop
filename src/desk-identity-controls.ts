@@ -47,6 +47,7 @@ export function createDeskIdentityControls(header: HTMLElement, desk: Desk, canE
     name.textContent = title; name.title = title; document.title = `${title} [${desk.deskId}] — Tabletop`;
   });
   return {
+    bindDesk(next: Desk) { desk=next; },
     isEditing: () => !form.hidden,
     refresh: () => {
       const title = desk.settingsSnapshot().name || t('controls:untitled');

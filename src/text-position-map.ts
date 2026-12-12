@@ -68,6 +68,15 @@ export function textPositionMap(host: HTMLElement) {
   boundaries.add(text.length);
   return {
     text, length: text.length, atoms,
+    offsets(range:Range){
+      if(range.collapsed||!host.contains(range.startContainer)||!host.contains(range.endContainer))return;
+      const probe=document.createRange(),edge=range.cloneRange();
+      const compare=(point:Point)=>{probe.setStart(point.node,point.offset);probe.collapse(true);return probe.compareBoundaryPoints(Range.START_TO_START,edge);};
+      const first=(points:Point[],predicate:(value:number)=>boolean)=>{let low=0,high=points.length;while(low<high){const mid=(low+high)>>>1;if(predicate(compare(points[mid])))high=mid;else low=mid+1;}return low;};
+      edge.collapse(true);const start=first(ends,value=>value>0);
+      edge.setStart(range.endContainer,range.endOffset);edge.collapse(true);const end=first(starts,value=>value>=0);
+      return start<end?{start,end}:undefined;
+    },
     range(start: number, end: number) {
       if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > text.length || start >= end) throw new Error('Invalid text range');
       if (!boundaries.has(start) || !boundaries.has(end)) throw new Error('Range splits a Unicode grapheme');

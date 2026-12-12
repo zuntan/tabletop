@@ -6,6 +6,7 @@ import { publicAsset } from './runtime-mode';
 import { propPresets, localizedPropPreset } from './prop-presets';
 import { stationeryButton } from './stationery-button';
 export function createPropControls(container: HTMLElement, place: (preset: ReturnType<typeof localizedPropPreset>, src: string) => void, report: (message: string, error?: boolean) => void) {
+  let pending=0;
   const trigger = document.createElement('button'); trigger.type = 'button'; trigger.id = 'prop-open';
   stationeryButton(trigger, 'prop', t('props:list'));
   uiAttribute(trigger, 'title', 'props:list'); uiAttribute(trigger, 'aria-label', 'props:list');
@@ -27,7 +28,7 @@ export function createPropControls(container: HTMLElement, place: (preset: Retur
     uiAttribute(button, 'title', `props:presets.${preset.id}.description`); button.append(preview, name); panel.append(button);
     button.onclick = async () => {
       const creationPreset = localizedPropPreset(preset, getUiLanguage());
-      button.disabled = true;
+      button.disabled = true;pending++;
       try {
         const response = await fetch(publicAsset(`props/${preset.filename}`));
         if (!response.ok) throw new DeskError('propSvgLoad');
@@ -36,7 +37,7 @@ export function createPropControls(container: HTMLElement, place: (preset: Retur
         const src = `data:image/svg+xml;base64,${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))}`;
         place(creationPreset, src);
       } catch (error) { report(uiErrorMessage(error), true); }
-      finally { button.disabled = false; }
+      finally { button.disabled = false;pending--; }
     };
   }
   container.append(trigger, panel);
@@ -48,4 +49,5 @@ export function createPropControls(container: HTMLElement, place: (preset: Retur
   panel.addEventListener('toggle', () => { const open = panel.matches(':popover-open'); trigger.setAttribute('aria-expanded', String(open)); if (open) position(); });
   window.addEventListener('resize', position);
   container.addEventListener('keydown', event => { if (event.code === 'Space') event.stopPropagation(); });
+  return {isBusy:()=>pending>0};
 }

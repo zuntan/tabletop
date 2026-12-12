@@ -6,7 +6,7 @@ import { renderQrCode } from './qr-code';
 import { doodleSource } from './doodle-values';
 
 let lookup: (id: string) => DeskObject | undefined = () => undefined;
-/** One desk per browser window; previews share the canvas's live lookup. */
+/** The displayed editor session supplies the lookup. Each resolution captures its object before awaiting. */
 export function configureMarkdownImages(resolve: typeof lookup) { lookup = resolve; }
 
 export function markdownImageReference(source: string): { kind: 'local'; id: string } | { kind: 'external'; src: string } | undefined {

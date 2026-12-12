@@ -61,5 +61,5 @@ export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTML
  panel.addEventListener('keydown',e=>e.stopPropagation());
  for(const c of controls)c.trigger.addEventListener('keydown',e=>e.stopPropagation());
  window.addEventListener('resize',()=>{if(panel.matches(':popover-open'))position();});
- document.addEventListener(languageChangeEvent,update);update();return{update};
+ document.addEventListener(languageChangeEvent,update);update();return{bindDesk(next:Desk){desk=next;opened='';},update};
 }

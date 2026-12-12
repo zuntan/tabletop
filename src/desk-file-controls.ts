@@ -48,7 +48,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const current=items.indexOf(document.activeElement as HTMLButtonElement);const index=event.key==='Home'?0:event.key==='End'?items.length-1:(current+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[index]?.focus();}
   });
   const report = (text: string,error=false) => { const message=document.querySelector('#message')!;message.removeAttribute('data-i18n');message.textContent = text === FILE_EXISTS_MESSAGE ? t('messages:fileExists') : text;message.classList.toggle('error',error); };
-  let saving=false,loading=false,normalBusy=false;
+  let saving=false,loading=false,normalBusy=false,picking=false;
   let storage:Storage|null=null;try{storage=localStorage;}catch{}
   const history=new DeskFileHistory(storage);
   const snapshot=()=>({sessionId:desk.sessionId,revision:desk.revision,generation:desk.documentGeneration,objects:desk.snapshot(),settings:desk.settingsSnapshot()});
@@ -137,7 +137,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     try{await saveDownload();}
     catch(error){report(t('files:saveFailed', { error: uiErrorMessage(error) }),true);}
   });
-  load.addEventListener('click', () => { menu.hidePopover();if (canLoad()) input.click(); });
+  load.addEventListener('click', () => { menu.hidePopover();if (canLoad()){picking=true;input.click();} });
   let pdfBusy=false;
   for(const [button,exportImage,format,mime] of [[pdf,exportPdf,'PDF','application/pdf'],[png,exportPng,'PNG','image/png']] as const)button.addEventListener('click',()=>{
     menu.hidePopover();if(pdfBusy||!exportImage)return;
@@ -154,7 +154,9 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     }).catch(error=>{if(!popup.closed)popup.close();report(t('files:exportFailed', { format, error: uiErrorMessage(error) }),true);})
       .finally(()=>{pdfBusy=false;pdf.disabled=!exportPdf;png.disabled=!exportPng;});
   });
+  input.addEventListener('cancel',()=>{picking=false;});
   input.addEventListener('change', async () => {
+    picking=false;
     const file = input.files?.[0]; input.value = '';
     if (!file || !canLoad() || loading || normalBusy || isConfirmDialogOpen()) return;
     const revision = desk.revision;
@@ -172,6 +174,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     finally { loading=false;load.disabled = false; }
   });
   return {
+    bindDesk(next: Desk) { desk=next; },
     open:loadPath,
     openInitial:(path:string)=>loadPath(path,true),
     openPdfHere:async()=>{
@@ -193,6 +196,6 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
       finally{pdfBusy=false;pdf.disabled=false;}
     },
     record:(path:string)=>history.record(path,desk.settingsSnapshot().name),
-    isBusy:()=>normalBusy||loading||saving,
+    isBusy:()=>normalBusy||loading||saving||pdfBusy||picking,
   };
 }

@@ -18,6 +18,7 @@ import { createLineStylePicker } from './line-style-picker';
 export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLElement, button: HTMLButtonElement,
   selectButton: HTMLButtonElement, apply: (operations: Operation[], selectId?: string) => void, placementPoint: () => {x:number;y:number},report:(message:string,error?:boolean)=>void) {
   let chosen = 'series-1', selection = '';
+  const chosenByDesk=new WeakMap<Desk,string>();
   toolbar.innerHTML = '<div id="default-colors"></div><label data-i18n-title="authoring:width"><span data-i18n="authoring:width"></span><input id="default-width" type="number" min="0" max="100" step="any"></label><button id="numbering-settings" data-i18n-title="authoring:series" data-i18n-aria-label="authoring:series">⚑⚙</button>';
   translateUi(toolbar);
   const settingsButton = toolbar.querySelector<HTMLButtonElement>('#numbering-settings')!;
@@ -210,5 +211,5 @@ export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLEle
     selectButton.setAttribute('aria-pressed', 'true');
   }
   document.addEventListener(languageChangeEvent, update);
-  return { update };
+  return { bindDesk(next:Desk){chosenByDesk.set(desk,chosen);desk=next;chosen=chosenByDesk.get(next)??next.settingsSnapshot().series[0].id;selection='';}, update };
 }

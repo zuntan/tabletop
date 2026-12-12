@@ -71,5 +71,11 @@
   "desktopCloseBusy": "Finish editing before closing the application",
   "desktopCloseMessage": "Close the application? There are unsaved changes.",
   "desktopDiscardClose": "Close without saving",
-  "fileAccessUnavailable": "File operations are unavailable on this connection"
+  "fileAccessUnavailable": "File operations are unavailable on this connection",
+  "deskTabs": "Open desks",
+  "newDesk": "New desk",
+  "closeDesk": "Close {{name}}",
+  "closeDeskMessage": "{{name}} has unsaved changes.",
+  "discardDesk": "Close without saving",
+  "desktopSwitchBusy": "Finish editing or the current operation before switching desks"
 }

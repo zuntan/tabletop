@@ -8,6 +8,7 @@ const readMethods = new Set(['summary', 'list', 'get', 'state', 'file_snapshot',
 /** Human-only, per-tab UI state; reconnects and document loads do not change it. */
 export function createThinkingMode(header: HTMLElement, onAlone: () => void, notify: (message: string) => void) {
   let alone = false;
+  let owner:object={};const states=new WeakMap<object,boolean>();
   const button = document.createElement('button');
   button.id = 'thinking-mode';
   button.type = 'button';
@@ -33,6 +34,7 @@ export function createThinkingMode(header: HTMLElement, onAlone: () => void, not
   document.addEventListener(languageChangeEvent, sync);
   sync(); header.append(button);
   return {
+    bindSession(next:object){states.set(owner,alone);owner=next;alone=states.get(next)??false;sync();},
     assertAllowed(method: string) {
       if (alone && !readMethods.has(method)) throw new DeskError('thinkingMode');
     },

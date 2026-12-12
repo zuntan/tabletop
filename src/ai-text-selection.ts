@@ -6,7 +6,9 @@ import { randomUuid } from './portable-crypto';
 export function createAiTextSelection(desk: Desk, node: (id: string) => SVGGElement | undefined,
   controls: { activate(id: string, host: HTMLElement, range?: Range): void; exit(): void }, canChange: () => boolean) {
   let generation = desk.documentGeneration;
-  const tokens = new Map<string, { source: string; token: string }>();
+  type Tokens=Map<string,{source:string;token:string}>;
+  const states=new WeakMap<Desk,{generation:string;tokens:Tokens}>();
+  let tokens:Tokens=new Map();
   const stamp = () => ({ sessionId: desk.sessionId, revision: desk.revision });
   const target = (id: string) => {
     const object = desk.get(id);
@@ -19,6 +21,7 @@ export function createAiTextSelection(desk: Desk, node: (id: string) => SVGGElem
     return { host, map: textPositionMap(host), token: entry.token };
   };
   return {
+    bindDesk(next:Desk){states.set(desk,{generation,tokens});desk=next;const state=states.get(next);generation=state?.generation??next.documentGeneration;tokens=state?.tokens??new Map();},
     read(id: string) {
       const { map, token } = target(id);
       return { ...stamp(), id, text: map.text, length: map.length, atoms: map.atoms, offsetUnit: 'utf16', endExclusive: true, contentToken: token };

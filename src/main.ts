@@ -1,3 +1,6 @@
+import {DeskSessions} from './desk-sessions';
+import {createDeskTabs} from './desk-tabs';
+import {formatDefaults,formatStorageKey,readFormatMemory} from './format-style';
 import {createImageTrim} from './image-trim-editor';
 import {createToneControls} from './tone-controls';
 import {toneFill,toneFillOpacity} from './tone-drawing';
@@ -98,7 +101,7 @@ import { gridPoint, gridOrigin } from './grid';
 import { pinPath } from './pin-shape';
 import { drawOpenLink, drawDeskLinkIcon } from './link-card';
 import { readClipboardContent, svgClipboardFile, type ClipboardContent } from './clipboard';
-import { PartClipboard, partClipboardType, singleClipboardUrl } from './part-clipboard';
+import { partClipboardType, singleClipboardUrl } from './part-clipboard';
 import { effectivePinVisibility, pinTransform, pinScreenObject, pinThreadMembers, pinVisibilityNames, type PinVisibility } from './pin-series';
 import { drawMarkdown, toggleMarkdownTask } from './markdown';
 import { configureMarkdownImages } from './markdown-images';
@@ -146,13 +149,19 @@ import { lockOperations, lockSelectionState } from './object-lock';
 import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
 
-const creationSettings = initialSettings();
-creationSettings.fonts = readFontDefaults();
-creationSettings.series[0].name = t('creation:digits');
-const desk = new Desk(creationSettings);
+function newDeskSettings(){
+  const settings=initialSettings();settings.fonts=readFontDefaults();settings.series[0].name=t('creation:digits');
+  try{Object.assign(settings.defaults,formatDefaults(readFormatMemory(localStorage.getItem(formatStorageKey)).current));}catch{/* Local defaults are optional. */}
+  return settings;
+}
+const sessions=new DeskSessions(new Desk(newDeskSettings()));
+let desk=sessions.active.desk;
+let deskTabs:ReturnType<typeof createDeskTabs>|undefined;
+let pendingRequests=0,pendingHumanTasks=0,pendingImagePicker=false,sessionEpoch=0;
+
 configureMarkdownImages(id => { try { return desk.get(id); } catch { return undefined; } });
 const doodleEditor=createDoodleEditor((id,patch)=>{execute([{kind:'update',id,patch}]);render();},notify);
-const partClipboard = new PartClipboard();
+let partClipboard = sessions.active.clipboard;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 document.documentElement.dataset.appMode=desktopMode?'desktop':pagesMode?'pages':'desk';
 app.innerHTML = `
@@ -321,7 +330,7 @@ const updateStartMarker = createEndpointPicker(form.elements.namedItem('startMar
 const updateTextFit = createTextFitPicker(form.elements.namedItem('textFit') as HTMLSelectElement);
 const updateCallout = createCalloutPicker(form.elements.namedItem('calloutMode') as HTMLSelectElement);
 const updateEndMarker = createEndpointPicker(form.elements.namedItem('endMarker') as HTMLSelectElement, t('messages:endMarker'), 'end');
-const camera = { x: 60, y: 50, zoom: 1 };
+let camera=sessions.active.camera;
 const bhDeletion = new BhDeletion();
 const humanScroll = new HumanScrollGuard();
 const cameraAnimator = new CameraAnimator();
@@ -490,7 +499,7 @@ const stampControls = createStampControls(stampContainer, () => desk.selected().
   }catch(error){notify(uiErrorMessage(error),true);return false;}
 });
 const propContainer = document.createElement('div'); propContainer.id = 'prop-controls'; $('#reaction-controls').after(propContainer);
-createPropControls(propContainer, (preset, src) => {
+const propControls=createPropControls(propContainer, (preset, src) => {
   if (busy || editor.isActive()) throw new Error(t('messages:finishProp'));
   attempt(() => newObject('prop', { src, text: preset.name, width: preset.width, height: preset.height }));
 }, notify);
@@ -516,6 +525,7 @@ fileCreate.onclick=()=>{if(!busy&&!editor.isActive())attempt(()=>{const operatio
 const rulerCreate=document.createElement('button');rulerCreate.id='ruler-create';iconButton(rulerCreate,'',t('messages:ruler'));uiAttribute(rulerCreate,'title','messages:rulerHint');
 rulerCreate.onclick=()=>{if(!busy&&!editor.isActive())attempt(()=>{const operations=rulerCreateOperations(desk.snapshot(),desk.selected(),newPartPoint(),t('messages:ruler'));execute(operations,'exact');const op=operations[0];if(op.kind==='add')desk.select([op.object.id]);});};fileCreate.after(rulerCreate);
 const thinkingMode = createThinkingMode($('header'), () => { objectAnimator.finish(); cameraAnimator.cancel('Human-only thinking mode'); desk.point([]); drawSelection(); }, notify);
+thinkingMode.bindSession(sessions.active);
 const identityControls = createDeskIdentityControls($('header'), desk,
   () => !busy && !gesture && !editor.isActive(), () => render(false), notify);
 const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');partClipboard.clear(); render(); fitView(desk.selected()); },
@@ -914,7 +924,7 @@ function render(rebuild = true) {
       const current = desk.selected();
       desk.select(event.shiftKey || event.ctrlKey ? current.includes(object.id) ? current.filter(id => id !== object.id) : [...current, object.id] : [object.id]);
       // Let the list's selection scroll settle before starting the camera flight.
-      requestAnimationFrame(focusHumanSelection);
+      const epoch=sessionEpoch;requestAnimationFrame(()=>{if(sessionEpoch===epoch)focusHumanSelection();});
     });
     $('#object-list').append(button);
   });
@@ -941,6 +951,7 @@ function render(rebuild = true) {
   refreshHistory();
 }
 function refreshHistory(){
+  deskTabs?.refresh();
   $('#history').replaceChildren();
   const changes = desk.getChanges(Math.max(0, desk.revision - 50), 50).changes.reverse();
   for (const change of changes) {
@@ -1206,7 +1217,7 @@ canvas.addEventListener('wheel', event => {
 canvas.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
 canvas.addEventListener('pointerdown', event => {
   if (textSelection.blocksPointer(event)) return;
-  if (gesture || editor.isActive() || (event.button !== 0 && event.button !== 1)) return;
+  if (busy || pendingHumanTasks || gesture || editor.isActive() || (event.button !== 0 && event.button !== 1)) return;
   if (!space && event.button === 0 && (event.target as Element).closest('[data-open-url], [data-open-media], [data-open-desk], [data-markdown-link], [data-markdown-task]')) return;
   const target = event.target as Element;
   const resize = target.closest('[data-resize]')?.getAttribute('data-resize');
@@ -1403,6 +1414,9 @@ window.addEventListener('keydown', event => {
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 
 async function addFiles(files: File[]) {
+  const target=sessions.active,epoch=sessionEpoch,generation=desk.documentGeneration,revision=desk.revision;
+  const assertTarget=()=>{if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));};
+  pendingHumanTasks++;
   const operations: Operation[] = [];
   busy = true;
   try {
@@ -1413,7 +1427,7 @@ async function addFiles(files: File[]) {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(t('messages:imageReadFailed'))); reader.readAsDataURL(file);
       });
       const image = new Image(); image.src = src;
-      await image.decode();
+      await image.decode();assertTarget();
       const type=file.type==='image/svg+xml'?'svg':'image';
       const size=newPartGridSize({type,...initialImageSize(image.naturalWidth,image.naturalHeight)},desk.settingsSnapshot().grid);
       operations.push({ kind: 'add', object: objectSchema.parse({
@@ -1421,9 +1435,10 @@ async function addFiles(files: File[]) {
         ...size,...gridPosition(centeredPartPoint(camera,cameraSize(),size,operations.length*24)),text:file.name,
       }) });
     }
+    assertTarget();
     if (operations.length) attempt(() => { execute(operations); desk.select(operations.map(op => op.kind === 'add' ? op.object.id : '')); });
   } catch (error) { notify(uiErrorMessage(error), true); }
-  finally { busy = false; }
+  finally {pendingHumanTasks--;busy=false;}
 }
 function clipboardTextTarget(target: EventTarget | null) {
   return editor.isActive() || identityControls.isEditing() || colorControls.isOpen()
@@ -1485,20 +1500,21 @@ async function pasteClipboard(content: ClipboardContent) {
 }
 $('#clipboard').onclick = async () => {
   if (busy || gesture || editor.isActive() || identityControls.isEditing()) return;
-  const revision = desk.revision;
-  busy = true;
+  const revision=desk.revision,generation=desk.documentGeneration,target=sessions.active,epoch=sessionEpoch;
+  pendingHumanTasks++;busy=true;
   try {
     const content = await readClipboardContent();
-    if (desk.revision !== revision) throw new Error(t('messages:pasteReadChanged'));
+    if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision) throw new Error(t('messages:pasteReadChanged'));
     await pasteClipboard(content);
   } catch (error) {
     notify(error instanceof DOMException && error.name === 'NotAllowedError'
       ? t('messages:clipboardPermission')
       : uiErrorMessage(error), true);
-  } finally { busy = false; }
+  } finally {pendingHumanTasks--;busy=false;}
 };
-$('#image').onclick = () => { $<HTMLInputElement>('#file').click(); };
-$<HTMLInputElement>('#file').onchange = event => { const input = event.target as HTMLInputElement; void addFiles([...input.files ?? []]); input.value = ''; };
+$('#image').onclick = () => {if(!canSwitchDesk())return;pendingImagePicker=true;$<HTMLInputElement>('#file').click();};
+$<HTMLInputElement>('#file').addEventListener('cancel',()=>{pendingImagePicker=false;});
+$<HTMLInputElement>('#file').onchange = event => {pendingImagePicker=false;const input = event.target as HTMLInputElement;void addFiles([...input.files ?? []]);input.value='';};
 $('#workspace').addEventListener('dragover', event => { event.preventDefault(); });
 $('#workspace').addEventListener('drop', event => { event.preventDefault(); if (!busy) void addFiles([...event.dataTransfer?.files ?? []]); });
 // Some Linux browsers emit paste before auxclick, after pointerup has ended the pan.
@@ -1518,14 +1534,14 @@ window.addEventListener('paste', event => {
     token: data.getData(partClipboardType), files: [...data.files] };
   if (!desktopMode&&!content.text&&!content.files.length&&!partClipboardToken(content.token,content.html))return;
   event.preventDefault();
-  busy = true;
-  const generation=desk.documentGeneration,revision=desk.revision;
+  pendingHumanTasks++;busy=true;
+  const generation=desk.documentGeneration,revision=desk.revision,target=sessions.active,epoch=sessionEpoch;
   const pasted=desktopMode?desktopPasteContent(content).then(value=>{
-    if(desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));
+    if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));
     return pasteClipboard(value);
   }):pasteClipboard(content);
   void pasted.catch(error => notify(uiErrorMessage(error), true))
-    .finally(() => { busy = false; });
+    .finally(() => {pendingHumanTasks--;busy=false;});
 });
 
 const recovery = new BrowserConnection({
@@ -1556,6 +1572,10 @@ const connectionPanel = connectionControls(app, () => recovery.requestHandoff(),
  * View-dependent operations remain bound to this session's editor and canvas.
  */
 async function handleDeskRequest(message:{request:any;missingAssets?:unknown}):Promise<unknown>{
+  pendingRequests++;
+  try{return await executeDeskRequest(message);}finally{pendingRequests--;}
+}
+async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):Promise<unknown>{
   if(message.request?.method==='file_snapshot'){
     thinkingMode.assertAllowed('file_snapshot');
     const revision=desk.revision,generation=desk.documentGeneration,sessionId=desk.sessionId,count=desk.summary().count;
@@ -1726,6 +1746,52 @@ if(pagesMode){
  });
 }
 
+/** Rebind shared controls synchronously; never run a callback against a half-switched session. */
+function canSwitchDesk(){
+  return !busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
+    &&!editor.isActive()&&!identityControls.isEditing()&&!propertyEditor.isEditing()&&!lineInput.isActive()
+    &&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!deskFiles.isBusy()
+    &&!colorControls.isOpen()&&!propControls.isBusy()&&!textListPanel?.isBusy()&&!isConfirmDialogOpen();
+}
+function bindSession(id:string){
+  const next=sessions.get(id);if(next===sessions.active)return true;
+  if(!canSwitchDesk()){notify(t('files:desktopSwitchBusy'),true);return false;}
+  const old=sessions.active;old.pinVisibility=pinVisibility;old.textSelection=textSelection.snapshot();
+  stopCamera();bhDeletion.stop();wayfinderRun++;stampPressSerial++;clearTimeout(stampPressTimer);stampPressIds.clear();
+  textSelection.exit();navigation=undefined;alignmentClick=undefined;
+  for(const popup of document.querySelectorAll<HTMLElement>(':popover-open'))popup.hidePopover();
+  sessionEpoch++;sessions.activate(id);desk=next.desk;camera=next.camera;partClipboard=next.clipboard;pinVisibility=next.pinVisibility;
+  propertyEditor.bindDesk(desk);identityControls.bindDesk(desk);deskFiles.bindDesk(desk);deskMenu.bindDesk(desk);
+  authoring.bindDesk(desk);formatControls.bindDesk(desk);toneControls.bindDesk(desk);alignmentPanel?.bindDesk(desk);
+  aiTextSelection.bindDesk(desk);textListPanel?.bindDesk(desk);imageTrim?.bindDesk(desk);lineInput.bindDesk(desk);
+  captureCamera.bindDesk(desk,camera);deskOverview.bindCamera(camera);thinkingMode.bindSession(next);
+  previousObjectListSelection='';pendingObjectListSelection=false;updatePinVisibilityButton();render();
+  notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
+  const selection=next.textSelection,host=selection?drawnNodes.get(selection.id)?.querySelector<HTMLElement>('.markdown-text'):undefined;
+  if(selection&&host)textSelection.restore(selection,host);
+  return true;
+}
+function addDesk(){
+  if(!canSwitchDesk()){notify(t('files:desktopSwitchBusy'),true);return;}
+  const next=sessions.add(new Desk(newDeskSettings()));bindSession(next.desk.sessionId);
+}
+async function closeDesk(id:string){
+  if(!canSwitchDesk()){notify(t('files:desktopSwitchBusy'),true);return;}
+  const target=sessions.get(id),revision=target.desk.revision,generation=target.desk.documentGeneration;
+  if(target.desk.hasUnsavedChanges()){
+    const choice=await choiceDialog({title:t('files:unsavedTitle'),message:t('files:closeDeskMessage',{name:target.desk.settingsSnapshot().name||t('controls:untitled')}),cancel:'cancel',choices:[
+      {value:'discard',label:t('files:discardDesk'),danger:true},{value:'cancel',label:t('files:cancel')}
+    ]});
+    if(choice!=='discard'||!canSwitchDesk()||target.desk.revision!==revision||target.desk.documentGeneration!==generation)return;
+  }
+  if(target===sessions.active){
+    const other=sessions.all().find(session=>session!==target)??sessions.add(new Desk(newDeskSettings()));
+    if(!bindSession(other.desk.sessionId))return;
+  }
+  sessions.remove(id);deskTabs?.refresh();
+}
+if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
+
 // Update application chrome without replacing the document or reconnecting the browser.
 document.addEventListener(languageChangeEvent, () => { translateUi(app); updatePinVisibilityButton(); render(false); });
 
@@ -1734,10 +1800,10 @@ if(desktopMode)void startDesktopHost({
   ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');},
   report:error=>notify(uiErrorMessage(error),true),
   canClose:async()=>{
-    if(busy||gesture||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||deskFiles.isBusy()||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()){
+    if(!canSwitchDesk()){
       notify(t('files:desktopCloseBusy'),true);return false;
     }
-    if(!desk.hasUnsavedChanges())return true;
+    if(!sessions.all().some(session=>session.desk.hasUnsavedChanges()))return true;
     const choice=await choiceDialog({title:t('files:unsavedTitle'),message:t('files:desktopCloseMessage'),cancel:'cancel',choices:[
       {value:'discard',label:t('files:desktopDiscardClose'),danger:true},{value:'cancel',label:t('files:cancel')}
     ]});

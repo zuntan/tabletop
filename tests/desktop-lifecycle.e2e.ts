@@ -20,6 +20,28 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     const result=await response.json();if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));return result.value;
   }
   const js=(script:string,args:unknown[]=[])=>wd(`/session/${session}/execute/sync`,{script,args});
+  let coordinates:{sx:number;sy:number;ox:number;oy:number}|undefined;
+  async function pointer(x:number,y:number,press=false){
+    await wd(`/session/${session}/actions`,{actions:[{type:'pointer',id:'mouse',parameters:{pointerType:'mouse'},actions:[
+      {type:'pointerMove',origin:'viewport',x:Math.round(x),y:Math.round(y)},...(press?[{type:'pointerDown',button:0},{type:'pointerUp',button:0}]:[])
+    ]}]});
+  }
+  async function click(selector:string){
+    if(!coordinates){
+      await js("window.addEventListener('pointermove',e=>window.__observedPointer={x:e.clientX,y:e.clientY},true);return true;");
+      await pointer(40,40);const a=await js('return window.__observedPointer;');
+      await pointer(100,100);const b=await js('return window.__observedPointer;');
+      const sx=(b.x-a.x)/60,sy=(b.y-a.y)/60;
+      assert.ok(sx>.5&&sx<2&&sy>.5&&sy<2,'Unexpected WebDriver coordinate mapping');
+      coordinates={sx,sy,ox:a.x-40*sx,oy:a.y-40*sy};console.log('WebDriver input mapping',coordinates);
+    }
+    const target=await js("const r=document.querySelector(arguments[0]).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};",[selector]);
+    const {sx,sy,ox,oy}=coordinates;
+    await pointer((target.x-ox)/sx,(target.y-oy)/sy);
+    assert.equal(await js("const p=window.__observedPointer;return document.querySelector(arguments[0]).contains(document.elementFromPoint(p.x,p.y));",[selector]),true,'Pointer must reach the intended element before clicking');
+    await pointer((target.x-ox)/sx,(target.y-oy)/sy,true);
+    await wd(`/session/${session}/actions`,undefined,'DELETE');
+  }
   async function until(script:string){
     const deadline=Date.now()+10_000;
     while(Date.now()<deadline){if(await js(script))return;await delay(20);}
@@ -38,7 +60,7 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     const started=await wd('/session',{capabilities:{alwaysMatch:{'webkitgtk:browserOptions':{binary}}}});session=started.sessionId;
     await until("return document.documentElement.dataset.appMode==='desktop'&&document.querySelector('#connection')?.getAttribute('data-i18n')==='files:desktopReady';");
     await js("window.__nativeErrors=[];window.addEventListener('error',e=>__nativeErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__nativeErrors.push(String(e.reason)));document.querySelector('[data-add=text]').click();return true;");
-    const content='## Native check\n\n日本語とEnglish\n\n- [x] checked\n- [ ] unchecked';
+    const content='## Native check\n\n日本語とEnglish\n\n- [x] checked\n- [ ] unchecked\n\n![missing](tabletop://./missing)';
     assert.equal(await js("const e=document.querySelector('[data-inline-text]');e.focus();return document.execCommand('insertText',false,arguments[0]);",[content]),true);
     const value=()=>js("return document.querySelector('[data-inline-text]').value;");
     assert.equal(await value(),content);await keys('z');assert.equal(await value(),'');
@@ -67,6 +89,67 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     const samples=await wd(`/session/${session}/execute/async`,{script:pixelScript,args:['data:image/png;base64,'+screenshot,rects]});
     assert.ok(Array.isArray(samples),JSON.stringify(samples));
     for(const sample of samples)assert.ok(sample.checked?sample.ink>=2:sample.ink===0,JSON.stringify(sample));
+    // Live tabs must preserve different documents, histories, cameras and searches using one UI.
+    const firstTab=await js("return document.querySelector('.desk-tab.active').dataset.sessionId;");
+    await js("document.querySelector('#tab-search').click();return true;");
+    // Set the first logical search directly through its user form.
+    await js("const e=document.querySelector('#text-list-query');e.value='Native';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#text-list-search').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return true;");
+    await until("return document.querySelectorAll('.text-list-row').length===1;");
+    await js("document.querySelector('.text-list-row').click();return true;");
+    await until("return !!document.querySelector('#canvas').dataset.textSelection&&getSelection()?.toString()==='Native';");
+    const firstCamera=await js("return document.querySelector('#viewport').getAttribute('transform');");
+    await click('#desk-tab-new');
+    assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),2);
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),0);
+    assert.equal(await js("return document.querySelectorAll('.text-list-row').length;"),0);
+    await js("document.querySelector('[data-add=rect]').click();document.querySelector(':popover-open [data-value=rect]').click();return true;");
+    const secondTab=await js("return document.querySelector('.desk-tab.active').dataset.sessionId;");
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),1);
+    await js("document.querySelector('#zoom-in').click();return true;");
+    await until("return document.querySelector('#zoom-reset').textContent!=='100%';");
+    await delay(350);const secondCamera=await js("return document.querySelector('#viewport').getAttribute('transform');");
+    assert.notEqual(secondCamera,firstCamera);
+    await click('#desk-tab-'+firstTab);
+    assert.match(await js("return document.querySelector('.markdown-text').textContent;"),/日本語とEnglish/);
+    assert.equal(await js("return document.querySelectorAll('.text-list-row').length;"),1);
+    assert.equal(await js("return document.querySelector('#text-list-query').value;"),'Native');
+    assert.equal(await js("return getSelection()?.toString();"),'Native');
+    assert.equal(await js("return document.querySelector('#viewport').getAttribute('transform');"),firstCamera);
+    await js("document.getElementById('desk-tab-'+arguments[0]).focus();return true;",[firstTab]);await keys('z');
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),0);
+    await js("document.getElementById('desk-tab-'+arguments[0]).click();return true;",[secondTab]);
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),1);
+    assert.equal(await js("return document.querySelector('#objects .markdown-text')===null;"),true);
+    assert.equal(await js("return document.querySelector('#viewport').getAttribute('transform');"),secondCamera);
+    assert.equal(await js("return document.querySelectorAll('#authoring-tools').length;"),1);
+    await writeFile('/tmp/v060-native-tabs.png',Buffer.from(await wd(`/session/${session}/screenshot`),'base64'));
+    await js(`
+      window.__originalDecode=HTMLImageElement.prototype.decode;
+      HTMLImageElement.prototype.decode=function(){const image=this;return new Promise((resolve,reject)=>{window.__releaseImage=()=>__originalDecode.call(image).then(resolve,reject);});};
+      const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+      const data=new DataTransfer();data.items.add(new File([bytes],'delayed.png',{type:'image/png'}));
+      const input=document.querySelector('#file');input.files=data.files;input.dispatchEvent(new Event('change'));return true;
+    `);
+    await until("return typeof window.__releaseImage==='function';");
+    await js("const c=document.querySelector('#canvas');for(const type of ['pointerdown','pointerup'])c.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:72,isPrimary:true,button:0,clientX:80,clientY:400}));document.getElementById('desk-tab-'+arguments[0]).click();return true;",[firstTab]);
+    assert.equal(await js("return document.querySelector('.desk-tab.active').dataset.sessionId;"),secondTab);
+    await js("HTMLImageElement.prototype.decode=__originalDecode;window.__releaseImage();return true;");
+    await until("return document.querySelectorAll('#objects > [data-id]').length===2;");
+    await js("document.getElementById('desk-tab-'+arguments[0]).click();return true;",[firstTab]);
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),0);
+    await js("document.getElementById('desk-tab-'+arguments[0]).click();return true;",[secondTab]);
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
+    // Close a background dirty tab; Cancel must retain both documents.
+    await js("document.querySelector('[data-session-id=\"'+arguments[0]+'\"] .desk-tab-close').click();return true;",[firstTab]);
+    await until("return !!document.querySelector('#confirm-dialog[open]');");
+    await js("document.querySelector('[data-dialog-choice=cancel]').click();return true;");
+    assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),2);
+    // A second click and explicit discard closes only the selected tab.
+    await js("document.querySelector('[data-session-id=\"'+arguments[0]+'\"] .desk-tab-close').click();return true;",[firstTab]);
+    await until("return !!document.querySelector('#confirm-dialog[open]');");
+    await js("document.querySelector('[data-dialog-choice=discard]').click();return true;");
+    assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),1);
+    assert.equal(await js("return document.querySelector('.desk-tab.active').dataset.sessionId;"),secondTab);
     assert.equal(await js("return document.querySelector('#download-desk').disabled;"),true);
     // A blocked browser-style download must not mark this native document saved.
     await js("document.querySelector('#download-desk').dispatchEvent(new Event('click'));return true;");

@@ -134,5 +134,5 @@ export function createImageTrim(desk:Desk,anchor:HTMLElement,hooks:{ready:()=>bo
   }
   sync();void load();
  }
- return{update,isActive:()=>active};
+ return{bindDesk(next:Desk){desk=next;},update,isActive:()=>active};
 }

@@ -107,5 +107,5 @@ export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button
  window.addEventListener('keyup',event=>{if(event.code==='Space')space=false;updateAngleKeys(event);});
  window.addEventListener('blur',()=>{space=false;if(mode)finish();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode)finish();});
- return{isActive:()=>mode!==null,isDrawing:()=>pointer!==undefined,finish:()=>{if(mode)finish();}};
+ return{bindDesk(next:Desk){desk=next;},isActive:()=>mode!==null,isDrawing:()=>pointer!==undefined,finish:()=>{if(mode)finish();}};
 }

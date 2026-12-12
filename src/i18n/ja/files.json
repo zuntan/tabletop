@@ -71,5 +71,11 @@
   "desktopCloseBusy": "編集や操作が終わってから閉じてください",
   "desktopCloseMessage": "アプリを終了します。未保存の変更をどうしますか？",
   "desktopDiscardClose": "保存せず終了",
-  "fileAccessUnavailable": "この接続ではファイル操作を利用できません"
+  "fileAccessUnavailable": "この接続ではファイル操作を利用できません",
+  "deskTabs": "開いている机",
+  "newDesk": "新しい机",
+  "closeDesk": "「{{name}}」を閉じる",
+  "closeDeskMessage": "「{{name}}」には未保存の変更があります。",
+  "discardDesk": "保存せず閉じる",
+  "desktopSwitchBusy": "編集中や処理中は机を切り替えられません"
 }

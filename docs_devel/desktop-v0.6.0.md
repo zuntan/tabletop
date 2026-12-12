@@ -77,3 +77,17 @@ rmcp 3.13.0を固定し、`tabletop --mcp [--connect tcp://127.0.0.1:4318]` をG
 SDKクライアントからGUIなし/GUI同梱の2ビルドで初期化・ツール一覧・接続先変更後の再取得・非loopback拒否・終了を実施。DISPLAYとWAYLAND_DISPLAYを空にして成功。一時HOMEは実行中・終了後とも空。待機VmRSSは約7MB/44MB（Linuxデバッグビルド、製品メモリの保証値ではない）。GUIなしlddはlibc/libgcc_s/ldのみ。
 
 師匠レビューで未実装なのに起動を促す案内を修正。設定後再取得と終了後の非永続化も検証に追加。ログ：/tmp/v060-b1-final-smoke.log。ソースと試験はtests/desktop-mcp.e2e.ts、Rustの接続先構文検証。
+
+## C1：本物の机セッションと共有UI
+
+DeskSession/DeskSessionsは机ごとのDesk、Camera、PartClipboard、ピン表示、文字選択を保持する。切替に文書の保存・再読込は使わず、Undo/Redo、保存先・dirty状態を維持する。検索リストと文字選択用tokenは各factoryのWeakMapで机ごとに保持。共通UIを再生成せずbindSession→各bindDesk→renderを同期的に実行する。ブラウザ/Pagesも同じ1セッションを使い、机タブのUIだけdesktop限定。
+
+新規/切替/閉じるに対応。編集、ファイル処理、画像・貼付、文具取得、検索、色パレット、モーダル中は切替を拒否する。画像/貼付の保留はbusyとは独立したカウンタでも保持し、反映前のセッション・切替世代・文書世代・revisionを検査。rAFや旅行の世代も切替で無効化する。Cの「開く」と保存付き終了はEのネイティブファイル処理へ接続するため、この段階では明示の破棄/取消のみ。
+
+師匠レビューで画像読込中にcanvas操作がbusyを解除し別机へ反映し得る点を修正。画像入りMarkdownのinnerHTMLで範囲復元を判定する案もやめ、画像/チェックを原子的に扱う論理文字位置で保存。タブfocusでUndoが止まる点、部分更新でdirty印が更新されない点も修正。再レビューで追加指摘0件。
+
+検証：単体492件（同一オブジェクトIDを持つ別机の履歴・選択・保存先隔離を含む）、既存ブラウザ回帰11件成功。実WebViewで検索3リスト、画像を含む本文の文字選択、Undo、異なるカメラの復元、タブfocusからのCtrl+Z、遅延画像decode中のcanvas操作と切替拒否、背景机を閉じる取消/破棄、未保存のアプリ終了確認を実施。
+
+標準WebDriver element.clickはこの環境のfractional scaleで座標をさらにDPR(約1.1)で割り、ボタンの代わりにcanvasへ届いた。テストでpointerMoveを2点実測し、sx=sy=0.909094、offset=0を確認。逆変換し、elementFromPointが目的ボタン内であることを確認してtrusted pointerDown/Upを実行。実クリックでもタブ往復と範囲復元が成功。既存scripts/desktop-debug.mjsの明示的--css-coordinatesとも整合する。OSやアプリの描画倍率は変更していない。
+
+ログ：/tmp/v060-c-{unit,browser-e2e,fixed-native,calibrated-native}.log。画像：/tmp/v060-native-tabs.png。下部ステータスも切替先のrevision/countに更新する。

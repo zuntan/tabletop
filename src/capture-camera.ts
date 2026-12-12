@@ -64,7 +64,7 @@ export function createCaptureCamera(desk:Desk,canvas:SVGSVGElement,camera:Camera
  modal.addEventListener('wheel',e=>e.preventDefault(),{passive:false});
  document.addEventListener('keydown',e=>{if(!active())return;e.stopImmediatePropagation();if(e.key==='Escape'){e.preventDefault();close();}else if(e.key==='Enter'){e.preventDefault();void capture();}else if(e.key==='Tab'){e.preventDefault();(document.activeElement===copy?cancel:copy).focus();}},true);
  window.addEventListener('resize',()=>{if(active())draw();});
- return{isActive:()=>opening||active(),async open(){
+ return{bindDesk(next:Desk,nextCamera:Camera){desk=next;camera=nextCamera;generation=next.documentGeneration;last=undefined;rect=undefined;},isActive:()=>opening||active(),async open(){
   if(opening||active())return;opening=true;
   try{
   if(generation!==desk.documentGeneration){last=undefined;generation=desk.documentGeneration;}

@@ -266,5 +266,5 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     button.setAttribute('aria-expanded', String(open));
     if (!open) preview();
   });
-  return { refresh: () => sync() };
+  return { bindDesk(next: Desk) { desk=next; }, refresh: () => sync() };
 }
