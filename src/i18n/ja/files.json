@@ -66,5 +66,10 @@
   "fileBusy": "ファイル処理が進行中です",
   "loadComplete": "読込完了",
   "renderTimeout": "図の描画が時間内に完了しませんでした",
-  "changedPdf": "机が変更されたためPDF表示を中止しました"
+  "changedPdf": "机が変更されたためPDF表示を中止しました",
+  "desktopReady": "アプリ版",
+  "desktopCloseBusy": "編集や操作が終わってから閉じてください",
+  "desktopCloseMessage": "アプリを終了します。未保存の変更をどうしますか？",
+  "desktopDiscardClose": "保存せず終了",
+  "fileAccessUnavailable": "この接続ではファイル操作を利用できません"
 }

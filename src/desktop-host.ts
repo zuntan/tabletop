@@ -1,0 +1,35 @@
+/** Native lifecycle and OS compatibility only. Editing and drawing stay shared. */
+import {installDesktopTextInput} from './desktop-text-input';
+import {readClipboardContent,type ClipboardContent} from './clipboard';
+import {partClipboardToken} from './clipboard-transfer';
+
+export async function desktopPasteContent(eventContent:ClipboardContent):Promise<ClipboardContent>{
+  if(eventContent.files.length||partClipboardToken(eventContent.token,eventContent.html))return eventContent;
+  try{
+    const content=await readClipboardContent();
+    return content.files.length||!eventContent.text&&!eventContent.html?content:eventContent;
+  }catch(error){
+    if(eventContent.text||eventContent.html)return eventContent;
+    throw error;
+  }
+}
+type NativeApi={
+  core:{invoke<T>(command:string,args?:Record<string,unknown>):Promise<T>};
+  event:{listen<T>(event:string,callback:(event:{payload:T})=>void):Promise<()=>void>};
+};
+function native():NativeApi{
+  const api=(window as Window&{__TAURI__?:NativeApi}).__TAURI__;
+  if(!api)throw Error('The desktop host is unavailable');
+  return api;
+}
+export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;report:(error:unknown)=>void}){
+  const api=native();let closing=false;
+  await api.event.listen('desktop-close-requested',()=>{
+    if(closing)return;closing=true;
+    void options.canClose().then(approved=>approved&&api.core.invoke('desktop_close'))
+      .catch(options.report).finally(()=>{closing=false;});
+  });
+  const info=await api.core.invoke<{platform:string}>('desktop_ready');
+  if(info.platform==='linux')installDesktopTextInput(document,options.report);
+  options.ready();
+}

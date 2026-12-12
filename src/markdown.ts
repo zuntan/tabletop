@@ -50,6 +50,16 @@ markdown.renderer.rules.link_close = (tokens, index) => {
 };
 export function renderMarkdown(source: string): string { return markdown.render(source); }
 
+/** Keep the form control for interaction; paint the mark without positioned pseudo-elements.
+ * WebKit mispaints positioned HTML inside transformed SVG foreignObjects.
+ */
+export function styleMarkdownTasks(content: HTMLElement, color = getComputedStyle(content).color) {
+  if (!content.querySelector('[data-markdown-task]')) return;
+  const stroke = color.replace(/[&"<>]/g, char => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' }[char]!));
+  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 12 L10 18 L20 5" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  content.style.setProperty('--task-check-image', `url("data:image/svg+xml,${encodeURIComponent(mark)}")`);
+}
+
 export function toggleMarkdownTask(source: string, index: number): string {
   const tasks = markdown.parse(source, {}).filter(token => token.meta?.taskLine !== undefined);
   const lineNumber = tasks[index]?.meta?.taskLine;
@@ -68,6 +78,7 @@ export function drawMarkdown(group: SVGGElement, object: DeskObject) {
   content.style.borderRadius = `${Math.min(object.cornerRadius, object.width / 2, object.height / 2)}px`;
   // Only parser-generated HTML is inserted; images resolve separately in image contexts.
   content.innerHTML = renderMarkdown(object.text);
+  styleMarkdownTasks(content, object.textColor);
   hydrateMarkdownImages(content);
   content.querySelectorAll<HTMLInputElement>('[data-markdown-task]').forEach(input => { input.disabled = false; });
   foreign.append(content); group.append(foreign);

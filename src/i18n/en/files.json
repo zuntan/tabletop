@@ -66,5 +66,10 @@
   "fileBusy": "A file operation is in progress",
   "loadComplete": "Loaded",
   "renderTimeout": "The diagrams did not finish rendering in time",
-  "changedPdf": "PDF display stopped because the desk changed"
+  "changedPdf": "PDF display stopped because the desk changed",
+  "desktopReady": "Desktop Edition",
+  "desktopCloseBusy": "Finish editing before closing the application",
+  "desktopCloseMessage": "Close the application? There are unsaved changes.",
+  "desktopDiscardClose": "Close without saving",
+  "fileAccessUnavailable": "File operations are unavailable on this connection"
 }

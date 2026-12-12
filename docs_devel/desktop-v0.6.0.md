@@ -39,3 +39,31 @@
 Ubuntu 24.04。GTK3・WebKitGTK実行ライブラリは既存。ビルド用のlibwebkit2gtk-4.1-dev（依存libjavascriptcoregtk-4.1-dev）、librsvg2-dev、WebKitWebDriver用webkit2gtk-driverが不足。
 
 追加の理由・影響を事前報告し、ユーザーのOKを受けた。aptシミュレーションは4追加、既存パッケージの更新・削除なし。sudoパスワードが必要なためユーザーへコマンド実行を依頼。ユーザーの追加完了後、WebKitGTK 2.52.6、librsvg 2.58.0、/usr/bin/WebKitWebDriverを確認。GPU・IME・OS設定の変更は行っていない。
+
+## A2：Tauri起動基盤と実画面検証
+
+Tauri 2.13.0 / tauri-build 2.8.0を公式API資料で確認し固定。src-tauriに任意のdesktop機能を設け、GUIなし構成をビルドできるようにした。Rust --mcpはGUI初期化前に分岐する仮入口であり、この段階のMCPサービスは未実装。版は作業ブランチ内で0.6.0へ更新。通常版・Pages版とは別のdist-desktopを、同じmain.tsと描画コードから生成する。
+
+旧試作からLinux標準入力のUndo補完と画像貼付補完だけを移植。接続ファイル・Nodeアダプター・仮タブ・古いbridgeは移植しない。ネイティブファイル処理はEで実装するため、現在は通常保存を拒否し、ブラウザ用ダウンロードも画面・処理の両方で無効化する。未保存状態を誤って消さない。
+
+実WebViewのスクリーンショットでチェックボックスがカード外へ描画されることを確認。画素検査でchecked ink=0を再現した後、旧試作のstatic配置＋SVG背景方式を選択移植。カード・プレビュー・画像書出しを共通の描画方式へ揃えた。
+
+検証結果：
+- GUIなしcargo checkとGUIのcargo build：成功。Cargo.lockで依存を固定。
+- デスクトップ画面と通常ブラウザ画面のビルド：成功。
+- 単体491件、ブラウザMarkdown/保存/要求処理4件：成功。
+- 実WebKitGTK 2.52.6 / wry 0.58.2、Waylandで起動・撮影。ネイティブテスト自身が空の窓とループバックWebDriverを作成し、終了処理まで管理する。
+- 日本語/英語描画、標準入力Undo/Redo、文書Undo/Redo：成功。実IME変換の全動作を保証する結果ではない。
+- チェックボックスの実画素検査：修正前失敗、修正後成功。スクリーンショット目視でも位置正常。
+- ブラウザダウンロードの拒否後にも未保存の終了モーダルが出ることとキャンセルを確認。
+- 開発用4パッケージはユーザーが導入し、存在・版を確認済み。
+- 師匠Astra 6.3の再レビュー：前回指摘解消、追加指摘0件。
+
+ログ：/tmp/v060-a2-{rust-build,rust-rebuild,frontend-build,browser-build,browser-e2e,final-unit}.log、/tmp/v060-native-checkbox-{before,after}.log。画像：/tmp/v060-native-lifecycle.png。
+
+現在は1机の起動基盤。複数机、Rust MCPサービス、接続承認・机割当、ネイティブ保存、設定のOSモーダル窓は次の制作段階。Windowsの実行・GUIなしビルドの共有ライブラリ依存・外部クリップボードのネイティブ経路はこの段階では未確認。
+
+参考資料：
+- https://docs.rs/tauri/2.13.0/tauri/
+- https://docs.rs/tauri-build/2.8.0/tauri_build/
+- https://v2.tauri.app/develop/tests/webdriver/

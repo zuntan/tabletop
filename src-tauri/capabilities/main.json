@@ -1,0 +1,6 @@
+{
+  "identifier": "main-editor",
+  "description": "Local editor lifecycle only; auxiliary and remote content do not inherit this capability.",
+  "windows": ["main"],
+  "permissions": ["core:default", "allow-desktop-ready", "allow-desktop-close"]
+}

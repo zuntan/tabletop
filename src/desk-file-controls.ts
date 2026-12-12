@@ -13,8 +13,10 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean}={}) {
   const save = document.createElement('button');
+  const downloadAllowed=capabilities.download!==false;
+  save.disabled=!downloadAllowed;
   save.id = 'download-desk'; headerIcon(save, 'save', t('files:save'));
   const load = document.createElement('button');
   load.id = 'upload-desk'; headerIcon(load, 'load', t('files:uploadShort'));
@@ -113,6 +115,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(action==='link'&&canLoad())addDeskLink?.(entry.path,entry.name||entry.path);
   };
   async function saveDownload(forSwitch=false){
+    if(!downloadAllowed)throw new Error(t('files:fileAccessUnavailable'));
     if(saving)throw new Error(t('files:savingBusy'));
     if(!forSwitch&&(normalBusy||loading))throw new Error(t('files:fileBusy'));
     saving=true;save.disabled=true;
@@ -127,7 +130,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
       desk.markSaved(revision);
       report(t('files:downloaded', { revision }));
       return revision;
-    } finally { saving=false;save.disabled = false; }
+    } finally { saving=false;save.disabled = !downloadAllowed; }
   }
   save.addEventListener('click', async () => {
     menu.hidePopover();

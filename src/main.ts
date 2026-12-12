@@ -37,8 +37,10 @@ import {createPinNavigation,pinNeighbours,pinRoot} from './pin-navigation';
 import {createLineInput} from './line-input';
 import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './ruler-layout';
 import {drawRuler} from './ruler-drawing';
-import {pagesMode} from './runtime-mode';
-import {pagesFileRequest} from './pages-desk';
+import {pagesMode,desktopMode} from './runtime-mode';
+import {createFileHost} from './file-host';
+import {desktopPasteContent,startDesktopHost} from './desktop-host';
+import './desktop-mode.css';
 import './pages-mode.css';
 import {createOriginGuides} from './origin-guides';
 import {partClipboardToken,clipboardTransferSchema} from './clipboard-transfer';
@@ -53,7 +55,7 @@ import { createCutoutControls } from './cutout-controls';
 import { drawCutout } from './cutout-drawing';
 import { cutoutTarget, cutoutSourceObject } from './logical-cutout';
 import { BhDeletion, bhDeleteControls, DELETE_MODES, type DeleteMode } from './bh-delete';
-import { confirmAction, isConfirmDialogOpen, cancelConfirmDialog } from './confirm-dialog';
+import { choiceDialog, confirmAction, isConfirmDialogOpen, cancelConfirmDialog } from './confirm-dialog';
 import { openBhPreview } from './bh-preview';
 import { rasterPointedCard } from './part-raster';
 import { pointedMove, ObjectMoveAnimator } from './object-move-animation';
@@ -152,7 +154,7 @@ configureMarkdownImages(id => { try { return desk.get(id); } catch { return unde
 const doodleEditor=createDoodleEditor((id,patch)=>{execute([{kind:'update',id,patch}]);render();},notify);
 const partClipboard = new PartClipboard();
 const app = document.querySelector<HTMLDivElement>('#app')!;
-document.documentElement.dataset.appMode=pagesMode?'pages':'desk';
+document.documentElement.dataset.appMode=desktopMode?'desktop':pagesMode?'pages':'desk';
 app.innerHTML = `
   <header><div class="brand">Tabletop <small data-i18n="shell:tagline"></small></div>
     <span id="connection" class="badge" data-i18n="shell:disconnected"></span><span id="revision">rev. 0</span>
@@ -246,7 +248,7 @@ app.innerHTML = `
 `;
 translateUi(app);
 groupToolbar(app.querySelector<HTMLElement>('nav')!);
-const sidebarControls=createSidebar(app,!pagesMode);
+const sidebarControls=createSidebar(app,!pagesMode&&!desktopMode);
 const hintToggle=app.querySelector<HTMLButtonElement>('#hint-toggle')!;
 const operationHint=app.querySelector<HTMLElement>('#operation-hint')!;
 hintToggle.onclick=()=>{
@@ -519,9 +521,9 @@ const identityControls = createDeskIdentityControls($('header'), desk,
 const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');partClipboard.clear(); render(); fitView(desk.selected()); },
   () => !busy && !gesture && !editor.isActive() && !identityControls.isEditing(),
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
-  request=>pagesMode?pagesFileRequest(request,desk.filePath??document.baseURI):recovery.fileRequest(request),
+  createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode});
 createUiThemeButton($('header'));
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -1514,10 +1516,15 @@ window.addEventListener('paste', event => {
   const data = event.clipboardData;
   const content: ClipboardContent = { text: data.getData('text/plain'), html: data.getData('text/html'),
     token: data.getData(partClipboardType), files: [...data.files] };
-  if (!content.text && !content.files.length && !partClipboardToken(content.token,content.html)) return;
+  if (!desktopMode&&!content.text&&!content.files.length&&!partClipboardToken(content.token,content.html))return;
   event.preventDefault();
   busy = true;
-  void pasteClipboard(content).catch(error => notify(uiErrorMessage(error), true))
+  const generation=desk.documentGeneration,revision=desk.revision;
+  const pasted=desktopMode?desktopPasteContent(content).then(value=>{
+    if(desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));
+    return pasteClipboard(value);
+  }):pasteClipboard(content);
+  void pasted.catch(error => notify(uiErrorMessage(error), true))
     .finally(() => { busy = false; });
 });
 
@@ -1685,7 +1692,7 @@ if(suggestedDeskName&&!desk.list().length&&!desk.settingsSnapshot().name){
 if(launchName!==null||startupParameters.has('newDeskNameAuto')){
  startupParameters.delete('newDeskName');startupParameters.delete('newDeskNameAuto');history.replaceState(null,'',location.pathname+(startupParameters.size?'?'+startupParameters.toString():'')+location.hash);
 }
-const standaloneStartup=pagesMode||startupParameters.get('connect')==='off';
+const standaloneStartup=desktopMode||pagesMode||startupParameters.get('connect')==='off';
 if(standaloneStartup){
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
   uiText($('#connection'),'messages:standalone');
@@ -1721,3 +1728,19 @@ if(pagesMode){
 
 // Update application chrome without replacing the document or reconnecting the browser.
 document.addEventListener(languageChangeEvent, () => { translateUi(app); updatePinVisibilityButton(); render(false); });
+
+// Desktop lifetime belongs to the application, independently of future MCP peers.
+if(desktopMode)void startDesktopHost({
+  ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');},
+  report:error=>notify(uiErrorMessage(error),true),
+  canClose:async()=>{
+    if(busy||gesture||editor.isActive()||identityControls.isEditing()||lineInput.isActive()||deskFiles.isBusy()||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()){
+      notify(t('files:desktopCloseBusy'),true);return false;
+    }
+    if(!desk.hasUnsavedChanges())return true;
+    const choice=await choiceDialog({title:t('files:unsavedTitle'),message:t('files:desktopCloseMessage'),cancel:'cancel',choices:[
+      {value:'discard',label:t('files:desktopDiscardClose'),danger:true},{value:'cancel',label:t('files:cancel')}
+    ]});
+    return choice==='discard';
+  }
+}).catch(error=>notify(uiErrorMessage(error),true));
