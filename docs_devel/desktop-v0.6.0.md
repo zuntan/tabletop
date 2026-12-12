@@ -67,3 +67,13 @@ Tauri 2.13.0 / tauri-build 2.8.0を公式API資料で確認し固定。src-tauri
 - https://docs.rs/tauri/2.13.0/tauri/
 - https://docs.rs/tauri-build/2.8.0/tauri_build/
 - https://v2.tauri.app/develop/tests/webdriver/
+
+## B1：Rust stdio MCPの独立した起動
+
+rmcp 3.13.0を固定し、`tabletop --mcp [--connect tcp://127.0.0.1:4318]` をGUI初期化前に処理する。`--no-default-features`でビルドするとGTK/WebKitの動的依存も外れる。GUI同梱版でも表示サーバーなしでMCPを利用可能。
+
+現在の入口は接続先確認・変更と空の机一覧の3ツールのみ。TCP接続、承認、机操作はDで追加する未実装機能であり、応答のconnectionSupported:falseと説明でも明示する。既定4318はブラウザ4317と分離し、app_connection_setはMCP自身の接続先だけを変更する。loopbackの数値IP・非ゼロポートのみ受理し、設定はメモリから永続化しない。
+
+SDKクライアントからGUIなし/GUI同梱の2ビルドで初期化・ツール一覧・接続先変更後の再取得・非loopback拒否・終了を実施。DISPLAYとWAYLAND_DISPLAYを空にして成功。一時HOMEは実行中・終了後とも空。待機VmRSSは約7MB/44MB（Linuxデバッグビルド、製品メモリの保証値ではない）。GUIなしlddはlibc/libgcc_s/ldのみ。
+
+師匠レビューで未実装なのに起動を促す案内を修正。設定後再取得と終了後の非永続化も検証に追加。ログ：/tmp/v060-b1-final-smoke.log。ソースと試験はtests/desktop-mcp.e2e.ts、Rustの接続先構文検証。

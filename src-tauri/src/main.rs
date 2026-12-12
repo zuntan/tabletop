@@ -1,25 +1,47 @@
-#![cfg_attr(all(not(debug_assertions), feature = "desktop", target_os = "windows"), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(not(debug_assertions), feature = "desktop", target_os = "windows"),
+    windows_subsystem = "windows"
+)]
 
+mod connection_target;
+mod mcp;
 #[cfg(feature = "desktop")]
 mod shell;
 
 fn main() {
-    let arguments: Vec<_> = std::env::args().skip(1).collect();
-    if arguments.iter().any(|argument| argument == "--version") {
-        println!("Tabletop {}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-    // Keep the connection-process entry ahead of all GUI initialization.
-    // The Rust MCP service is implemented in the next production step.
-    if arguments.iter().any(|argument| argument == "--mcp") {
-        eprintln!("The application connection service is not available in this development build.");
+    if let Err(error) = run() {
+        eprintln!("{error}");
         std::process::exit(2);
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    if arguments.as_slice() == ["--version"] {
+        println!("Tabletop {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    // This branch runs before Tauri initializes any window or display connection.
+    if arguments.first().map(String::as_str) == Some("--mcp") {
+        let target = match arguments.as_slice() {
+            [_] => connection_target::parse(connection_target::DEFAULT_TARGET)?,
+            [_, flag, value] if flag == "--connect" => connection_target::parse(value)?,
+            _ => return Err("Use tabletop --mcp [--connect tcp://127.0.0.1:PORT]".into()),
+        };
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(mcp::run(target));
+    }
+    if !arguments.is_empty() {
+        return Err(
+            "Unknown arguments. Use tabletop, tabletop --mcp, or tabletop --version".into(),
+        );
     }
     #[cfg(feature = "desktop")]
     shell::run();
     #[cfg(not(feature = "desktop"))]
-    {
-        eprintln!("This build has no desktop window support.");
-        std::process::exit(2);
-    }
+    return Err("This build has no desktop window support. Use --mcp".into());
+    #[allow(unreachable_code)]
+    Ok(())
 }

@@ -5,7 +5,10 @@ use tauri::{Emitter, Manager};
 struct EditorReady(AtomicBool);
 
 #[tauri::command]
-fn desktop_ready(window: tauri::WebviewWindow, ready: tauri::State<'_, EditorReady>) -> Result<Value, String> {
+fn desktop_ready(
+    window: tauri::WebviewWindow,
+    ready: tauri::State<'_, EditorReady>,
+) -> Result<Value, String> {
     if window.label() != "main" {
         return Err("Unexpected window".into());
     }
