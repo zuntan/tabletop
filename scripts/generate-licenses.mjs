@@ -45,8 +45,8 @@ for(const [location,locked] of Object.entries(lock.packages)) {
   documents.set(url,text+'\n');
   entries.push({name:pkg.name,version:pkg.version,license:selection,path:location,source:repository??locked.resolved,notice:url});
 }
-for(const required of ['OFL-1.1.txt','Apache-2.0.txt','EPL-1.0.txt','katex-notices.txt','elk-sources.txt','elk-copyrights.txt','GWT-COPYING.txt','GWT-emulation-COPYING.txt','Guava-COPYING.txt'])await read(`licenses/supplemental/${required}`);
-const supplementalNames=(await readdir(path.join(root,'licenses/supplemental'))).filter(f=>f!=='sources.json').sort();
+// Supplemental notices are reviewed inputs, not an arbitrary directory upload.
+const supplementalNames=['OFL-1.1.txt','Apache-2.0.txt','EPL-1.0.txt','katex-notices.txt','elk-sources.txt','elk-copyrights.txt','GWT-COPYING.txt','GWT-emulation-COPYING.txt','Guava-COPYING.txt','stamp-outlines.txt'].sort();
 for(const name of supplementalNames)documents.set(`generated/supplemental/${name}`,await read(`licenses/supplemental/${name}`));
 const extras=[
  {name:'Fixed stamp lettering outlines',version:'vendored',license:'OFL-1.1 / Apache-2.0',source:'https://github.com/google/fonts',notice:'generated/supplemental/stamp-outlines.txt'},

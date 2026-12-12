@@ -40,6 +40,9 @@ test('license generation is identical for LF and CRLF checkouts and repeat build
     for(const [name,text]of Object.entries(crlf))assert.ok(!text.includes('\r'),name+' must use LF');
     generate();const repeated=await files(path.join(temporary,'public/licenses'));delete repeated['tabler-icons.txt'];
     assert.deepEqual(repeated,crlf);
+    await writeFile(path.join(temporary,'licenses/supplemental/draft.txt'),'UNTRACKED_PRIVATE_DRAFT_MUST_NOT_BE_PUBLISHED');
+    generate();const withDraft=await files(path.join(temporary,'public/licenses'));delete withDraft['tabler-icons.txt'];
+    assert.deepEqual(withDraft,crlf,'unlisted supplemental files never enter generated notices or their aggregate');
     // Existing users may retain unchanged CRLF outputs after pulling .gitattributes.
     // Keep those bytes and mtimes instead of manufacturing Git status changes.
     const legacy:Record<string,string>={};

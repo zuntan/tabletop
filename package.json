@@ -16,7 +16,7 @@
     "preview:pages": "vite preview --mode pages --host 127.0.0.1",
     "wireloom:prepare": "node scripts/prepare-wireloom.mjs",
     "build:server": "node scripts/build-server.mjs",
-    "package:npm": "npm run build && npm run build:server && node scripts/prepare-npm-package.mjs && npm pack ./npm-package --pack-destination release-artifacts",
+    "package:npm": "npm run build -- --manifest && npm run build:server && node scripts/prepare-npm-package.mjs && npm pack ./npm-package --pack-destination release-artifacts",
     "check:npm": "node --import tsx scripts/check-npm-package.ts"
   },
   "dependencies": {
@@ -41,6 +41,7 @@
     "@types/qrcode": "1.5.6",
     "@types/ws": "^8.18.1",
     "playwright": "^1.58.0",
+    "tar": "8.1.7",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vite": "^7.1.0"
