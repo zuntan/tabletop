@@ -55,7 +55,9 @@ export function groupToolbar(nav: HTMLElement) {
   const fit=view.querySelector<HTMLButtonElement>('#fit')!;
   const fitControls=document.createElement('div');fitControls.id='fit-controls';
   fit.before(fitControls);fitControls.append(fit);
-  const fitWidth=document.createElement('button');fitWidth.id='fit-width';fitWidth.type='button';fitWidth.hidden=true;
+  const fitSelection=document.createElement('button');fitSelection.id='fit-selection';fitSelection.type='button';
+  iconButton(fitSelection,'⛶','選択範囲を表示');fitControls.append(fitSelection);
+  const fitWidth=document.createElement('button');fitWidth.id='fit-width';fitWidth.type='button';
   iconButton(fitWidth,'↔','横幅に合わせる');fitControls.append(fitWidth);
   for (const [id, icon, label] of [['grid-snap', '⊞', 'グリッドにスナップ'], ['label-descriptions', '☷', 'ピンの説明文を隠す']]) {
     const button = document.createElement('button');

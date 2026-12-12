@@ -6,7 +6,7 @@ const buttonIcons: Record<string, IconName> = {
   rect: 'rectangle', roundedRect: 'square-rounded', ellipse: 'circle', line: 'line', arrow: 'arrow-up-right',
   text: 'typography', image: 'photo', mermaid: 'sitemap', wireloom: 'layout-dashboard', qrcode:'qr-code', web: 'world', link: 'link', numbering: 'map-pin',
   'numbering-settings': 'map-pin', clipboard: 'clipboard', 'zoom-out': 'minus', 'zoom-in': 'plus',
-  'wayfinder-create':'arrow-up-right', fit: 'maximize', 'view-center': 'crosshair', 'grid-snap': 'grid-dots', 'label-descriptions': 'list-numbers',
+  'wayfinder-create':'arrow-up-right', fit: 'maximize', 'fit-selection':'focus-centered', 'fit-width':'arrows-horizontal', 'view-center': 'crosshair', 'grid-snap': 'grid-dots', 'label-descriptions': 'list-numbers',
   'doodle-create':'pencil', 'ruler-create':'ruler-2', 'file-create':'file-lock', 'clip-create': 'paperclip', 'delete-animated': 'x', 'cutout-create': 'scissors',
   front: 'arrow-bar-to-up', back: 'arrow-bar-to-down', 'mouse-lock': 'lock',
 };

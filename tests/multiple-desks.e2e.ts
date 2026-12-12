@@ -41,6 +41,8 @@ test('every desk tool requires a target and two live desks keep edits, bells, fi
   await raw('desk_load',a,{path:join(root,'a.tabletop'),confirm:true,expectedSessionId:beforeLoad.sessionId,expectedRevision:beforeLoad.revision});
   assert.equal((await raw('desk_get',a,{id:'same'})).text,'A2');assert.equal((await raw('desk_get',b,{id:'same'})).text,'B2');
   await raw('desk_point',a,{ids:['same']});assert.deepEqual((await raw('desk_selection',b)).aiPointing,[]);
+  await page.addStyleTag({content:'#desk-bell.tool-button,#desk-bell-options.tool-button{display:inline-flex}'});
+  await other.addStyleTag({content:'#desk-bell.tool-button,#desk-bell-options.tool-button{display:inline-flex}'});
   await page.locator('#desk-bell').click();await other.locator('#desk-bell').click();
   const bells=await Promise.all([raw('desk_bell_wait',a,{timeoutMs:0}),raw('desk_bell_wait',b,{timeoutMs:0})]);assert.ok(bells.every(r=>r.status==='bell'));assert.notEqual(bells[0].epoch,bells[1].epoch);
   // The MCP wait result can arrive before the browser's independent bell-state push.

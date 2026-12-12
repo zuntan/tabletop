@@ -8,7 +8,7 @@ test('Pages focuses saved or URL card using selection fit and shows a read-only 
  try{
   for(const [query,id] of [['','start'],['&focus=other','other']] as const){
    await page.goto(base+'/?desk=guide.tabletop'+query);await page.waitForFunction(id=>!!document.querySelector(`[data-human-selection="${id}"]`),id);
-   const initial=await page.locator('#viewport').getAttribute('transform');await page.locator('#fit').click();await page.waitForFunction(initial=>document.querySelector('#viewport')?.getAttribute('transform')===initial,initial);
+   const initial=await page.locator('#viewport').getAttribute('transform');await page.locator('#fit-selection').click();await page.waitForFunction(initial=>document.querySelector('#viewport')?.getAttribute('transform')===initial,initial);
    assert.equal(await page.locator('[data-human-selection]').count(),1);
   }
   await page.locator('#desk-menu').click();await page.getByRole('button',{name:'机の見た目…',exact:true}).click();assert.equal(await page.locator('#initial-focus-id').textContent(),'start');assert.equal(await page.locator('#initial-focus-id').evaluate(e=>e.tagName),'OUTPUT');

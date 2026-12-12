@@ -207,6 +207,7 @@ test('English editing controls and connection display preserve drafts and local 
     await page.getByRole('tab', { name: 'AI', exact: true }).click();
     await page.locator('#connection-url').fill('https://example.invalid/');
     await page.getByRole('button', { name: 'Show URL', exact: true }).click();
+    await page.addStyleTag({content:'#desk-bell.tool-button,#desk-bell-options.tool-button{display:inline-flex}'});
     await page.locator('#desk-bell-options').click();
     await page.getByRole('textbox', { name: 'Bell note', exact: true }).fill('Keep this bell draft');
     await page.getByRole('button', { name: 'Keep the note and close', exact: true }).click();

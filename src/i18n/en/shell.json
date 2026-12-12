@@ -123,7 +123,7 @@
   "handoffQr": "Connection QR for another device",
   "showHint": "Show shortcuts",
   "selected": "{{count}} selected · {{ids}}",
-  "fitSelection": "Fit\nselection",
+  "fitSelection": "Fit\nselected",
   "fitPointing": "AI pointing",
   "fitAllCaption": "All",
   "fitSelectionTitle": "Fit selection",
@@ -134,9 +134,7 @@
   "reconnecting": "Waiting to reconnect",
   "wireloomSource": "Wireloom source",
   "textSelectionHint": "Text selection: drag to select · Ctrl/⌘+A: select all · Ctrl/⌘+C: copy · Wheel: scroll vertically · Ctrl+wheel: zoom · Shift while zooming: fine zoom · Esc / click outside: exit",
-  "fitBothCaption": "Fit\nboth",
-  "fitWidthCaption": "Fit\nwidth",
-  "fitBothTitle": "Fit selected object to view",
+  "fitWidthCaption": "Width",
   "fitWidthTitle": "Fit selected object to view width",
   "touchTextSelectionHint": "Touch text selection: drag to select · Copy available · Desk panning and zoom are paused · Tap outside the card to exit"
 }

@@ -30,8 +30,8 @@ test('human fit uses selection or all, while MCP fit still uses AI pointing and 
       const actual = await camera();
       for (const key of ['x', 'y', 'zoom'] as const) assert.ok(Math.abs(actual[key] - expected[key]) < 0.001, `${key}: ${actual[key]} vs ${expected[key]}`);
     }
-    assert.equal(await page.locator('#fit').getAttribute('aria-label'), '選択した対象を縦横にフィット');
-    await page.locator('#fit').click();
+    assert.equal(await page.locator('#fit-selection').getAttribute('aria-label'), '選択範囲を表示');
+    await page.locator('#fit-selection').click();
     assert.notDeepEqual(await camera(), fittedCamera(before.objects.filter((o: { id: string }) => o.id === 'human'), size.width, size.height), 'selection focus exposes intermediate frames');
     await check(['human']);
     assert.deepEqual(await call('desk_state'), before);
@@ -41,7 +41,7 @@ test('human fit uses selection or all, while MCP fit still uses AI pointing and 
     await call('desk_point', { ids: [] });
     assert.equal((await call('desk_fit')).scope, 'all'); await check([]);
     await call('desk_select', { ids: ['human', 'memo'] });
-    await page.locator('#fit').click(); await check(['human', 'memo']);
+    await page.locator('#fit-selection').click(); await check(['human', 'memo']);
     await call('desk_select', { ids: [] });
     await call('desk_point', { ids: ['ai'] });
     assert.equal(await page.locator('#fit .tool-caption').textContent(), '全体');
@@ -56,7 +56,7 @@ test('human fit uses selection or all, while MCP fit still uses AI pointing and 
     assert.deepEqual(after.settings, before.settings);
     assert.equal(after.revision, before.revision);
     // AI camera changes refuse active human editing and must not steal input.
-    await call('desk_select', { ids: ['memo'] }); await page.locator('#fit').click(); await check(['memo']);
+    await call('desk_select', { ids: ['memo'] }); await page.locator('#fit-selection').click(); await check(['memo']);
     await page.locator('[data-id="memo"] .markdown-text').dblclick();
     const input = page.locator('[data-inline-text]'); await input.fill('Unsaved human edit');
     const editingCamera = await camera();
@@ -94,7 +94,7 @@ test('floating view controls anchor to the whole work area without lifting the c
         if (!hidden && width > 580) assert.ok(panel.x + panel.width >= workspace.x + workspace.width);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         const passesThrough = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.toolbar-view') === null,
-          { x: panel.x - 8, y: panel.y + 10 });
+          { x: panel.x + 10, y: panel.y - 8 });
         assert.equal(passesThrough, true);
         if (hidden) await page.locator('#sidebar-toggle').click();
       }

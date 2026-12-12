@@ -2,6 +2,29 @@
 
 [日本語](../release-notes.md) · [Guide](README.md)
 
+## v0.5.0
+
+This update makes long cards easier to read while keeping them enlarged.
+
+### Wheel navigation
+
+- Normally, the wheel zooms and Ctrl+wheel scrolls vertically. During mouse text selection, these roles switch: the wheel scrolls and Ctrl+wheel zooms.
+- Hold Shift during a zoom gesture for finer zoom adjustments.
+- Vertical scrolling follows smoothly and stops when Escape ends text selection or a new interaction begins.
+- The operation hint follows normal, mouse text-selection and touch text-selection modes. As before, touch text selection keeps canvas movement and zoom disabled.
+
+### Fit controls
+
+- All, Fit selected and Width are now three independent buttons with icons.
+- All shows the entire desk regardless of selection. Fit selected requires at least one selected object; Width requires exactly one.
+- Width fit centers the target horizontally and starts at its top so reading can continue down the card. Lines and callouts attached to pins use their displayed positions.
+- The bell button and the adjacent ▲ button are now hidden.
+
+### Updating
+
+- Save your desks before updating. Run `npm ci` and `npm run build`, then reopen the browser UI. There is no autosave.
+- Existing desk files and MCP APIs remain compatible.
+
 ## v0.4.0
 
 This release makes it easier for people and AI agents to refer to the same search results and text locations. It also improves recovery from listening-port conflicts when multiple agents use Tabletop.

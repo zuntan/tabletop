@@ -112,26 +112,43 @@ test('wheel roles switch in text selection across the canvas, with Shift fine zo
  }finally{await close();}
 });
 
-for(const locale of ['ja-JP','en-US'])test(`fit buttons keep their total width and width-fit starts a tall card at its top (${locale})`,{timeout:60000},async()=>{
+for(const locale of ['ja-JP','en-US'])test(`fit buttons stay independent and width-fit starts a tall card at its top (${locale})`,{timeout:60000},async()=>{
  const {page,call,close,errors}=await openTestDesk('reading-fit',undefined,undefined,locale);
  try{
   await page.emulateMedia({reducedMotion:'reduce'});
   await call('desk_execute',{operations:[{kind:'add',object:{id:'tall',type:'text',x:-300,y:1500,width:600,height:7000,text:'Read this long card.'}},{kind:'add',object:{id:'other',type:'rect',x:3000,y:0,width:500,height:400}}]});
   const widths:number[]=[];
-  assert.equal(await page.locator('#fit-controls > button').count(),2);
+  assert.equal(await page.locator('#fit-controls > button').count(),3);
   assert.equal(await page.locator('.toolbar-view > #view-center').count(),1);
   for(const ids of [[],['tall'],['tall','other'],[]]){
    await call('desk_select',{ids});widths.push((await page.locator('#fit-controls').boundingBox())!.width);
-   assert.equal(await page.locator('#fit-width').isVisible(),ids.length===1);
-   assert.ok(await page.locator('#fit').evaluate(el=>el.scrollWidth<=el.clientWidth));
-   if(ids.length===1){
-    assert.equal(await page.locator('#fit .tool-caption').textContent(),locale==='ja-JP'?'縦横\nフィット':'Fit\nboth');
-    const state=await call('desk_state'),size=await page.locator('#canvas').evaluate(el=>({width:el.clientWidth,height:el.clientHeight}));
-    const expected=fittedCamera(state.objects.filter((o:{id:string})=>o.id==='tall'),size.width,size.height,true,'width')!;
-    await page.locator('#fit-width').click();const view=await call('desk_camera_get');near(view.zoom,expected.zoom);
-    near((-view.visibleBounds.x-300)*view.zoom,50);near((1500-view.visibleBounds.y)*view.zoom,50);
-    assert.deepEqual(await call('desk_state'),state);
+   assert.equal(await page.locator('#fit-selection').isEnabled(),ids.length>0);
+   assert.equal(await page.locator('#fit-width').isEnabled(),ids.length===1);
+   for(const id of ['fit','fit-selection','fit-width']){
+    assert.equal(await page.locator(`#${id}`).isVisible(),true);
+    assert.equal(await page.locator(`#${id} .ui-icon`).isVisible(),true);
+    assert.ok(await page.locator(`#${id}`).evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
    }
+   assert.equal(await page.locator('#fit .tool-caption').textContent(),locale==='ja-JP'?'全体':'All');
+   assert.equal(await page.locator('#fit-selection .tool-caption').textContent(),locale==='ja-JP'?'選択\n範囲':'Fit\nselected');
+   assert.equal(await page.locator('#fit-width .tool-caption').textContent(),locale==='ja-JP'?'横幅':'Width');
+   const state=await call('desk_state'),size=await page.locator('#canvas').evaluate(el=>({width:el.clientWidth,height:el.clientHeight}));
+   // All always fits the entire desk, even with only one distant card selected.
+   const whole=fittedCamera(state.objects,size.width,size.height)!;
+   await page.locator('#fit').click();let view=await call('desk_camera_get');
+   near(view.zoom,whole.zoom);near(-view.visibleBounds.x*view.zoom,whole.x);near(-view.visibleBounds.y*view.zoom,whole.y);
+   if(ids.length){
+    const selected=fittedCamera(state.objects.filter((o:{id:string})=>ids.includes(o.id)),size.width,size.height)!;
+    await page.locator('#fit-selection').click();view=await call('desk_camera_get');
+    near(view.zoom,selected.zoom);near(-view.visibleBounds.x*view.zoom,selected.x);near(-view.visibleBounds.y*view.zoom,selected.y);
+   }
+   if(ids.length===1){
+    assert.equal(await page.locator('#fit-width .ui-icon').getAttribute('data-icon'),'arrows-horizontal');
+    const expected=fittedCamera(state.objects.filter((o:{id:string})=>o.id==='tall'),size.width,size.height,true,'width')!;
+    await page.locator('#fit-width').click();view=await call('desk_camera_get');near(view.zoom,expected.zoom);
+    near((-view.visibleBounds.x-300)*view.zoom,50);near((1500-view.visibleBounds.y)*view.zoom,50);
+   }
+   assert.deepEqual(await call('desk_state'),state);
   }
   assert.equal(new Set(widths).size,1);
   // Keep the widened controls usable at the supported narrow viewport.

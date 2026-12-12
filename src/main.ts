@@ -744,11 +744,13 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   alignmentPanel?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
-  const fit = $('#fit'), count=desk.selected().length, fitWidth=$<HTMLButtonElement>('#fit-width');
-  const fitTitle = count===1?'shell:fitBothTitle':count>1?'shell:fitSelectionTitle':'shell:fitAll';
-  uiAttribute(fit, 'title', fitTitle); uiAttribute(fit, 'aria-label', fitTitle);
-  uiText(fit.querySelector('.tool-caption')!,count===1?'shell:fitBothCaption':count>1?'shell:fitSelection':'shell:fitAllCaption');
-  fitWidth.hidden=count!==1;
+  const fit = $('#fit'),count=desk.selected().length,fitSelection=$<HTMLButtonElement>('#fit-selection'),fitWidth=$<HTMLButtonElement>('#fit-width');
+  uiAttribute(fit,'title','shell:fitAll');uiAttribute(fit,'aria-label','shell:fitAll');
+  uiText(fit.querySelector('.tool-caption')!,'shell:fitAllCaption');
+  fitSelection.disabled=count===0;
+  uiAttribute(fitSelection,'title','shell:fitSelectionTitle');uiAttribute(fitSelection,'aria-label','shell:fitSelectionTitle');
+  uiText(fitSelection.querySelector('.tool-caption')!,'shell:fitSelection');
+  fitWidth.disabled=count!==1;
   uiAttribute(fitWidth,'title','shell:fitWidthTitle');uiAttribute(fitWidth,'aria-label','shell:fitWidthTitle');
   uiText(fitWidth.querySelector('.tool-caption')!,'shell:fitWidthCaption');
   uiText(operationHint,textSelection.isActive()?(textSelection.blocksWheel()?'shell:touchTextSelectionHint':'shell:textSelectionHint'):'shell:operationHint');
@@ -1104,7 +1106,8 @@ function focusObjects(ids: string[],mode:'all'|'width'='all') {
   });
 }
 function focusHumanSelection() { focusObjects(desk.selected()); }
-$('#fit').onclick = () => focusObjects(desk.selected());
+$('#fit').onclick = () => focusObjects([]);
+$('#fit-selection').onclick = () => {if(desk.selected().length)focusObjects(desk.selected());};
 $('#fit-width').onclick = () => {if(desk.selected().length===1)focusObjects(desk.selected(),'width');};
 let wayfinderRun=0;
 function beginWayfinder(raw:WayfinderStartInput){

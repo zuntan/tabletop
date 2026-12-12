@@ -10,7 +10,7 @@ Normally, the wheel zooms and Ctrl+wheel scrolls vertically. Hold Shift while zo
 
 Desk zoom ranges from 1% to 800%. Below 10%, the label shows one decimal place. Zoom out, Zoom in and 100% buttons also animate. Reduced-motion settings apply zoom immediately. Pan with Space+drag or the middle mouse button.
 
-With nothing selected, All at the bottom right fits the whole desk. With two or more objects selected, Fit selection shows those objects. A single selection splits the control into Fit both and Fit width. Fit width matches the horizontal space and starts at the top of the object, leaving tall cards free to extend below the view. Center returns the view to the origin.
+Three separate buttons at the bottom right remain visible: All, Fit selected, and Width. All always fits the entire desk. Fit selected fits one or more selected objects in both dimensions. Width is available for a single selection and matches the horizontal space, starting at the top of the object while leaving tall cards free to extend below the view. Center returns the view to the origin.
 
 The top toolbar, right panel and bottom instructions each have their own collapse control. Hide them for more space and reopen them when needed.
 

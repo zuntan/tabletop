@@ -7,7 +7,9 @@ test('bounded MCP waits time out or return a bell and selected IDs while ordinar
  try{
   const sizes=await page.locator('#desk-bell,#fit,#desk-bell-options,#bell-led,#ai-activity-led').evaluateAll(elements=>elements.map(element=>({id:element.id,width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height})));
   const size=(id:string)=>sizes.find(element=>element.id===id)!;
-  assert.equal(size('desk-bell').height,size('fit').height);assert.equal(size('desk-bell-options').height,size('fit').height);
+  assert.equal(await page.locator('#desk-bell').isVisible(),false);assert.equal(await page.locator('#desk-bell-options').isVisible(),false);
+  // Retain coverage of the dormant bell protocol and note editor.
+  await page.addStyleTag({content:'#desk-bell.tool-button,#desk-bell-options.tool-button{display:inline-flex}'});
   assert.equal(size('bell-led').width,size('ai-activity-led').width);assert.equal(size('bell-led').height,size('ai-activity-led').height);
   assert.equal(await page.locator('#desk-bell-options').isDisabled(),false);
   assert.deepEqual(await page.locator('footer #bell-led,footer #ai-activity-led').evaluateAll(elements=>elements.map(e=>e.id)),['bell-led','ai-activity-led']);

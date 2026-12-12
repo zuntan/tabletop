@@ -134,9 +134,7 @@
   "reconnecting": "AI再接続待ち",
   "wireloomSource": "Wireloomソース",
   "textSelectionHint": "文字選択中：ドラッグで範囲選択 · Ctrl/⌘＋A：全文選択 · Ctrl/⌘＋C：コピー · ホイール：上下移動 · Ctrl＋ホイール：ズーム · ズーム時Shift：微調整 · Esc / カード外クリック：終了",
-  "fitBothCaption": "縦横\nフィット",
-  "fitWidthCaption": "横幅\nフィット",
-  "fitBothTitle": "選択した対象を縦横にフィット",
+  "fitWidthCaption": "横幅",
   "fitWidthTitle": "選択した対象の横幅にフィット",
   "touchTextSelectionHint": "タッチ文字選択中：ドラッグで範囲選択 · コピー可 · 机の移動・ズームは停止中 · カード外をタップして終了"
 }
