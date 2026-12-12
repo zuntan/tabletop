@@ -4,9 +4,9 @@
 
 この手順は、Tabletopを自分のPCに配置し、AIエージェントから使い始めるためのものです。v0.5.1を対象にしています。ブラウザだけで使う公開Pages版には、このインストールは不要です。
 
-## npm版の導入（v0.5.1で提供予定）
+## npm版の導入
 
-公開前のため、現時点ではnpmレジストリから取得できません。公開後は、Node.js 22.12以降とnpmを用意し、MCP設定を次のように登録できます。利用者側の `npm ci` とビルドは不要です。
+[npmで公開しているビルド済みパッケージ](https://www.npmjs.com/package/@zuntan/tabletop)を利用できます。Node.js 22.12以降とnpmを用意し、MCP設定を次のように登録してください。利用者側の `npm ci` とビルドは不要です。
 
 ```json
 {
@@ -38,12 +38,12 @@ Tabletopはローカルで動作し、机の内容はブラウザのタブ内に
 
 GitHub Releaseから導入する場合は、添付された **tabletop-バージョン.zip** を取得して展開します。この配布ZIPには、Aboutで表示するリリース元のコミット情報が含まれます。同梱の `.sha256` ファイルでZIPを照合できます。GitHub自動生成の「Source code」には、この追加情報は含まれません。
 
-Gitで入手する場合は、リポジトリをcloneします。特定のリリース版を使う場合は、そのタグ（例：`v0.5.1`）をチェックアウトしてからインストール・ビルドします。
+Gitで入手する場合は、リポジトリをcloneし、公開済みのリリースタグをチェックアウトしてからインストール・ビルドします。以下はソース配布済みの `v0.5.0` の例です。npm版 `0.5.1` は上記の方法で導入できます。
 
 ```sh
 git clone https://github.com/zuntan/tabletop.git
 cd tabletop
-git checkout v0.5.1
+git checkout v0.5.0
 node --version
 npm ci
 npm run build
@@ -187,7 +187,7 @@ MCPサーバーが止まっても、開いている机のタブは編集やダ�
 
 ```sh
 git fetch --tags
-git checkout v0.5.1
+git checkout v0.5.0
 npm ci
 npm run build
 ```

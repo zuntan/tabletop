@@ -6,9 +6,9 @@ These steps install Tabletop on your PC for use through an AI agent. The public 
 
 These instructions cover v0.5.1.
 
-## npm installation (planned for v0.5.1)
+## npm installation
 
-The package is not published yet. After publication, install Node.js 22.12 or later with npm and register this stdio MCP server. No source checkout, `npm ci`, or build step is required:
+Use the [prebuilt package published on npm](https://www.npmjs.com/package/@zuntan/tabletop). Install Node.js 22.12 or later with npm and register this stdio MCP server. No source checkout, `npm ci`, or build step is required:
 
 ```json
 {
@@ -40,12 +40,12 @@ Tabletop runs locally and keeps desk contents in the browser tab. Data sent to o
 
 For a release, download and extract the attached **tabletop-VERSION.zip** from GitHub Releases. It includes the release commit information shown in About. Use the accompanying `.sha256` file to check the ZIP. GitHub's automatically generated “Source code” archive does not contain this extra provenance file.
 
-For Git, clone the repository and select the release tag before installing and building:
+For Git, clone the repository and select a published release tag before installing and building. The example below uses the existing source release `v0.5.0`. Install npm version `0.5.1` using the instructions above:
 
 ```sh
 git clone https://github.com/zuntan/tabletop.git
 cd tabletop
-git checkout v0.5.1
+git checkout v0.5.0
 node --version
 npm ci
 npm run build
@@ -177,7 +177,7 @@ Save all desks and stop the relevant Tabletop MCP server first. For a Git instal
 
 ```sh
 git fetch --tags
-git checkout v0.5.1
+git checkout v0.5.0
 npm ci
 npm run build
 ```
