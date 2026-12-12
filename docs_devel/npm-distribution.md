@@ -54,3 +54,7 @@ check:npmは一時ディレクトリへtarballをインストールし、npm exe
 - Aboutの19a6486は未コミット作業をビルドした時点の基点コミット。公開用成果物は最終コミット後に作り直す。
 - 最終ログ：/tmp/tabletop-npm-final-{pack,check}.log。画面：tmp/npm-package-check/installed.png。
 - npm login/publish、GitHubへのpush、リリース公開は行っていない。
+
+## コミット状況
+
+実装・導入手順・検証スクリプト・CIはfe1b53eへコミット済み。机の実装済みカードへチェックを付け、保存した。push・CI実行・npm公開は未実施。公開用tarballは最終ソースのコミット後に再生成し、版・コミット情報・動作を改めて確認する。
