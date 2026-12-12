@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {once} from 'node:events';
+import {setTimeout as delay} from 'node:timers/promises';
 import {createServer} from 'node:http';
 import {WebSocket} from 'ws';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
@@ -128,7 +129,16 @@ NetworkAccess.prototype.setPort=function(port){
   // Seed a valid, unused ticket at the real gate without completing a pairing.
   probe=new WebSocket(`${origin.replace('http:','ws:')}/bridge?token=${ticket}`,{origin});
   await once(probe,'open');const closed=once(probe,'close');probe.close();await closed;
-  const first=await server.raw('desk_port_set',{port:target,confirm:true});assert.equal(first.isError,true);
+  // The client's close event can precede server-side admission cleanup.
+  // Retry only the pre-mutation activity guard, never a bind/recovery result.
+  const deadline=Date.now()+3_000;
+  let first=await server.raw('desk_port_set',{port:target,confirm:true});
+  const admissionPending=()=>first.isError===true&&(first.content as {text?:string}[]).some(item=>item.text==='Connection activity is in progress');
+  while(admissionPending()&&Date.now()<deadline){
+   await delay(10);first=await server.raw('desk_port_set',{port:target,confirm:true});
+  }
+  assert.equal(first.isError,true);
+  assert.match(JSON.stringify(first.content),/Port change and rollback failed/);
   assert.equal((await server.call('desk_connection_info')).network.listening,false);
   const second=await server.raw('desk_port_set',{port:target,confirm:true});assert.equal(second.isError,true);
   assert.equal((await server.call('desk_connection_info')).port,target);
