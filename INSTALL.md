@@ -38,12 +38,12 @@ Tabletopはローカルで動作し、机の内容はブラウザのタブ内に
 
 GitHub Releaseから導入する場合は、添付された **tabletop-バージョン.zip** を取得して展開します。この配布ZIPには、Aboutで表示するリリース元のコミット情報が含まれます。同梱の `.sha256` ファイルでZIPを照合できます。GitHub自動生成の「Source code」には、この追加情報は含まれません。
 
-Gitで入手する場合は、リポジトリをcloneし、公開済みのリリースタグをチェックアウトしてからインストール・ビルドします。以下はソース配布済みの `v0.5.0` の例です。npm版 `0.5.1` は上記の方法で導入できます。
+Gitで入手する場合は、リポジトリをcloneし、公開済みのリリースタグをチェックアウトしてからインストール・ビルドします。以下は `v0.5.1` の例です。npm版は上記の方法で、ソースを取得せずに導入できます。
 
 ```sh
 git clone https://github.com/zuntan/tabletop.git
 cd tabletop
-git checkout v0.5.0
+git checkout v0.5.1
 node --version
 npm ci
 npm run build
@@ -187,7 +187,7 @@ MCPサーバーが止まっても、開いている机のタブは編集やダ�
 
 ```sh
 git fetch --tags
-git checkout v0.5.0
+git checkout v0.5.1
 npm ci
 npm run build
 ```

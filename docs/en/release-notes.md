@@ -2,6 +2,22 @@
 
 [日本語](../release-notes.md) · [Guide](README.md)
 
+## v0.5.1
+
+The Browser Edition (with MCP) is now available as a prebuilt npm package.
+
+### Install from npm
+
+- The package is [`@zuntan/tabletop`](https://www.npmjs.com/package/@zuntan/tabletop). With Node.js 22.12 or later and npm installed, no source checkout, `npm ci`, or build step is needed.
+- Register `npx` as the MCP command with arguments `-y @zuntan/tabletop@0.5.1`. For a permanent installation, run `npm install -g @zuntan/tabletop@0.5.1` and use the `tabletop-browser` command.
+- The package includes the browser UI, MCP server, verified runtime dependencies, help, artwork and license notices. The first download needs network access. Node.js and a browser are not bundled.
+- Source ZIP installation remains available. See the [installation guide](../../INSTALL_en.md) for details.
+
+### Updating
+
+- Save your desks and stop the affected MCP server first. Change the pinned npm version or reinstall the package, then restart MCP and reopen the browser UI. There is no autosave.
+- UI behavior, MCP APIs, authentication and desk-file compatibility are unchanged from v0.5.0.
+
 ## v0.5.0
 
 This update makes long cards easier to read while keeping them enlarged.

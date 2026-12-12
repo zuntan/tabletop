@@ -40,12 +40,12 @@ Tabletop runs locally and keeps desk contents in the browser tab. Data sent to o
 
 For a release, download and extract the attached **tabletop-VERSION.zip** from GitHub Releases. It includes the release commit information shown in About. Use the accompanying `.sha256` file to check the ZIP. GitHub's automatically generated “Source code” archive does not contain this extra provenance file.
 
-For Git, clone the repository and select a published release tag before installing and building. The example below uses the existing source release `v0.5.0`. Install npm version `0.5.1` using the instructions above:
+For Git, clone the repository and select a published release tag before installing and building. The example below uses `v0.5.1`. Use the npm instructions above to install without a source checkout:
 
 ```sh
 git clone https://github.com/zuntan/tabletop.git
 cd tabletop
-git checkout v0.5.0
+git checkout v0.5.1
 node --version
 npm ci
 npm run build
@@ -177,7 +177,7 @@ Save all desks and stop the relevant Tabletop MCP server first. For a Git instal
 
 ```sh
 git fetch --tags
-git checkout v0.5.0
+git checkout v0.5.1
 npm ci
 npm run build
 ```
