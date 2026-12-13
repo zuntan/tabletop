@@ -40,10 +40,13 @@ document.documentElement.dataset.appMode='desktop';document.documentElement.data
 const app=document.querySelector<HTMLElement>('#app')!;
 const bar=document.createElement('div');bar.id='floating-panel-heading';
 const title=document.createElement('span');bar.append(title);
-const placement=document.createElement('select');placement.id='floating-panel-placement';placement.setAttribute('aria-label',t('desktop:dock'));
-const floatingOption=new Option(t('desktop:float'),'float');placement.append(floatingOption);
-for(const edge of role==='tools'?['top','bottom','left','right']:['left','right'])placement.append(new Option(t(`desktop:${edge}` as 'desktop:left'),edge));
-placement.value='float';bar.append(placement);
+const placement=document.createElement('button');placement.type='button';placement.id='floating-panel-placement';placement.setAttribute('aria-label',t('desktop:dock'));placement.setAttribute('aria-haspopup','menu');placement.setAttribute('aria-expanded','false');
+const placementMenu=document.createElement('div');placementMenu.id='floating-panel-menu';placementMenu.popover='auto';placementMenu.setAttribute('role','menu');
+placement.textContent=t('desktop:float')+' ▾';placement.popoverTargetElement=placementMenu;
+for(const edge of role==='tools'?['top','bottom','left','right']:['left','right']){const button=document.createElement('button');button.type='button';button.dataset.dockEdge=edge;button.setAttribute('role','menuitem');button.textContent=t(`desktop:${edge}` as 'desktop:left');button.onclick=()=>{placementMenu.hidePopover();void close(edge);};placementMenu.append(button);}
+placementMenu.addEventListener('toggle',()=>placement.setAttribute('aria-expanded',String(placementMenu.matches(':popover-open'))));
+placement.addEventListener('click',()=>{const rect=placement.getBoundingClientRect();placementMenu.style.left=`${Math.max(4,rect.right-156)}px`;placementMenu.style.top=`${rect.bottom+2}px`;});
+bar.append(placement);app.append(placementMenu);
 const body=document.createElement('div');body.id='floating-panel-body';
 const status=document.createElement('p');status.id='floating-panel-status';status.setAttribute('role','status');app.append(bar,body,status);
 const discard=document.createElement('button');discard.id='floating-discard';discard.type='button';discard.textContent=t('desktop:discardInput');discard.hidden=true;app.append(discard);
@@ -240,7 +243,7 @@ discard.onclick=()=>{void (async()=>{
  })().catch(report);};
 for(const event of ['input','change','focusout'])body.addEventListener(event,e=>{if(discarding)e.stopImmediatePropagation();},true);
 
-placement.onchange=()=>{if(placement.value!=='float')void close(placement.value);placement.value='float';};
+
 async function connect(){
 await api.event.listen<PanelPacket>('desktop-panel-state',event=>{try{accept(event.payload);}catch(error){report(error);}});
 await api.event.listen<{id:string;result:{ok:boolean;error?:string;state?:PanelPacket;value?:unknown}}>('desktop-panel-reply',event=>{

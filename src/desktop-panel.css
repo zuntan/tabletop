@@ -19,3 +19,7 @@ html[data-panel-window=tools] #series-panel {display:none!important;}
 html[data-panel-window] [popover] {max-width:calc(100vw - 8px);max-height:calc(100dvh - 8px);overflow:auto;}
 html[data-panel-window] #sidebar-toggle {display:none!important;}
 html[data-panel-window] #cutout-status {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0;font-size:11px;}
+
+#floating-panel-menu {position:fixed;inset:auto;margin:0;padding:4px;width:156px;border:1px solid var(--ui-border,#cbd5e1);border-radius:6px;background:var(--ui-panel,#fff);box-shadow:0 4px 12px #0002;}
+#floating-panel-menu button {display:block;width:100%;padding:6px 10px;border:0;background:transparent;text-align:left;font-size:12px;}
+#floating-panel-menu button:hover,#floating-panel-menu button:focus-visible {background:var(--ui-hover,#e2e8f0);}

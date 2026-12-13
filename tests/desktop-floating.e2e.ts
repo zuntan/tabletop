@@ -78,7 +78,11 @@ test('floating views share one owner, edit, search, align and return to docks',{
   assert.ok(await js("return document.querySelector('#properties [name=text]').value.endsWith(' IME');"));
   // A normal close uses the panel's own close request, committing drafts before returning to its previous edge.
   await at('inspector');
-  await js("const select=document.querySelector('#floating-panel-placement');select.value='left';select.dispatchEvent(new Event('change'));return true;");
+  const position=await js("const rect=document.querySelector('#floating-panel-placement').getBoundingClientRect();return {x:(rect.x+rect.width/2)*devicePixelRatio,y:(rect.y+rect.height/2)*devicePixelRatio};");
+  await wd(`/session/${session}/actions`,{actions:[{type:'pointer',id:'dock-mouse',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',origin:'viewport',x:Math.round(position.x),y:Math.round(position.y)},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]}]});
+  await until("return document.querySelector('#floating-panel-menu').matches(':popover-open');");
+  assert.equal(await js("return document.querySelectorAll('#floating-panel-menu [data-dock-edge]').length;"),2);
+  await click('#floating-panel-menu [data-dock-edge=left]');
   await at('main');await until("return !document.querySelector('[data-panel=inspector]').hidden&&document.querySelector('[data-panel=inspector]').dataset.edge==='left';");
   assert.equal((await wd(`/session/${session}/window/handles`)).length,4);
   assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
