@@ -5,9 +5,9 @@ html[data-app-mode="desktop"] #app { grid-template-rows:auto auto minmax(0,1fr) 
 html[data-app-mode="desktop"] #app.topbar-collapsed { grid-template-rows:32px minmax(0,1fr) 32px auto; }
 #desk-tabs { display:flex;align-items:stretch;gap:4px;min-width:0;padding:2px 8px;background:var(--ui-bg,#f1f5f9);border-top:1px solid var(--ui-border,#cbd5e1); }
 #desk-tab-list { display:flex;gap:3px;min-width:0;overflow-x:auto;scrollbar-width:thin; }
-.desk-tab { display:flex;flex:none;max-width:240px;min-width:70px;border:1px solid var(--ui-border,#cbd5e1);border-radius:5px 5px 0 0; }
+.desk-tab { display:flex;flex:none;max-width:240px;min-width:70px;border:1px solid var(--ui-border,#cbd5e1);border-radius:0 0 5px 5px; }
 #desk-tabs button { border:0;border-radius:3px;padding:3px 7px;font-size:12px;background:transparent; }
-#desk-tabs .desk-tab-select { overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;text-align:left; }
-#desk-tabs .desk-tab-close { display:flex;align-items:center;flex:none;padding:3px; }
+#desk-tabs .desk-tab-select { overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;text-align:left;border-radius:0 0 0 4px; }
+#desk-tabs .desk-tab-close { display:flex;align-items:center;flex:none;padding:3px;border-radius:0 0 4px 0; }
 #desk-tabs .active { border-color:#60a5fa;background:var(--ui-active,#dbeafe); }
 #desk-tab-new { display:flex;align-items:center;justify-content:center;flex:none;width:28px; }
