@@ -12,7 +12,7 @@ type Mode='continuous'|'free';
 export function createLineInput(canvas:SVGSVGElement,viewport:SVGGElement,button:HTMLButtonElement,desk:Desk,
  world:(event:PointerEvent)=>Point,zoom:()=>number,appearance:()=>Partial<DeskObject>,refresh:()=>void,canStart:()=>boolean,report:(text:string,error?:boolean)=>void,snapScene:()=>DeskObject[]=()=>desk.snapshot()){
  const wrap=document.createElement('span');wrap.className='line-input-tools';button.before(wrap);wrap.append(button);
- const trigger=document.createElement('button');trigger.type='button';trigger.id='line-input-open';trigger.textContent='▾';uiAttribute(trigger,'title','actions:lineInput');uiAttribute(trigger,'aria-label','actions:lineInput');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');wrap.append(trigger);
+ const trigger=document.createElement('button');trigger.type='button';trigger.id='line-input-open';trigger.append(createIcon('chevron-down',12));uiAttribute(trigger,'title','actions:lineInput');uiAttribute(trigger,'aria-label','actions:lineInput');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');wrap.append(trigger);
  const menu=document.createElement('div');menu.id='line-input-menu';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','actions:lineInput');document.body.append(menu);trigger.popoverTargetElement=menu;
  const layer=svg('g',{'pointer-events':'none','aria-hidden':'true','data-line-input-preview':''});viewport.append(layer);
  let mode:Mode|null=null,tail:LinePoint|undefined,origin:LinePoint|undefined,created:string[]=[],revision=0,generation='',pointer:number|undefined,stroke:Point[]=[],strokeZoom=1,space=false;

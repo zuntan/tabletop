@@ -1,6 +1,6 @@
 html[data-panel-window] #app {display:flex;flex-direction:column;height:100dvh;min-height:0;gap:0;}
 #floating-panel-heading {display:flex;align-items:center;justify-content:space-between;gap:4px;flex:none;height:28px;padding:2px 4px;background:var(--ui-bg,#f1f5f9);border-bottom:1px solid var(--ui-border,#cbd5e1);font-size:11px;}
-#floating-panel-placement {font-size:11px;max-width:160px;padding:1px;}
+#floating-panel-placement {display:inline-flex;align-items:center;gap:4px;font-size:11px;max-width:160px;padding:1px;}
 #floating-panel-body {flex:1;min-height:0;overflow:auto;padding:4px;background:var(--ui-panel,#fff);}
 #floating-panel-status {flex:none;font-size:11px;color:#b91c1c;margin:0;padding:2px 4px;overflow-wrap:anywhere;}
 html[data-panel-window] #sidebar {height:100%;border:0;}

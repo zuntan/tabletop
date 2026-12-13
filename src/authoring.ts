@@ -1,3 +1,4 @@
+import {createIcon} from './icons';
 import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
@@ -97,11 +98,11 @@ export function createAuthoring(desk: ControlDesk, toolbar: HTMLElement, panel: 
     apply([{ kind: 'series_update', id: chosen, patch: { thread: { enabled: true, visible: !(thread.enabled && thread.visible) } } }]);
   };
   function series() { return desk.settingsSnapshot().series.find(item => item.id === chosen)!; }
-  const trigger = document.createElement('button'); trigger.id = 'pin-series-menu'; trigger.type = 'button'; trigger.textContent = '▾';
+  const trigger = document.createElement('button'); trigger.id = 'pin-series-menu'; trigger.type = 'button'; trigger.append(createIcon('chevron-down',12));
   uiAttribute(trigger, 'aria-label', 'authoring:target'); uiAttribute(trigger, 'title', 'authoring:targetTitle');
   const popup = document.createElement('div'); popup.id = 'pin-series-palette'; popup.popover = 'auto'; popup.className = 'number-preset-palette';
   popup.setAttribute('role', 'dialog'); uiAttribute(popup, 'aria-label', 'authoring:target');
-  document.body.append(popup); button.after(trigger); trigger.popoverTargetElement = popup;
+  document.body.append(popup); const split=document.createElement('span');split.className='pin-series-tools';button.before(split);split.append(button,trigger);trigger.popoverTargetElement = popup;
   const hide = () => { if (popup.matches(':popover-open')) popup.hidePopover(); };
   function selectedSeries() {
     const ids = new Set(desk.selected().map(id => desk.get(id)).filter(object => object.type === 'label').map(object => object.seriesId!));

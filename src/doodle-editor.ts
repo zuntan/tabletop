@@ -30,7 +30,7 @@ export function createDoodleEditor(commit:(id:string,patch:Partial<DeskObject>)=
   sizeSlots.forEach((value,i)=>{
     const wrap=document.createElement('span');wrap.className='doodle-size-slot';
     const choose=document.createElement('button');choose.type='button';choose.dataset.doodleSizeSlot=String(i);choose.onclick=()=>{sizeIndex=i;size=sizeSlots[i];sync();};
-    const arrow=document.createElement('button');arrow.type='button';arrow.textContent='▾';arrow.className='doodle-size-arrow';arrow.setAttribute('aria-label',t('doodle:sizeChange', { number: i + 1 }));
+    const arrow=document.createElement('button');arrow.type='button';arrow.append(createIcon('chevron-down',12));arrow.className='doodle-size-arrow';arrow.setAttribute('aria-label',t('doodle:sizeChange', { number: i + 1 }));
     const menu=document.createElement('div');menu.className='doodle-size-menu';menu.popover='auto';menu.setAttribute('aria-label',t('doodle:sizeChoices', { number: i + 1 }));arrow.popoverTargetElement=menu;
     for(const n of [2,4,8,16,32,64]){const item=document.createElement('button');item.type='button';item.textContent=String(n);item.dataset.doodleSizeChoice=String(n);item.onclick=()=>{sizeSlots[i]=n;sizeIndex=i;size=n;menu.hidePopover();sync();};menu.append(item);}
     menu.addEventListener('toggle',()=>{if(menu.matches(':popover-open')){const r=wrap.getBoundingClientRect();menu.style.left=`${Math.max(8,Math.min(r.left,innerWidth-menu.offsetWidth-8))}px`;menu.style.top=`${Math.max(8,Math.min(r.bottom+4,innerHeight-menu.offsetHeight-8))}px`;}});

@@ -133,3 +133,5 @@ nav { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding-top: 6px;
 .clip-anchor-choices button { padding:4px; }
 /* Keep the workspace height stable when localized labels use different font metrics. */
 #authoring-tools label > span[data-i18n], .format-control > small { line-height: 15px; }
+
+.pin-series-tools { display:inline-flex;align-items:stretch;gap:0; }

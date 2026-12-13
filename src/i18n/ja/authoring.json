@@ -1,8 +1,8 @@
 {
   "width": "線幅",
   "series": "ピンシリーズ",
-  "opacity": "塗り透過（%）",
-  "opacityLabel": "新規と選択対象の塗り透過（%）",
+  "opacity": "塗り透過(%)",
+  "opacityLabel": "新規と選択対象の塗り透過(%)",
   "name": "名前",
   "visibility": "表示",
   "format": "書式",

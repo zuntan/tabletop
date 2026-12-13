@@ -1,3 +1,4 @@
+import {createIcon} from './icons';
 import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
@@ -17,7 +18,7 @@ export function createFormatControls(desk: ControlDesk & {execute?:Desk['execute
   let lastDefaults = '';
   const block = document.createElement('div'); block.className = 'format-control';
   const caption = document.createElement('small'); uiText(caption, 'paint:format');
-  const trigger = document.createElement('button'); trigger.id = 'format-open'; trigger.type = 'button'; trigger.textContent = '▾'; uiAttribute(trigger, 'title', 'paint:slotsTitle'); uiAttribute(trigger, 'aria-label', 'paint:openSlots');
+  const trigger = document.createElement('button'); trigger.id = 'format-open'; trigger.type = 'button'; trigger.append(createIcon('chevron-down',12)); uiAttribute(trigger, 'title', 'paint:slotsTitle'); uiAttribute(trigger, 'aria-label', 'paint:openSlots');
   const panel = document.createElement('div'); panel.id = 'format-palette'; panel.popover = 'auto'; panel.className = 'number-preset-palette'; uiAttribute(panel, 'aria-label', 'paint:formatPanel');
   trigger.popoverTargetElement = panel;
   const rows: { index: number; capture: HTMLButtonElement; paste: HTMLButtonElement }[] = [];

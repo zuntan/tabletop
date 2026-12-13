@@ -1,3 +1,4 @@
+import {createIcon} from './icons';
 import { uiText, uiAttribute } from './i18n/dom';
 import { t, languageChangeEvent } from './i18n';
 import {publicAsset} from './runtime-mode';
@@ -89,7 +90,7 @@ export class BhDeletion {
 export function bhDeleteControls(button: HTMLButtonElement, run:(mode:DeleteMode)=>void) {
   let mode:DeleteMode='fall';
   const wrapper=document.createElement('span');wrapper.className='bh-delete-controls';button.replaceWith(wrapper);wrapper.append(button);
-  const choose=document.createElement('button');choose.id='delete-style';choose.type='button';choose.textContent='▾';uiAttribute(choose,'title','actions:deleteStyle');uiAttribute(choose,'aria-label','actions:deleteStyle');choose.setAttribute('aria-haspopup','menu');
+  const choose=document.createElement('button');choose.id='delete-style';choose.type='button';choose.append(createIcon('chevron-down',12));uiAttribute(choose,'title','actions:deleteStyle');uiAttribute(choose,'aria-label','actions:deleteStyle');choose.setAttribute('aria-haspopup','menu');
   const menu=document.createElement('div');menu.id='delete-style-menu';menu.popover='auto';menu.setAttribute('role','menu');
   const sync=()=>{uiText(button,'actions:delete');button.title=t('actions:deleteTitle',{name:t(modeKeys[mode])});};
   for(const value of DELETE_MODES){

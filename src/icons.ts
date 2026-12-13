@@ -13,6 +13,7 @@ import alignIcon11 from './vendor/tabler/arrows-vertical.svg?raw';
 import alignIcon12 from './vendor/tabler/arrows-maximize.svg?raw';
 import alignIcon13 from './vendor/tabler/text-resize.svg?raw';
 import alignIcon14 from './vendor/tabler/focus-centered.svg?raw';
+import directions from './vendor/tabler/directions.svg?raw';
 import sitemap from './vendor/tabler/sitemap.svg?raw';
 import layoutDashboard from './vendor/tabler/layout-dashboard.svg?raw';
 import chevronUp from './assets/chevron-up.svg?raw';
@@ -73,7 +74,7 @@ const sources = {
   'arrows-maximize': alignIcon12,
   'text-resize': alignIcon13,
   'focus-centered': alignIcon14,
-  'layout-dashboard':layoutDashboard, sitemap,
+  'layout-dashboard':layoutDashboard, sitemap, directions,
   'chevron-up':chevronUp, 'chevron-down':chevronDown,
   camera:cameraIcon,
   'qr-code':qrTool, crosshair, 'stroke-dynamic': strokeDynamic, 'ruler-2':rulerIcon, moon, sun, paperclip, scissors, 'file-lock': fileLock,

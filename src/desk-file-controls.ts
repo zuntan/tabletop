@@ -23,7 +23,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   const input = document.createElement('input');
   input.type = 'file'; input.accept = '.tabletop,.zip'; input.hidden = true; input.id = 'desk-file';
   const trigger=document.createElement('button');trigger.id='file-menu';trigger.type='button';trigger.className='file-menu-trigger';
-  trigger.append(createIcon('folder-open',18),uiText(document.createElement('span'), 'files:menu'),document.createTextNode(' ▾'));uiAttribute(trigger,'title','files:menu');uiAttribute(trigger,'aria-label','files:menu');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
+  trigger.append(createIcon('folder-open',18),uiText(document.createElement('span'), 'files:menu'),createIcon('chevron-down',12));uiAttribute(trigger,'title','files:menu');uiAttribute(trigger,'aria-label','files:menu');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
   const menu=document.createElement('div');menu.id='file-menu-panel';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','files:operations');trigger.popoverTargetElement=menu;
   const pdf=document.createElement('button');pdf.id='open-desk-pdf';pdf.type='button';uiText(pdf,'files:openPdf');pdf.disabled=!exportPdf;
   const png=document.createElement('button');png.id='open-desk-png';png.type='button';uiText(png,'files:openPng');png.disabled=!exportPng;

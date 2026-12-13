@@ -29,7 +29,7 @@
   "height": "高さ",
   "fill": "塗り",
   "line": "線",
-  "fillTransparency": "塗り透過（%）",
+  "fillTransparency": "塗り透過(%)",
   "strokeWidth": "線幅",
   "fontSize": "文字サイズ",
   "widthMode": "太さの扱い",
