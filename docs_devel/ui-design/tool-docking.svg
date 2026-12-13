@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1000" fill="none"><g font-family="Noto Sans CJK JP, sans-serif"><rect x="0" y="0" width="960" height="1000" rx="0" fill="#f8fafc" stroke="none"/><text x="32" y="56" font-size="32" fill="#334155" font-weight="700">② 横ドック・縦ドック</text><text x="32" y="90" font-size="17" fill="#64748b" font-weight="400">デザイン案・未実装｜機能のまとまりを保ち、辺に合わせて並べ替える</text><text x="32" y="142" font-size="23" fill="#334155" font-weight="600">上下の辺：横に並べる</text><rect x="32" y="166" width="896" height="64" rx="8" fill="#eef2f6" stroke="#cbd5e1"/><rect x="70" y="178" width="40" height="40" rx="5" fill="#dbeafe" stroke="#60a5fa"/><svg x="78.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563" />
+</svg><rect x="124" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="132.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24"><svg x="0" y="0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+  <path d="M4 8v-2a2 2 0 0 1 2 -2h2" />
+  <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+  <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+  <path d="M16 20h2a2 2 0 0 0 2 -2v-2" />
+</svg><rect x="12" y="12" width="12" height="12" rx="3" fill="#fff" stroke="#fff"/><svg x="12" y="12" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#b45309">
+  <path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" />
+</svg></svg><path d="M171 180v36" stroke="#cbd5e1"/><rect x="178" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="186.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" />
+</svg><rect x="232" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="240.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+</svg><rect x="286" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="294.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M7.5 16.5l9 -9" />
+</svg><rect x="340" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="348.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 7l-10 10" />
+  <path d="M8 7l9 0l0 9" />
+</svg><path d="M387 180v36" stroke="#cbd5e1"/><rect x="394" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="402.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5" />
+</svg><rect x="448" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="456.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 3l4 4l-14 14l-4 -4l14 -14" />
+  <path d="M16 7l-1.5 -1.5" />
+  <path d="M13 10l-1.5 -1.5" />
+  <path d="M10 13l-1.5 -1.5" />
+  <path d="M7 16l-1.5 -1.5" />
+</svg><rect x="502" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="510.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 8h.01" />
+  <path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12" />
+  <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" />
+  <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" />
+</svg><rect x="556" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="564.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+  <path d="M13.5 6.5l4 4" />
+</svg><rect x="610" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="618.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1" />
+  <path d="M12 9l0 3" />
+</svg><rect x="664" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="672.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+  <path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+</svg><path d="M711 180v36" stroke="#cbd5e1"/><rect x="718" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="726.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="#b4d7d0" stroke="#475569"/></svg><rect x="772" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="780.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#64748b" stroke-width="4"/><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#e8bc7c" stroke-width="2.6"/></svg><rect x="826" y="178" width="40" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="834.0" y="186.0" width="24.0" height="24.0" viewBox="0 0 24 24"><svg x="1" y="0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20l3 0" />
+  <path d="M14 20l7 0" />
+  <path d="M6.9 15l6.9 0" />
+  <path d="M10.2 6.3l5.8 13.7" />
+  <path d="M5 20l6 -16l2 0l7 16" />
+</svg><rect x="4" y="21" width="16" height="3" rx="1" fill="#334155" stroke="none"/></svg><text x="44" y="209" font-size="20" fill="#94a3b8" font-weight="400">⠿</text><text x="888" y="209" font-size="26" fill="#334155" font-weight="400">⋯</text><text x="32" y="330" font-size="23" fill="#334155" font-weight="600">左右の辺：縦に積む</text><text x="60" y="374" font-size="21" fill="#334155" font-weight="600">2列の案</text><rect x="60" y="394" width="114" height="426" rx="8" fill="#eef2f6" stroke="#cbd5e1"/><text x="72" y="424" font-size="20" fill="#94a3b8" font-weight="400">⠿</text><text x="144" y="424" font-size="24" fill="#334155" font-weight="400">⋯</text><rect x="72" y="442" width="36" height="36" rx="5" fill="#dbeafe" stroke="#60a5fa"/><svg x="79.2" y="449.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563" />
+</svg><rect x="122" y="442" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="449.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><svg x="0" y="0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+  <path d="M4 8v-2a2 2 0 0 1 2 -2h2" />
+  <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+  <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+  <path d="M16 20h2a2 2 0 0 0 2 -2v-2" />
+</svg><rect x="12" y="12" width="12" height="12" rx="3" fill="#fff" stroke="#fff"/><svg x="12" y="12" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#b45309">
+  <path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" />
+</svg></svg><path d="M70 490h94" stroke="#cbd5e1"/><rect x="72" y="498" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="505.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" />
+</svg><rect x="122" y="498" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="505.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+</svg><rect x="72" y="540" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="547.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M7.5 16.5l9 -9" />
+</svg><rect x="122" y="540" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="547.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 7l-10 10" />
+  <path d="M8 7l9 0l0 9" />
+</svg><rect x="72" y="582" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="589.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5" />
+</svg><rect x="122" y="582" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="589.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 3l4 4l-14 14l-4 -4l14 -14" />
+  <path d="M16 7l-1.5 -1.5" />
+  <path d="M13 10l-1.5 -1.5" />
+  <path d="M10 13l-1.5 -1.5" />
+  <path d="M7 16l-1.5 -1.5" />
+</svg><rect x="72" y="624" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="631.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 8h.01" />
+  <path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12" />
+  <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" />
+  <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" />
+</svg><rect x="122" y="624" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="631.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+  <path d="M13.5 6.5l4 4" />
+</svg><rect x="72" y="666" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="673.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1" />
+  <path d="M12 9l0 3" />
+</svg><rect x="122" y="666" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="673.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+  <path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+</svg><path d="M70 714h94" stroke="#cbd5e1"/><rect x="72" y="722" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="729.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="#b4d7d0" stroke="#475569"/></svg><rect x="122" y="722" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="129.2" y="729.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#64748b" stroke-width="4"/><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#e8bc7c" stroke-width="2.6"/></svg><rect x="72" y="764" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="79.2" y="771.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><svg x="1" y="0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20l3 0" />
+  <path d="M14 20l7 0" />
+  <path d="M6.9 15l6.9 0" />
+  <path d="M10.2 6.3l5.8 13.7" />
+  <path d="M5 20l6 -16l2 0l7 16" />
+</svg><rect x="4" y="21" width="16" height="3" rx="1" fill="#334155" stroke="none"/></svg><text x="60" y="848" font-size="19" fill="#64748b" font-weight="400">パネル幅の見本：約114px</text><text x="500" y="374" font-size="21" fill="#334155" font-weight="600">3列の案</text><rect x="500" y="394" width="164" height="342" rx="8" fill="#eef2f6" stroke="#cbd5e1"/><text x="512" y="424" font-size="20" fill="#94a3b8" font-weight="400">⠿</text><text x="634" y="424" font-size="24" fill="#334155" font-weight="400">⋯</text><rect x="512" y="442" width="36" height="36" rx="5" fill="#dbeafe" stroke="#60a5fa"/><svg x="519.2" y="449.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M7.904 17.563a1.2 1.2 0 0 0 2.228 .308l2.09 -3.093l4.907 4.907a1.067 1.067 0 0 0 1.509 0l1.047 -1.047a1.067 1.067 0 0 0 0 -1.509l-4.907 -4.907l3.113 -2.09a1.2 1.2 0 0 0 -.309 -2.228l-13.582 -3.904l3.904 13.563" />
+</svg><rect x="562" y="442" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="569.2" y="449.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><svg x="0" y="0" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+  <path d="M4 8v-2a2 2 0 0 1 2 -2h2" />
+  <path d="M4 16v2a2 2 0 0 0 2 2h2" />
+  <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+  <path d="M16 20h2a2 2 0 0 0 2 -2v-2" />
+</svg><rect x="12" y="12" width="12" height="12" rx="3" fill="#fff" stroke="#fff"/><svg x="12" y="12" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#b45309">
+  <path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" />
+</svg></svg><path d="M510 490h144" stroke="#cbd5e1"/><rect x="512" y="498" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="519.2" y="505.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" />
+</svg><rect x="562" y="498" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="569.2" y="505.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+</svg><rect x="612" y="498" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="619.2" y="505.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M7.5 16.5l9 -9" />
+</svg><rect x="512" y="540" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="519.2" y="547.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 7l-10 10" />
+  <path d="M8 7l9 0l0 9" />
+</svg><rect x="562" y="540" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="569.2" y="547.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5" />
+</svg><rect x="612" y="540" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="619.2" y="547.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M17 3l4 4l-14 14l-4 -4l14 -14" />
+  <path d="M16 7l-1.5 -1.5" />
+  <path d="M13 10l-1.5 -1.5" />
+  <path d="M10 13l-1.5 -1.5" />
+  <path d="M7 16l-1.5 -1.5" />
+</svg><rect x="512" y="582" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="519.2" y="589.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M15 8h.01" />
+  <path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12" />
+  <path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5" />
+  <path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3" />
+</svg><rect x="562" y="582" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="569.2" y="589.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+  <path d="M13.5 6.5l4 4" />
+</svg><rect x="612" y="582" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="619.2" y="589.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M3 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M15 17a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2l0 -2" />
+  <path d="M6 15v-1a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v1" />
+  <path d="M12 9l0 3" />
+</svg><rect x="512" y="624" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="519.2" y="631.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+  <path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1" />
+  <path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1" />
+</svg><path d="M510 672h144" stroke="#cbd5e1"/><rect x="512" y="680" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="519.2" y="687.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="#b4d7d0" stroke="#475569"/></svg><rect x="562" y="680" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="569.2" y="687.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#64748b" stroke-width="4"/><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#e8bc7c" stroke-width="2.6"/></svg><rect x="612" y="680" width="36" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><svg x="619.2" y="687.2" width="21.599999999999998" height="21.599999999999998" viewBox="0 0 24 24"><svg x="1" y="0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" color="#475569">
+  <path d="M4 20l3 0" />
+  <path d="M14 20l7 0" />
+  <path d="M6.9 15l6.9 0" />
+  <path d="M10.2 6.3l5.8 13.7" />
+  <path d="M5 20l6 -16l2 0l7 16" />
+</svg><rect x="4" y="21" width="16" height="3" rx="1" fill="#334155" stroke="none"/></svg><text x="500" y="764" font-size="19" fill="#64748b" font-weight="400">パネル幅の見本：約164px</text><text x="32" y="910" font-size="21" fill="#334155" font-weight="400">選択・作成・書式など、機能ごとの区切りを入れる。</text><text x="32" y="954" font-size="19" fill="#64748b" font-weight="400">代表ボタンでの配置見本。既存機能はすべて残す。</text></g></svg>
