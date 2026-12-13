@@ -76,7 +76,7 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
       assert.equal(await js("return document.querySelector('[data-panel=tools]').parentElement.classList.contains('desktop-dock-'+arguments[0]);",[edge]),true);
       assert.equal(await js("return document.querySelector('#revision').textContent;"),dockRevision);
     }
-    await js("const b=document.querySelector('[data-panel=search] .desktop-dock-title');b.click();return true;");
+    await js("const b=document.querySelector('.desktop-dock-right [data-panel-tab=search]');b.click();return true;");
     assert.equal(await js("return document.querySelector('#panel-search').getBoundingClientRect().height>0;"),true);
     const mainHandle=await wd(`/session/${session}/window`);
     for(const method of ['button','escape']){

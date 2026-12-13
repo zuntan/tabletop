@@ -1,0 +1,7 @@
+/** Compact tabs shared by docked groups and native floating groups. */
+export function createPanelTabs(select:(id:string)=>void){
+ const node=document.createElement('div');node.className='desktop-panel-tabs';node.setAttribute('role','tablist');
+ let items:{id:string;label:string}[]=[];
+ node.addEventListener('keydown',event=>{const current=items.findIndex(item=>item.id===(event.target as HTMLElement).dataset.panelTab);if(current<0)return;const index=event.key==='ArrowRight'?(current+1)%items.length:event.key==='ArrowLeft'?(current+items.length-1)%items.length:event.key==='Home'?0:event.key==='End'?items.length-1:-1;if(index<0)return;event.preventDefault();event.stopPropagation();select(items[index].id);node.querySelector<HTMLButtonElement>(`[data-panel-tab="${items[index].id}"]`)?.focus();});
+ return {node,update(next:{id:string;label:string}[],active:string){const signature=JSON.stringify(next);if(node.dataset.signature!==signature){items=next;node.dataset.signature=signature;node.replaceChildren(...items.map(item=>{const b=document.createElement('button');b.type='button';b.dataset.panelTab=item.id;b.setAttribute('role','tab');b.textContent=item.label;b.onclick=()=>select(item.id);return b;}));}for(const b of node.querySelectorAll<HTMLButtonElement>('button')){const selected=b.dataset.panelTab===active;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;}}};
+}

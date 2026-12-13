@@ -23,6 +23,18 @@ test('floating views share one owner, edit, search, align and return to docks',{
    await until("return document.querySelector('[data-panel='+arguments[0]+']')?.hidden;".replace('arguments[0]',JSON.stringify(role)));
    await at(role);await until("return document.body.dataset.panelReady==='true';");
    assert.equal(await js("return document.querySelector('#floating-panel-status').textContent;"),'');
+   await until("return !!document.querySelector('#app > .desktop-panel-group-heading > #floating-panel-placement');");
+   assert.equal(await js("return document.querySelector('#floating-panel-placement').textContent.trim();"),'','Single floating placement also uses an icon-only button');
+   const frame=await js("const p=new URLSearchParams(location.search);return window.__TAURI__.core.invoke('desktop_panel_hello',{panel:p.get('panel'),instance:p.get('instance')});");
+   if(frame.platform==='linux')assert.equal(frame.frame,'gtk-utility');
+   if(frame.platform==='windows')assert.equal(frame.frame,'windows-tool');
+   if(frame.platform==='macos')assert.equal(frame.frame,'macos-standard-unverified');
+   const japanese=await js("return document.documentElement.lang==='ja';");
+   assert.equal(frame.title,(japanese?{tools:'ツール',inspector:'プロパティー群',alignment:'整列',search:'検索'}:{tools:'Tools',inspector:'Properties group',alignment:'Alignment',search:'Search'})[role as 'tools']);
+
+
+   assert.ok(await js("return Math.abs(document.querySelector('.desktop-panel-group-heading').getBoundingClientRect().height-28)<1;"));
+
    if(role==='inspector')assert.ok((await js("return document.querySelector('#properties [name=width]').closest('label').querySelector('span').textContent;")).length>0,'Property captions must be translated');
    await writeFile(`/tmp/v060-float-${role}.png`,Buffer.from(await wd(`/session/${session}/screenshot`),'base64'));
   }

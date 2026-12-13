@@ -101,3 +101,11 @@ DeskSession/DeskSessionsは机ごとのDesk、Camera、PartClipboard、ピン表
 窓の×は入力確定後に元のドックへ戻る。変換中は閉じず、検証失敗でも入力を保持し、明示的な破棄には確認を出す。メインの配置メニューからも回収できる。窓をまたぐ競合編集・机切替・旧選択への編集を拒否する。
 
 検証：単体493件、既存ブラウザ回帰33件、Linux/Waylandの実WebView統合2件が成功。4フロート同時利用、追加/編集/整列/検索、書式保持、IME・不正入力と個別窓終了を確認。`tests/desktop-floating.test.ts`は準備完了前送信・古い選択・終了通知順の回帰、`tests/desktop-floating.e2e.ts`はNative Window.close()経路を含む。テストで変更する書式スロットは試験前のlocalStorageへ復元する。ログは`/tmp/v060-float-{all-unit,browser,native}.log`。Windowsの実窓テストは未実施。
+
+## 共用UI：パネル群タブ
+
+`panel-tabs.ts`のコンパクトなタブをドックとフロートで共用。同じ辺の側面パネルは1つのstackに収める。インスペクターの既存3タブは操作を中継する外側のタブへ統合し、元のUI factoryと文書状態は保持する。
+
+フロートは1窓に複数の表示コンテキストをmountする方式。Rust registryはパネル名・instance・実窓ラベルの対応で認可し、各群の要求と応答を振り分ける。入力Undo補完は1窓につき1回だけ登録する。合体・分離では表示窓だけを作り直し、未確定入力と世代を検査し、メインの文書・Undo・検索結果は再生成しない。窓終了時には全群を確認する。
+
+`tests/desktop-panel-groups.e2e.ts`で5タブのドック、合体3群、全高利用、編集、検索、群の分離と残りの保持、窓の×に相当するCloseRequested経路を検証。既存のフロート・入力統合と合わせて実窓3件が成功。brokerの単体回帰にも、他群の下書きによる合体拒否と1群だけのドック復帰を追加。

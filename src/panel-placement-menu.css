@@ -1,0 +1,6 @@
+#desktop-panels-menu.panel-placement-menu { width:180px;padding:4px;overflow:visible; }
+.panel-placement-menu > button,.panel-placement-submenu > button { display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;min-height:30px;border:0;border-radius:3px;background:transparent;color:var(--ui-text,#334155);font-size:12px;text-align:left;white-space:nowrap; }
+.panel-placement-menu > button[aria-expanded="true"],.panel-placement-menu button:hover:not(:disabled),.panel-placement-menu button:focus-visible { background:var(--ui-hover,#eff6ff); }
+.panel-placement-submenu { position:fixed;width:172px;padding:4px;background:var(--ui-panel,#fff);border:1px solid var(--ui-border,#cbd5e1);border-radius:6px;box-shadow:0 4px 12px #0002; }
+.panel-placement-submenu[hidden] { display:none; }
+.panel-placement-submenu > button[aria-checked="true"] { background:var(--ui-active,#dbeafe); }

@@ -5,7 +5,7 @@
   "aiManagement": "AI connections",
   "aiPending": "AI connection management is being prepared. Connection approvals and desk assignments are not available yet.",
   "tools": "Tools",
-  "inspector": "Properties, objects and history",
+  "inspector": "Properties group",
   "alignment": "Alignment",
   "search": "Search",
   "top": "Dock top",
@@ -22,5 +22,8 @@
   "discardInputMessage": "Discard unfinished input in this panel and return it to the dock. Changes already applied to the desk will remain.",
   "discardInput": "Discard input and dock",
   "finishComposition": "Finish or cancel text composition before closing.",
-  "commitFailed": "The input could not be applied. Review and commit it again, or discard the input and dock."
+  "commitFailed": "The input could not be applied. Review and commit it again, or discard the input and dock.",
+  "joinPanel": "Combine with {{name}}",
+  "detachPanel": "Detach this panel group",
+  "panelGroup": "Panels"
 }

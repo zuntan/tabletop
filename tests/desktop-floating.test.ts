@@ -30,5 +30,20 @@ test('floating handshake waits for listeners and retired/stale windows cannot ed
   await owner.dock('tools','left');assert.equal(owner.blocked(),false);assert.equal(docked,1);
   await owner.open('tools');emit('desktop-panel-request',{panel:'tools',instance,id:'old-window',deadline:Date.now()+1000,stamp:current,action:{kind:'tool',name:'undo'}});
   await delay(10);assert.equal(applied,0);assert.equal(calls.some(call=>call.command==='desktop_panel_reply'&&call.args.id==='old-window'),false);
- }finally{if(owner.has('tools'))await owner.dock('tools','right');(globalThis as any).window=previousWindow;(globalThis as any).document=previousDocument;}
+  await owner.dock('tools','right');
+  await owner.open('inspector');await owner.open('alignment');
+  const opened=(panel:string)=>calls.filter(c=>c.command==='desktop_panel_open'&&c.args.members.includes(panel)).at(-1)!.args;
+  for(const panel of ['inspector','alignment'])emit('desktop-panel-ready',{panel,instance:opened(panel).instance});
+  await delay(60);
+  const send=(id:string,panel:string,action:PanelRequest['action'])=>{const state=publish().filter(c=>c.args.panel===panel).at(-1)!.args.payload;emit('desktop-panel-request',{panel,instance:state.instance,id,deadline:Date.now()+1000,stamp:state.stamp,action});};
+  send('alignment-draft','alignment',{kind:'editing',value:true});assert.equal((await reply('alignment-draft')).ok,true);
+  send('busy-group','inspector',{kind:'group',target:'alignment'});assert.equal((await reply('busy-group')).ok,false,'A sibling draft must prevent regrouping');
+  send('alignment-release','alignment',{kind:'editing',value:false});assert.equal((await reply('alignment-release')).ok,true);
+  send('group','inspector',{kind:'group',target:'alignment'});await delay(30);
+  const joined=opened('inspector');assert.deepEqual(joined.members,['inspector','alignment']);
+  for(const panel of joined.members)emit('desktop-panel-ready',{panel,instance:joined.instance});await delay(1);
+  assert.equal(owner.has('alignment'),true);assert.equal(owner.has('inspector'),true);
+  await owner.dock('inspector','left');assert.equal(owner.has('inspector'),false);assert.equal(owner.has('alignment'),true,'Returning one member must recreate the remaining group');
+
+ }finally{for(const panel of ['tools','inspector','alignment','search'] as const)if(owner.has(panel))await owner.dock(panel,'right');(globalThis as any).window=previousWindow;(globalThis as any).document=previousDocument;}
 });

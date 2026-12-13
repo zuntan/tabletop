@@ -874,7 +874,7 @@ function refreshHistory(){
     row.title = change.targets.join(', '); $('#history').append(row);
   }
 }
-function objectListVisible(){return !$('#panel-objects').closest('[hidden],.desktop-dock-collapsed');}
+function objectListVisible(){return !$('#panel-objects').closest('[hidden],.desktop-dock-collapsed,[data-tab-hidden="true"]');}
 const objectListVisibility = new MutationObserver(() => {
   if (objectListVisible()) render(false);
 });
@@ -967,7 +967,7 @@ $('#card-fit-text').onclick = () => {
   });
 };
 alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
-  visible:()=>!!floating?.has('alignment')||!$('#panel-alignment').closest('[hidden],.desktop-dock-collapsed'),
+  visible:()=>!!floating?.has('alignment')||!$('#panel-alignment').closest('[hidden],.desktop-dock-collapsed,[data-tab-hidden="true"]'),
   ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive(),
   apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
   redraw:()=>drawSelection(),report:notify,

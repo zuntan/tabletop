@@ -115,3 +115,24 @@ html[data-app-mode="desktop"] nav #authoring-tools .format-control { margin-left
 /* Side docks stack captions above their controls to keep the panel narrow. */
 html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
 html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools .format-control { flex-direction:column;align-items:flex-start;gap:3px;margin-left:0; }
+/* One content area per panel group; tabs never divide the available height. */
+.desktop-panel-stack { display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden; }
+.desktop-panel-stack[hidden],.floating-panel-root[hidden] { display:none!important; }
+.desktop-panel-stack > .desktop-dock-panel { flex:1;min-height:0; }
+.desktop-panel-stack > .desktop-dock-panel[data-tab-hidden="true"] { display:none; }
+.desktop-panel-stack > .desktop-dock-panel > .desktop-dock-heading,
+.desktop-panel-stack #sidebar > .sidebar-heading { display:none; }
+.desktop-panel-tabs { display:flex;flex:none;align-items:stretch;gap:0;height:28px;min-height:28px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;background:var(--ui-bg,#f1f5f9);border-bottom:1px solid var(--ui-border,#cbd5e1); }
+.desktop-panel-tabs > button { flex:0 0 auto;white-space:nowrap;padding:3px 7px;font-size:11px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ui-text,#334155); }
+.desktop-panel-tabs > button[aria-selected="true"] { background:var(--ui-active,#dbeafe);border-bottom-color:#2563eb; }
+.desktop-panel-tabs > button:hover:not(:disabled) { background:var(--ui-hover,#eff6ff); }
+html[data-app-mode="desktop"] .sidebar-heading { padding:0;gap:0; }
+html[data-app-mode="desktop"] .sidebar-tabs { flex-wrap:nowrap;overflow-x:auto;gap:0; }
+html[data-app-mode="desktop"] .sidebar-tabs button { flex:none;height:28px;padding:3px 7px;border:0;border-bottom:2px solid transparent;border-radius:0;white-space:nowrap; }
+html[data-app-mode="desktop"] .sidebar-tabs button[aria-selected="true"] { border-bottom-color:#2563eb; }
+.desktop-placement-row { display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px; }
+.desktop-placement-row > span { width:100%;font-size:11px; }
+.desktop-placement-row > button { padding:3px 5px;font-size:11px; }
+.desktop-panel-group-heading { display:flex;flex:none;min-width:0;height:28px;background:var(--ui-bg,#f1f5f9); }
+.desktop-panel-group-heading > .desktop-panel-tabs { flex:1;min-width:0; }
+.desktop-panel-options { flex:none;width:24px;padding:2px;border:0;border-radius:0;background:transparent;color:var(--ui-text,#334155); }

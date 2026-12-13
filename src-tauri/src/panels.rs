@@ -6,6 +6,8 @@ use tauri::{Emitter, Manager};
 pub struct Panel {
     pub instance: String,
     pub ready: bool,
+    pub window_label: String,
+    pub frame: &'static str,
 }
 #[derive(Default)]
 pub struct Panels(pub Mutex<HashMap<String, Panel>>);
@@ -26,6 +28,21 @@ fn label(panel: &str, instance: &str) -> Result<String, String> {
     }
     Ok(format!("panel-{panel}-{instance}"))
 }
+fn panel_title(panel: &str, count: usize, language: &str) -> Result<String, String> {
+    // Share the UI's wording instead of maintaining a second native translation table.
+    let source = if language == "ja" {
+        include_str!("../../src/i18n/ja/desktop.json")
+    } else {
+        include_str!("../../src/i18n/en/desktop.json")
+    };
+    let labels: Value = serde_json::from_str(source).map_err(|error| error.to_string())?;
+    labels
+        .get(if count > 1 { "panelGroup" } else { panel })
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| "Missing floating window title".into())
+}
+
 fn main(window: &tauri::WebviewWindow) -> Result<(), String> {
     if window.label() == "main" {
         Ok(())
@@ -34,19 +51,15 @@ fn main(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 fn current(app: &tauri::AppHandle, panel: &str, instance: &str) -> Result<String, String> {
-    let name = label(panel, instance)?;
-    if app
-        .state::<Panels>()
+    label(panel, instance)?;
+    app.state::<Panels>()
         .0
         .lock()
         .map_err(|_| "Panel state unavailable")?
         .get(panel)
-        .is_some_and(|p| p.instance == instance)
-    {
-        Ok(name)
-    } else {
-        Err("Panel was replaced".into())
-    }
+        .filter(|p| p.instance == instance)
+        .map(|p| p.window_label.clone())
+        .ok_or_else(|| "Panel was replaced".into())
 }
 #[tauri::command]
 pub async fn desktop_panel_open(
@@ -55,9 +68,24 @@ pub async fn desktop_panel_open(
     panel: String,
     instance: String,
     language: String,
+    members: Option<Vec<String>>,
 ) -> Result<(), String> {
     main(&window)?;
     let name = label(&panel, &instance)?;
+    let members = members.unwrap_or_else(|| vec![panel.clone()]);
+    if members.is_empty()
+        || members.len() > 3
+        || !members.contains(&panel)
+        || members.iter().any(|p| label(p, &instance).is_err())
+        || (members.len() > 1 && members.contains(&"tools".to_string()))
+        || members
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != members.len()
+    {
+        return Err("Invalid panel group".into());
+    }
     if instance.len() != 36 {
         return Err("Invalid panel instance".into());
     }
@@ -68,21 +96,26 @@ pub async fn desktop_panel_open(
     {
         return Err("A modal window is open".into());
     }
+    let language = if language == "ja" { "ja" } else { "en" };
+    let title = panel_title(&panel, members.len(), language)?;
     {
         let state = app.state::<Panels>();
         let mut panels = state.0.lock().map_err(|_| "Panel state unavailable")?;
-        if panels.contains_key(&panel) {
+        if members.iter().any(|p| panels.contains_key(p)) {
             return Err("Panel already open".into());
         }
-        panels.insert(
-            panel.clone(),
-            Panel {
-                instance: instance.clone(),
-                ready: false,
-            },
-        );
+        for member in &members {
+            panels.insert(
+                member.clone(),
+                Panel {
+                    instance: instance.clone(),
+                    ready: false,
+                    window_label: name.clone(),
+                    frame: "pending",
+                },
+            );
+        }
     }
-    let language = if language == "ja" { "ja" } else { "en" };
     let (width, height) = if panel == "tools" {
         (300.0, 520.0)
     } else if panel == "alignment" {
@@ -91,29 +124,64 @@ pub async fn desktop_panel_open(
         (360.0, 720.0)
     };
     let result = (|| -> Result<tauri::WebviewWindow, String> {
-        Ok(tauri::WebviewWindowBuilder::new(
-            &app,
-            &name,
-            tauri::WebviewUrl::App(
-                format!("panel.html?panel={panel}&instance={instance}&language={language}").into(),
-            ),
+        Ok(
+            crate::panel_frame::prepare(tauri::WebviewWindowBuilder::new(
+                &app,
+                &name,
+                tauri::WebviewUrl::App(
+                    format!(
+                    "panel.html?panel={panel}&members={}&instance={instance}&language={language}",
+                    members.join(",")
+                )
+                    .into(),
+                ),
+            ))
+            .title(title)
+            .inner_size(width, height)
+            .min_inner_size(220.0, 160.0)
+            .parent(&window)
+            .map_err(|e| e.to_string())?
+            .enable_clipboard_access()
+            .build()
+            .map_err(|e| e.to_string())?,
         )
-        .title(format!("Tabletop — {panel}"))
-        .inner_size(width, height)
-        .min_inner_size(220.0, 160.0)
-        .parent(&window)
-        .map_err(|e| e.to_string())?
-        .enable_clipboard_access()
-        .build()
-        .map_err(|e| e.to_string())?)
     })();
-    if let Err(error) = result {
+    let peer = match result {
+        Ok(peer) => peer,
+        Err(error) => {
+            app.state::<Panels>()
+                .0
+                .lock()
+                .map_err(|_| "Panel state unavailable")?
+                .retain(|_, value| value.window_label != name);
+            return Err(error);
+        }
+    };
+    let configured = async {
+        let frame = crate::panel_frame::configure(&peer).await?;
+        for value in app
+            .state::<Panels>()
+            .0
+            .lock()
+            .map_err(|_| "Panel state unavailable")?
+            .values_mut()
+            .filter(|value| value.window_label == name)
+        {
+            value.frame = frame;
+        }
+        peer.show().map_err(|error| error.to_string())?;
+        peer.set_focus().map_err(|error| error.to_string())?;
+        Ok::<(), String>(())
+    }
+    .await;
+    if let Err(error) = configured {
+        let _ = peer.destroy();
         app.state::<Panels>()
             .0
             .lock()
             .map_err(|_| "Panel state unavailable")?
-            .remove(&panel);
-        return Err(error.to_string());
+            .retain(|_, value| value.window_label != name);
+        return Err(error);
     }
     Ok(())
 }
@@ -143,7 +211,17 @@ pub fn desktop_panel_hello(
         json!({"panel":panel,"instance":instance}),
     )
     .map_err(|e| e.to_string())?;
-    Ok(json!({"platform":std::env::consts::OS}))
+    let frame = app
+        .state::<Panels>()
+        .0
+        .lock()
+        .map_err(|_| "Panel state unavailable")?
+        .get(&panel)
+        .map(|value| value.frame)
+        .unwrap_or("closed");
+    Ok(
+        json!({"platform":std::env::consts::OS,"frame":frame,"title":window.title().map_err(|error|error.to_string())?}),
+    )
 }
 #[tauri::command]
 pub fn desktop_panel_publish(
@@ -211,11 +289,16 @@ pub fn desktop_panel_close(
     let name = current(&app, &panel, &instance)?;
     if let Some(peer) = app.get_webview_window(&name) {
         if force.unwrap_or(false) {
-            peer.destroy()
+            peer.destroy().map_err(|e| e.to_string())?;
+            // Release before replying: a replacement must not wait on an OS Destroyed event.
+            app.state::<Panels>()
+                .0
+                .lock()
+                .map_err(|_| "Panel state unavailable")?
+                .retain(|_, value| value.window_label != name);
         } else {
-            peer.close()
+            peer.close().map_err(|e| e.to_string())?;
         }
-        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -231,38 +314,38 @@ pub fn desktop_focus_main(
         .map_err(|e| e.to_string())
 }
 pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
-    let Some(rest) = window.label().strip_prefix("panel-") else {
-        return;
-    };
-    let Some((panel, instance)) = rest.split_once('-') else {
-        return;
-    };
     let app = window.app_handle();
+    let members: Vec<(String, Panel)> = app
+        .state::<Panels>()
+        .0
+        .lock()
+        .map(|p| {
+            p.iter()
+                .filter(|(_, v)| v.window_label == window.label())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    if members.is_empty() {
+        return;
+    }
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-        let ready = app
-            .state::<Panels>()
-            .0
-            .lock()
-            .ok()
-            .and_then(|p| p.get(panel).map(|v| v.instance == instance && v.ready))
-            .unwrap_or(false);
-        if ready {
-            api.prevent_close();
-            let _ = app.emit_to(
-                window.label(),
-                "desktop-panel-close-requested",
-                json!({"panel":panel,"instance":instance}),
-            );
+        if !members.iter().any(|(_, p)| p.ready) {
+            return;
         }
+        api.prevent_close();
+        let (panel, value) = &members[0];
+        let _ = app.emit_to(
+            window.label(),
+            "desktop-panel-close-requested",
+            json!({"panel":panel,"instance":value.instance}),
+        );
     }
     if matches!(event, tauri::WindowEvent::Destroyed) {
-        if let Some(value) = app.state::<Panels>().0.lock().ok().and_then(|mut p| {
-            if p.get(panel).is_some_and(|value| value.instance == instance) {
-                p.remove(panel)
-            } else {
-                None
-            }
-        }) {
+        if let Ok(mut state) = app.state::<Panels>().0.lock() {
+            state.retain(|_, v| v.window_label != window.label());
+        }
+        for (panel, value) in members {
             let _ = app.emit_to(
                 "main",
                 "desktop-panel-closed",

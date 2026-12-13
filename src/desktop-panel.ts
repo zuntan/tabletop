@@ -1,3 +1,5 @@
+import {createPanelTabs} from './panel-tabs';
+import type {DesktopPanel} from './desktop-docks';
 import {objectFilterIncludes,readObjectFilter,writeObjectFilter} from './object-filter';
 import {dataBytes} from './binary-envelope';
 import {confirmAction} from './confirm-dialog';
@@ -33,16 +35,20 @@ import {bytesDataUrl} from './binary-envelope';
 import './style.css';import './authoring.css';import './sidebar.css';import './diagram.css';import './desktop-mode.css';import './desktop-panel.css';
 
 const api=native(),parameters=new URLSearchParams(location.search);
-const role=parameters.get('panel')!,instance=parameters.get('instance')!;
-if(!['tools','inspector','alignment','search'].includes(role)||!instance)throw Error('Invalid panel window');
+const role=parameters.get('panel') as DesktopPanel,instance=parameters.get('instance')!;
+const roles=(parameters.get('members')??role).split(',') as DesktopPanel[];
+if(!roles.length||roles.some(p=>!['tools','inspector','alignment','search'].includes(p))||!instance)throw Error('Invalid panel window');
 const language=parameters.get('language');if(isUiLanguage(language))await setUiLanguage(language);
 document.documentElement.dataset.appMode='desktop';document.documentElement.dataset.panelWindow=role;
-const app=document.querySelector<HTMLElement>('#app')!;
+document.title=roles.length>1?t('desktop:panelGroup'):t(`desktop:${role}` as 'desktop:tools');
+const host=document.querySelector<HTMLElement>('#app')!;
+let inputInstalled=false;
+async function mountPanel(role:DesktopPanel,app:HTMLElement){
 const bar=document.createElement('div');bar.id='floating-panel-heading';
 const title=document.createElement('span');bar.append(title);
 const placement=document.createElement('button');placement.type='button';placement.id='floating-panel-placement';placement.setAttribute('aria-label',t('desktop:dock'));placement.setAttribute('aria-haspopup','menu');placement.setAttribute('aria-expanded','false');
 const placementMenu=document.createElement('div');placementMenu.id='floating-panel-menu';placementMenu.popover='auto';placementMenu.setAttribute('role','menu');
-placement.append(t('desktop:float'),createIcon('chevron-down',12));placement.popoverTargetElement=placementMenu;
+placement.append(createIcon('chevron-down',12));placement.title=t('desktop:dock');placement.popoverTargetElement=placementMenu;
 for(const edge of role==='tools'?['top','bottom','left','right']:['left','right']){const button=document.createElement('button');button.type='button';button.dataset.dockEdge=edge;button.setAttribute('role','menuitem');button.textContent=t(`desktop:${edge}` as 'desktop:left');button.onclick=()=>{placementMenu.hidePopover();void close(edge);};placementMenu.append(button);}
 placementMenu.addEventListener('toggle',()=>placement.setAttribute('aria-expanded',String(placementMenu.matches(':popover-open'))));
 placement.addEventListener('click',()=>{const rect=placement.getBoundingClientRect();placementMenu.style.left=`${Math.max(4,rect.right-156)}px`;placementMenu.style.top=`${rect.bottom+2}px`;});
@@ -53,12 +59,12 @@ const discard=document.createElement('button');discard.id='floating-discard';dis
 let filePicking=false,discarding=false,confirmingClose=false,commitFailed=false,failures=0,editEpoch=0;
 let state:PanelPacket,initialized=false,composing=0,pending=0,editing=false,lastSession='',latest:PanelPacket|undefined;
 let refreshView=()=>{},clearView=()=>{},closePalettes=()=>{};
-import './text-list.css';
-import './desk-identity.css';
+
+
 const waiting=new Map<string,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
 let queue=Promise.resolve();
 function report(error:unknown){status.textContent=error instanceof Error?error.message:String(error);status.hidden=false;}
-function accept(packet:PanelPacket){if(packet.instance!==instance||state&&packet.serial<=state.serial)return;
+function accept(packet:PanelPacket){if(packet.panel!==role||packet.instance!==instance||state&&packet.serial<=state.serial)return;
  if(latest&&packet.serial<=latest.serial)return;
  if(composing){latest=packet;return;}
  const active=document.activeElement;
@@ -70,9 +76,17 @@ function accept(packet:PanelPacket){if(packet.instance!==instance||state&&packet
  document.documentElement.dataset.theme=packet.theme;
  if(getUiLanguage()!==packet.language)void setUiLanguage(packet.language).then(()=>{translateUi(app);refreshView();});
  if(!initialized){initialized=true;initialize();}else if(contextChanged){clearView();}
- title.textContent=t(`desktop:${role}` as 'desktop:tools');document.title=`${title.textContent} — Tabletop`;
- refreshView();document.body.dataset.panelReady='true';document.body.dataset.ownerRevision=String(state.stamp.revision);document.body.dataset.selectedType=selected().length===1?selected()[0].type:selected().length?'mixed':'none';
+ title.textContent=t(`desktop:${role}` as 'desktop:tools');document.title=roles.length>1?t('desktop:panelGroup'):title.textContent;
+ updatePlacement();refreshView();app.dataset.panelReady='true';document.body.dataset.panelReady='true';document.body.dataset.ownerRevision=String(state.stamp.revision);document.body.dataset.selectedType=selected().length===1?selected()[0].type:selected().length?'mixed':'none';
  if(!changed&&!contextChanged&&draft?.node.isConnected){draft.node.value=draft.value;if(draft.start!==null&&draft.end!==null){try{draft.node.setSelectionRange(draft.start,draft.end);}catch{}}}
+}
+function updatePlacement(){
+ if(placementMenu.matches(':popover-open'))return;
+ for(const node of placementMenu.querySelectorAll('[data-group-choice]'))node.remove();
+ if(role==='tools')return;
+ const targets=['inspector','alignment','search'].filter(p=>!(state.members??[role]).includes(p as DesktopPanel));
+ for(const target of targets){const button=document.createElement('button');button.type='button';button.dataset.groupChoice=target;button.textContent=t('desktop:joinPanel',{name:t(`desktop:${target}` as 'desktop:search')});button.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'group',target:target as DesktopPanel});});};placementMenu.append(button);}
+ if((state.members?.length??1)>1){const b=document.createElement('button');b.type='button';b.dataset.groupChoice='detach';b.textContent=t('desktop:detachPanel');b.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'detach'});});};placementMenu.append(b);}
 }
 function send(action:PanelAction,target=state?.stamp):Promise<unknown>{
  if(!state)return Promise.reject(Error('The panel is not ready'));
@@ -228,11 +242,14 @@ body.addEventListener('focusout',()=>queueMicrotask(endEdit));
 window.addEventListener('blur',()=>{if(!composing&&!filePicking)(document.activeElement as HTMLElement)?.blur();});
 document.addEventListener('keydown',event=>{if(!event.isComposing&&event.keyCode!==229&&['Enter','Escape'].includes(event.key)&&!composing)queueMicrotask(endEdit);},true);
 body.addEventListener('keydown',event=>{if(event.isComposing)return;if(!(event.target as Element).closest('input,textarea,select')&&(event.ctrlKey||event.metaKey)&&['z','y'].includes(event.key.toLowerCase())){event.preventDefault();tool(event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo');}});
-async function close(edge?:string){
- if(composing||filePicking){report(t('desktop:finishComposition'));return;}
- const before=failures;(document.activeElement as HTMLElement)?.blur();await queue;await new Promise(resolve=>setTimeout(resolve,0));
- if(pending||composing)return;
- if(commitFailed||failures!==before){report(t('desktop:commitFailed'));discard.hidden=false;return;}
+async function prepare(){
+ if(composing||filePicking){report(t('desktop:finishComposition'));return false;}
+ const before=failures;(document.activeElement as HTMLElement)?.blur();await queue;await new Promise(resolve=>setTimeout(resolve,0));await queue;
+ if(pending||composing)return false;
+ if(commitFailed||failures!==before){report(t('desktop:commitFailed'));discard.hidden=false;return false;}
+ return true;
+}
+async function close(edge?:string){if(!await prepare())return;
  submit({kind:'dock',edge:(edge??state.edge) as 'right'});
 }
 discard.onclick=()=>{void (async()=>{
@@ -251,10 +268,25 @@ await api.event.listen<{id:string;result:{ok:boolean;error?:string;state?:PanelP
  try{if(result.state)accept(result.state);}catch(error){report(error);}
  if(result.ok)item.resolve(result.value);else item.reject(Error(result.error??'Panel operation failed'));
 });
-await api.event.listen<{panel:string;instance:string}>('desktop-panel-close-requested',event=>{if(event.payload.panel===role&&event.payload.instance===instance)void close().catch(report);});
-const platform=await api.core.invoke<{platform:string}>('desktop_panel_hello',{panel:role,instance});if(platform.platform==='linux')installDesktopTextInput(document,report);
+
+const platform=await api.core.invoke<{platform:string}>('desktop_panel_hello',{panel:role,instance});if(platform.platform==='linux'&&!inputInstalled){inputInstalled=true;installDesktopTextInput(document,report);}
 
 }
 await connect().catch(report);
+return {prepare,placement,bar,dockAll:()=>submit({kind:'dockGroup'}),tab:(id:string)=>{element<HTMLButtonElement>('#tab-'+id)?.click();}};
+}
+
+const views=new Map<DesktopPanel,{root:HTMLElement;controls:Awaited<ReturnType<typeof mountPanel>>}>();
+let active=roles.includes('inspector')?'inspector:properties':roles[0];
+const tabs=createPanelTabs(id=>{void activate(id);});
+const groupHeading=document.createElement('div');groupHeading.className='desktop-panel-group-heading';groupHeading.append(tabs.node);host.append(groupHeading);
+for(const panel of roles){const root=document.createElement('section');root.className='floating-panel-root';root.dataset.panelRole=panel;root.dataset.grouped='true';root.hidden=panel!==active.split(':')[0];host.append(root);views.set(panel,{root,controls:await mountPanel(panel,root)});}
+function refreshTabs(){{for(const view of views.values())view.controls.bar.append(view.controls.placement);const current=views.get(active.split(':')[0] as DesktopPanel);if(current)groupHeading.append(current.controls.placement);}tabs.update(roles.flatMap(panel=>panel==='inspector'?['properties','objects','history'].map(id=>({id:'inspector:'+id,label:t(`controls:tabs.${id}` as 'controls:tabs.properties')})):[{id:panel,label:t(`desktop:${panel}` as 'desktop:search')}]),active);}
+async function activate(id:string){const current=views.get(active.split(':')[0] as DesktopPanel);if(current&&!await current.controls.prepare())return;active=id;for(const[panel,view]of views){view.root.hidden=panel!==id.split(':')[0];if(!view.root.hidden&&panel==='inspector')view.controls.tab(id.split(':')[1]??'properties');}refreshTabs();}
+refreshTabs();
+await api.event.listen<{instance:string}>('desktop-panel-close-requested',event=>{if(event.payload.instance!==instance)return;void(async()=>{for(const[panel,view]of views)if(!await view.controls.prepare()){active=panel==='inspector'?'inspector:properties':panel;for(const[p,v]of views)v.root.hidden=p!==panel;refreshTabs();return;}views.values().next().value?.controls.dockAll();})();});
+
 
 import './ui-theme.css';import './reactions.css';import './stickers.css';
+
+import './text-list.css';import './desk-identity.css';

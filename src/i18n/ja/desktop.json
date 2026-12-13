@@ -5,7 +5,7 @@
   "aiManagement": "AI接続管理",
   "aiPending": "AI接続管理の画面を準備中です。接続の承認や机の割り当ては、まだ利用できません。",
   "tools": "ツール",
-  "inspector": "プロパティ・オブジェクト・履歴",
+  "inspector": "プロパティー群",
   "alignment": "整列",
   "search": "検索",
   "top": "上にドック",
@@ -22,5 +22,8 @@
   "discardInputMessage": "このパネルの未確定の入力を破棄し、ドックへ戻します。机に適用済みの変更は残ります。",
   "discardInput": "入力を破棄して戻す",
   "finishComposition": "文字変換を確定または取り消してから閉じてください。",
-  "commitFailed": "入力を適用できませんでした。内容を確認して再度確定するか、入力を破棄して戻してください。"
+  "commitFailed": "入力を適用できませんでした。内容を確認して再度確定するか、入力を破棄して戻してください。",
+  "joinPanel": "「{{name}}」とまとめる",
+  "detachPanel": "このパネル群を別窓に分離",
+  "panelGroup": "パネル"
 }
