@@ -59,6 +59,45 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     while(true){try{await wd('/status');break;}catch(error){if(Date.now()>deadline)throw error;await delay(30);}}
     const started=await wd('/session',{capabilities:{alwaysMatch:{'webkitgtk:browserOptions':{binary}}}});session=started.sessionId;
     await until("return document.documentElement.dataset.appMode==='desktop'&&document.querySelector('#connection')?.getAttribute('data-i18n')==='files:desktopReady';");
+    assert.ok(Math.abs(await js("return document.querySelector('header').getBoundingClientRect().height;")-32)<.5);
+    assert.ok(Math.abs(await js("return document.querySelector('#desk-tabs').getBoundingClientRect().height;")-40)<.5);
+    assert.ok(Math.abs(await js("return document.querySelector('.desk-tab').getBoundingClientRect().width;")-176)<.5);
+    assert.equal(await js("return !!document.querySelector('header .brand img')&&!!document.querySelector('header #desk-name')&&!document.querySelector('#topbar-toggle');"),true);
+    assert.equal(await js("return !!document.querySelector('#desk-tabs .toolbar-view')&&document.querySelectorAll('.sidebar-tabs button:not([hidden])').length===3;"),true);
+    await js("const e=document.querySelector('#tab-properties');e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));return true;");
+    assert.equal(await js("return document.querySelector('.sidebar-tabs [aria-selected=true]').id;"),'tab-objects');
+    await js("document.querySelector('#tab-properties').click();return true;");
+    await js("document.querySelector('#edit-desk-name').click();return true;");
+    assert.equal(await js("return [...document.querySelectorAll('.desk-name-actions button')].every(button=>{const r=button.getBoundingClientRect();return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});"),true,'Desk name actions must be visible and reachable outside the compact header');
+    await js("document.querySelector('.desk-name-actions button:last-child').click();return true;");
+    const dockRevision=await js("return document.querySelector('#revision').textContent;");
+    for(const edge of ['left','bottom','right','top']){
+      await js("const e=document.querySelector('[data-panel-placement=tools]');e.value=arguments[0];e.dispatchEvent(new Event('change'));return true;",[edge]);
+      assert.equal(await js("return document.querySelector('[data-panel=tools]').parentElement.classList.contains('desktop-dock-'+arguments[0]);",[edge]),true);
+      assert.equal(await js("return document.querySelector('#revision').textContent;"),dockRevision);
+    }
+    await js("const b=document.querySelector('[data-panel=search] .desktop-dock-title');b.click();return true;");
+    assert.equal(await js("return document.querySelector('#panel-search').getBoundingClientRect().height>0;"),true);
+    const mainHandle=await wd(`/session/${session}/window`);
+    for(const method of ['button','escape']){
+      await js("document.querySelector('#desk-menu').click();document.querySelector('#desktop-ai-management').click();return true;");
+      let handles:string[]=[];const deadline=Date.now()+5000;
+      while(Date.now()<deadline){handles=await wd(`/session/${session}/window/handles`);if(handles.length===2)break;await delay(25);}
+      assert.equal(handles.length,2,'AI management opens a separate native window');
+      const modal=handles.find(handle=>handle!==mainHandle)!;
+      await wd(`/session/${session}/window`,{handle:modal});
+      await until("return !!document.querySelector('#modal button');");
+      assert.match(await js("return document.querySelector('#modal p').textContent;"),/not available|まだ利用できません/);
+      await js(method==='escape'?"document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return true;":"document.querySelector('#modal button').click();return true;");
+      await wd(`/session/${session}/window`,{handle:mainHandle});
+      await until("return document.querySelector('#desk-menu').getAttribute('aria-expanded')==='false';");
+      // Native close notification must release the JS modal guard too.
+      await delay(80);
+      await js("document.querySelector('#desk-tab-new').click();return true;");
+      assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),2,'Closing the modal releases desk switching');
+      await js("document.querySelector('.desk-tab.active .desk-tab-close').click();return true;");
+      assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),1);
+    }
     await js("window.__nativeErrors=[];window.addEventListener('error',e=>__nativeErrors.push(e.message));window.addEventListener('unhandledrejection',e=>__nativeErrors.push(String(e.reason)));document.querySelector('[data-add=text]').click();return true;");
     const content='## Native check\n\n日本語とEnglish\n\n- [x] checked\n- [ ] unchecked\n\n![missing](tabletop://./missing)';
     assert.equal(await js("const e=document.querySelector('[data-inline-text]');e.focus();return document.execCommand('insertText',false,arguments[0]);",[content]),true);

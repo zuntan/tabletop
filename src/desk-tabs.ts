@@ -9,9 +9,24 @@ export function createDeskTabs(app:HTMLElement,hooks:{sessions:()=>DeskSession[]
   const list=document.createElement('div');list.id='desk-tab-list';list.setAttribute('role','tablist');
   const add=document.createElement('button');add.id='desk-tab-new';add.type='button';add.append(createIcon('plus',18));
   add.dataset.deskSwitch='';add.onclick=hooks.create;
-  strip.append(list,add);app.querySelector('footer')!.before(strip);
+  const previous=document.createElement('button'),next=document.createElement('button');
+  previous.id='desk-tabs-previous';next.id='desk-tabs-next';previous.type=next.type='button';
+  previous.append(document.createTextNode('‹'));next.append(document.createTextNode('›'));
+  const updateArrows=()=>{previous.disabled=list.scrollLeft<=1;next.disabled=list.scrollLeft>=list.scrollWidth-list.clientWidth-1;};
+  let scrollTarget=0,scrolling=false;
+  const step=(direction:number)=>{if(!scrolling)scrollTarget=list.scrollLeft;scrollTarget=Math.max(0,Math.min(list.scrollWidth-list.clientWidth,scrollTarget+direction*180));scrolling=true;list.scrollTo({left:scrollTarget,behavior:'smooth'});};
+  previous.onclick=()=>step(-1);next.onclick=()=>step(1);
+  list.addEventListener('scroll',updateArrows);list.addEventListener('scrollend',()=>{scrolling=false;updateArrows();});
+  // Wheel/drag scrolling starts from the user's position on the next arrow click.
+  list.addEventListener('wheel',()=>{scrolling=false;},{passive:true});
+  list.addEventListener('pointerdown',()=>{scrolling=false;});
+  new ResizeObserver(updateArrows).observe(list);
+  let activeId='';
+  strip.append(previous,list,next,add);app.querySelector('footer')!.before(strip);
   function refresh(){
     strip.setAttribute('aria-label',t('files:deskTabs'));list.setAttribute('aria-label',t('files:deskTabs'));
+    previous.title=t('desktop:previousTab');next.title=t('desktop:nextTab');
+    previous.setAttribute('aria-label',previous.title);next.setAttribute('aria-label',next.title);
     add.title=t('files:newDesk');add.setAttribute('aria-label',add.title);
     const sessions=hooks.sessions(),active=hooks.active();
     // Keep buttons stable while typing or changing the document revision.
@@ -39,6 +54,16 @@ export function createDeskTabs(app:HTMLElement,hooks:{sessions:()=>DeskSession[]
       select.setAttribute('aria-selected',String(selected));select.tabIndex=selected?0:-1;wrapper.classList.toggle('active',selected);
       close.title=t('files:closeDesk',{name});close.setAttribute('aria-label',close.title);
     }
+    if(activeId!==active.desk.sessionId){
+      activeId=active.desk.sessionId;
+      const tab=[...list.children].find(node=>(node as HTMLElement).dataset.sessionId===activeId) as HTMLElement|undefined;
+      if(tab){const left=tab.offsetLeft-list.offsetLeft,right=left+tab.offsetWidth;
+        if(left<list.scrollLeft)list.scrollLeft=left;
+        else if(right>list.scrollLeft+list.clientWidth)list.scrollLeft=right-list.clientWidth;
+      }
+      scrolling=false;
+    }
+    updateArrows();
   }
   strip.addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End','Enter',' '].includes(event.key))event.stopPropagation();});
   document.addEventListener(languageChangeEvent,refresh);refresh();return{refresh};

@@ -1,6 +1,6 @@
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute, type UiKey } from './i18n/dom';
-export function createSidebar(app: HTMLElement, connection=true) {
+export function createSidebar(app: HTMLElement, connection=true,desktop=false) {
   const aside = app.querySelector<HTMLElement>('aside')!;
   aside.id = 'sidebar'; uiAttribute(aside, 'aria-label', 'controls:sidebar');
   const sections = [...aside.querySelectorAll<HTMLElement>(':scope > section')];
@@ -58,9 +58,10 @@ export function createSidebar(app: HTMLElement, connection=true) {
     const panel = document.createElement('div'); panel.id = `panel-${id}`; panel.className = 'sidebar-panel';
     panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id); panel.tabIndex = 0;
     if(id==='connection'&&!connection){tab.hidden=true;panel.hidden=true;}
+    if(desktop&&(id==='alignment'||id==='search'))tab.hidden=true;
     panel.append(...content); tabs.append(tab); panels.append(panel);
     return { id, tab, panel };
-  }).filter(item=>connection||item.id!=='connection');
+  }).filter(item=>(connection||item.id!=='connection')&&(!desktop||!['alignment','search'].includes(item.id)));
   const heading = document.createElement('div'); heading.className = 'sidebar-heading';
   heading.append(tabs); aside.replaceChildren(heading, objectFilter, panels);
   const workspace = app.querySelector<HTMLElement>('#workspace')!;
@@ -96,9 +97,9 @@ export function createSidebar(app: HTMLElement, connection=true) {
   });
   // Explicit series settings should be visible even when another tab was chosen.
   app.addEventListener('click', event => {
-    if ((event.target as Element).closest('#numbering-settings')) { visibility(true); select('properties'); }
+    if ((event.target as Element).closest('#numbering-settings')) { visibility(true); select('properties');if(desktop)app.dispatchEvent(new CustomEvent('desktop-show-panel',{detail:'inspector'})); }
   });
   document.addEventListener(languageChangeEvent, () => { toggle.title = t(aside.hidden ? 'controls:showSidebar' : 'controls:hideSidebar'); toggle.setAttribute('aria-label', toggle.title); });
   visibility(true); select('properties');
-  return {show(id:string){visibility(true);select(id);}};
+  return {show(id:string){if(desktop&&(id==='alignment'||id==='search')){app.dispatchEvent(new CustomEvent('desktop-show-panel',{detail:id}));return;}visibility(true);select(id);}};
 }

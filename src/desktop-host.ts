@@ -17,7 +17,7 @@ type NativeApi={
   core:{invoke<T>(command:string,args?:Record<string,unknown>):Promise<T>};
   event:{listen<T>(event:string,callback:(event:{payload:T})=>void):Promise<()=>void>};
 };
-function native():NativeApi{
+export function native():NativeApi{
   const api=(window as Window&{__TAURI__?:NativeApi}).__TAURI__;
   if(!api)throw Error('The desktop host is unavailable');
   return api;
@@ -33,3 +33,6 @@ export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Prom
   if(info.platform==='linux')installDesktopTextInput(document,options.report);
   options.ready();
 }
+
+export const openDesktopAiManagement=async(language:string)=>native().core.invoke('desktop_modal_open',{language});
+export const onDesktopModalClosed=async(callback:()=>void)=>native().event.listen('desktop-modal-closed',callback);

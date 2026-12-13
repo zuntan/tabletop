@@ -1,0 +1,5 @@
+body { padding:16px;background:var(--ui-panel,#fff); }
+#modal { display:block;min-height:0;height:auto; }
+#modal h1 { margin:0 0 16px;font-size:18px; }
+#modal p { font-size:14px;line-height:1.7; }
+#modal button { float:right; }

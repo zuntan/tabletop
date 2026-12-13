@@ -1,0 +1,12 @@
+import {t,getUiLanguage,setUiLanguage,isUiLanguage} from './i18n';
+import './style.css';
+import './desktop-modal.css';
+const api=(window as Window&{__TAURI__?:{core:{invoke:(name:string,args?:Record<string,unknown>)=>Promise<unknown>}}}).__TAURI__;
+const language=new URLSearchParams(location.search).get('language');
+if(isUiLanguage(language))await setUiLanguage(language);
+const root=document.querySelector<HTMLElement>('#modal')!;
+const title=document.createElement('h1'),description=document.createElement('p'),close=document.createElement('button');
+title.textContent=t('desktop:aiManagement');document.title=title.textContent;description.textContent=t('desktop:aiPending');close.textContent=t('desktop:close');
+close.onclick=()=>void api?.core.invoke('desktop_modal_close');root.append(title,description,close);
+document.documentElement.lang=getUiLanguage();
+document.addEventListener('keydown',event=>{if(event.key==='Escape')void api?.core.invoke('desktop_modal_close');});

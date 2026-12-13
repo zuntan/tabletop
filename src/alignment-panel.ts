@@ -21,7 +21,7 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
  section.append(heading,count,basis);
  section.addEventListener('keydown',event=>{if((event.key===' '||event.key==='Enter')&&(event.target as Element).closest('button'))event.stopPropagation();});
  let selectedKey='',reference:string|undefined;
- const isOpen=()=>!panel.hidden&&!panel.closest<HTMLElement>('aside')!.hidden;
+ const isOpen=()=>!panel.closest('[hidden],.desktop-dock-collapsed');
  const syncSelection=()=>{
   const key=JSON.stringify(desk.selected().slice().sort());
   if(key!==selectedKey){selectedKey=key;reference=undefined;}

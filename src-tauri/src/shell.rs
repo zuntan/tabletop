@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
 struct EditorReady(AtomicBool);
+struct NativeModal(AtomicBool);
 
 #[tauri::command]
 fn desktop_ready(
@@ -17,6 +18,68 @@ fn desktop_ready(
 }
 
 #[tauri::command]
+async fn desktop_modal_open(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    language: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Unexpected window".into());
+    }
+    let state = app.state::<NativeModal>();
+    if state.0.swap(true, Ordering::SeqCst) {
+        return Err("A modal window is already open".into());
+    }
+    let language = if language == "ja" { "ja" } else { "en" };
+    let result = (|| -> Result<(), String> {
+        // Parent ownership is not sufficient for modality on every platform.
+        for (_, peer) in app.webview_windows() {
+            peer.set_enabled(false).map_err(|e| e.to_string())?;
+        }
+        tauri::WebviewWindowBuilder::new(
+            &app,
+            "ai-management",
+            tauri::WebviewUrl::App(format!("modal.html?language={language}").into()),
+        )
+        .title(if language == "ja" {
+            "AI接続管理"
+        } else {
+            "AI connections"
+        })
+        .inner_size(480.0, 240.0)
+        .min_inner_size(360.0, 200.0)
+        .parent(&window)
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    if result.is_err() {
+        restore_modal(&app);
+    }
+    result
+}
+fn restore_modal(app: &tauri::AppHandle) {
+    app.state::<NativeModal>().0.store(false, Ordering::SeqCst);
+    for (label, peer) in app.webview_windows() {
+        if label != "ai-management" {
+            let _ = peer.set_enabled(true);
+        }
+    }
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.set_focus();
+    }
+    let _ = app.emit_to("main", "desktop-modal-closed", ());
+}
+#[tauri::command]
+fn desktop_modal_close(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "ai-management" {
+        return Err("Unexpected window".into());
+    }
+    window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Unexpected window".into());
@@ -27,7 +90,13 @@ fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(EditorReady(AtomicBool::new(false)))
-        .invoke_handler(tauri::generate_handler![desktop_ready, desktop_close])
+        .manage(NativeModal(AtomicBool::new(false)))
+        .invoke_handler(tauri::generate_handler![
+            desktop_ready,
+            desktop_close,
+            desktop_modal_open,
+            desktop_modal_close
+        ])
         .setup(|app| {
             // Permission is restricted to the local main editor WebView.
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
@@ -36,6 +105,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "ai-management" && matches!(event, tauri::WindowEvent::Destroyed) {
+                restore_modal(window.app_handle());
+            }
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     if window.state::<EditorReady>().0.load(Ordering::SeqCst) {

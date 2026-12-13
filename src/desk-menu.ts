@@ -12,7 +12,7 @@ import packageSource from '../package.json?raw';
 import './desk-menu.css';
 import { getUiLanguage, isUiLanguage, languageChangeEvent, setUiLanguage, t } from './i18n';
 
-export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: Partial<Settings['background']>) => void, preview: (patch?: Partial<Settings['background']>) => void, bhPreview?: () => void, changeGrid?: (patch:Partial<Settings['grid']>)=>void, canChangeLanguage: () => boolean = () => true, changeFonts?: (patch: Partial<DeskFonts>) => void) {
+export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: Partial<Settings['background']>) => void, preview: (patch?: Partial<Settings['background']>) => void, bhPreview?: () => void, changeGrid?: (patch:Partial<Settings['grid']>)=>void, canChangeLanguage: () => boolean = () => true, changeFonts?: (patch: Partial<DeskFonts>) => void, desktop?:{aiManagement:()=>void}) {
   const button = document.createElement('button');
   button.id = 'desk-menu'; button.type = 'button'; button.className = 'header-icon';
   button.title = t('menu:title'); button.setAttribute('aria-label', t('menu:title'));
@@ -34,7 +34,7 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
   let page: 'root' | 'language' | 'other' = 'root';
   function heading(title: string) {
     page = 'other';
-    panel.replaceChildren();panel.classList.remove('desk-about','desk-appearance');
+    panel.replaceChildren();panel.classList.remove('desk-about','desk-appearance','desktop-menu-root');
     const row = document.createElement('div'); row.className = 'desk-menu-heading';
     const h = document.createElement('h2'); h.textContent = title;
     const close = document.createElement('button'); close.type = 'button'; close.title = t('close'); close.setAttribute('aria-label', t('close'));
@@ -48,7 +48,7 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     panel.append(item); return item;
   }
   function languageSettings() {
-    heading(t('menu:language')); page = 'language';
+    heading(t('menu:language')); page = 'language';panel.classList.remove('desktop-menu-root');
     const label = document.createElement('label'); label.className = 'desk-menu-field';
     const caption = document.createElement('span'); caption.textContent = t('menu:language');
     const select = document.createElement('select'); select.id = 'ui-language';
@@ -243,12 +243,14 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     panel.append(artwork,text,description,credits,projectLinks,projectLicense,links);
   }
   function rootMenu() {
-    heading(t('menu:title')); page = 'root';
+    heading(t('menu:title')); page = 'root';panel.classList.toggle('desktop-menu-root',!!desktop);
+    if(desktop)action(t('desktop:aiManagement'),()=>{panel.hidePopover();desktop.aiManagement();}).id='desktop-ai-management';
     action(t('menu:appearance'), appearance); action(t('menu:languageAction'), languageSettings); action(t('menu:about'), about);
     // Keep the experimental entry for internal verification, outside the visible menu.
     if (bhPreview) action(t('menu:bhPreview'), () => { panel.hidePopover(); bhPreview(); }).hidden = true;
   }
   button.onclick = () => {
+    panel.classList.remove('desktop-menu-root');
     if (panel.matches(':popover-open')) { panel.hidePopover(); return; }
     rootMenu(); panel.showPopover();
   };

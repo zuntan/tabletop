@@ -1,0 +1,19 @@
+{
+  "previousTab": "Previous desk tab",
+  "nextTab": "Next desk tab",
+  "aiDisconnected": "No AI connected",
+  "aiManagement": "AI connections",
+  "aiPending": "AI connection management is being prepared. Connection approvals and desk assignments are not available yet.",
+  "tools": "Tools",
+  "inspector": "Properties, objects and history",
+  "alignment": "Alignment",
+  "search": "Search",
+  "top": "Dock top",
+  "bottom": "Dock bottom",
+  "left": "Dock left",
+  "right": "Dock right",
+  "float": "Float in a window",
+  "dock": "Placement",
+  "close": "Close",
+  "floatPending": "Float (not available yet)"
+}

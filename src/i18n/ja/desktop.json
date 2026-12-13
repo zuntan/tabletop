@@ -1,0 +1,19 @@
+{
+  "previousTab": "前の机タブ",
+  "nextTab": "次の机タブ",
+  "aiDisconnected": "AI未接続",
+  "aiManagement": "AI接続管理",
+  "aiPending": "AI接続管理の画面を準備中です。接続の承認や机の割り当ては、まだ利用できません。",
+  "tools": "ツール",
+  "inspector": "プロパティ・オブジェクト・履歴",
+  "alignment": "整列",
+  "search": "検索",
+  "top": "上にドック",
+  "bottom": "下にドック",
+  "left": "左にドック",
+  "right": "右にドック",
+  "float": "別ウィンドウにする",
+  "dock": "配置",
+  "close": "閉じる",
+  "floatPending": "別ウィンドウ（準備中）"
+}

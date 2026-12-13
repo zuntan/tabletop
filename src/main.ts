@@ -1,3 +1,4 @@
+import {createDesktopDocks} from './desktop-docks';
 import {DeskSessions} from './desk-sessions';
 import {createDeskTabs} from './desk-tabs';
 import {formatDefaults,formatStorageKey,readFormatMemory} from './format-style';
@@ -42,7 +43,7 @@ import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './rule
 import {drawRuler} from './ruler-drawing';
 import {pagesMode,desktopMode} from './runtime-mode';
 import {createFileHost} from './file-host';
-import {desktopPasteContent,startDesktopHost} from './desktop-host';
+import {desktopPasteContent,startDesktopHost,openDesktopAiManagement,onDesktopModalClosed} from './desktop-host';
 import './desktop-mode.css';
 import './pages-mode.css';
 import {createOriginGuides} from './origin-guides';
@@ -157,6 +158,7 @@ function newDeskSettings(){
 const sessions=new DeskSessions(new Desk(newDeskSettings()));
 let desk=sessions.active.desk;
 let deskTabs:ReturnType<typeof createDeskTabs>|undefined;
+let desktopModal=false,desktopModalReady=false;
 let pendingRequests=0,pendingHumanTasks=0,pendingImagePicker=false,sessionEpoch=0;
 
 configureMarkdownImages(id => { try { return desk.get(id); } catch { return undefined; } });
@@ -257,7 +259,7 @@ app.innerHTML = `
 `;
 translateUi(app);
 groupToolbar(app.querySelector<HTMLElement>('nav')!);
-const sidebarControls=createSidebar(app,!pagesMode&&!desktopMode);
+const sidebarControls=createSidebar(app,!pagesMode&&!desktopMode,desktopMode);
 const hintToggle=app.querySelector<HTMLButtonElement>('#hint-toggle')!;
 const operationHint=app.querySelector<HTMLElement>('#operation-hint')!;
 hintToggle.onclick=()=>{
@@ -533,7 +535,7 @@ const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.sto
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
   createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode});
 createUiThemeButton($('header'));
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -555,7 +557,10 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
     execute([{ kind: 'fonts_update', patch }]);
     saveFontDefaults(desk.settingsSnapshot().fonts!);
   });
-});
+},desktopMode?{aiManagement:()=>{
+  if(!desktopModalReady||!canSwitchDesk())return;desktopModal=true;
+  void openDesktopAiManagement(document.documentElement.lang).catch(error=>{desktopModal=false;notify(uiErrorMessage(error),true);});
+}}:undefined);
 function objectListIncludes(object: DeskObject) {
   if ($('#object-filter-apply').getAttribute('aria-checked') !== 'true') return true;
   if ($('#object-filter-files').getAttribute('aria-pressed')==='true'&&fileFor(renderedScene,object.id))return true;
@@ -935,9 +940,9 @@ function render(rebuild = true) {
     pendingObjectListSelection = ids.length > 0;
   }
   if (!ids.length) pendingObjectListSelection = false;
-  if (pendingObjectListSelection && !$('#sidebar').hidden && !panel.hidden) {
+  if (pendingObjectListSelection && objectListVisible()) {
     pendingObjectListSelection = false;
-    if (ids.length && !$('#sidebar').hidden && !panel.hidden) {
+    if (ids.length && objectListVisible()) {
       const row = $('#object-list').querySelector<HTMLButtonElement>('.object-row.active');
       if (row) {
         const bounds = row.getBoundingClientRect();
@@ -961,8 +966,9 @@ function refreshHistory(){
     row.title = change.targets.join(', '); $('#history').append(row);
   }
 }
+function objectListVisible(){return !$('#panel-objects').closest('[hidden],.desktop-dock-collapsed');}
 const objectListVisibility = new MutationObserver(() => {
-  if (!$('#sidebar').hidden && !$('#panel-objects').hidden) render(false);
+  if (objectListVisible()) render(false);
 });
 for (const element of [$('#sidebar'), $('#panel-objects')]) {
   objectListVisibility.observe(element, { attributes: true, attributeFilter: ['hidden'] });
@@ -1057,7 +1063,7 @@ alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
   redraw:()=>drawSelection(),report:notify,
   measure:ids=>measureDeskText(desk,ids,id=>drawnNodes.get(id)).measurements,
 });
-app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();});
+app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelection();if(desktopMode&&objectListVisible())render(false);});
 textListPanel=createTextListPanel($('#panel-search'),desk,{
   node:id=>drawnNodes.get(id),objects:()=>renderedScene,
   ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
@@ -1381,7 +1387,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)finishKeybo
 window.addEventListener('pointerdown',finishKeyboardEdit,true);
 window.addEventListener('keydown', event => {
   if(keyboardEdit && (!event.key.startsWith('Arrow')||event.ctrlKey||event.metaKey))finishKeyboardEdit();
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
+  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
   if (editor.isActive()) return;
   if ((event.target as Element).closest('input,textarea,select') || colorControls.isOpen()) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
@@ -1445,7 +1451,7 @@ function clipboardTextTarget(target: EventTarget | null) {
     || target instanceof Element && !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 }
 for (const kind of ['copy', 'cut'] as const) window.addEventListener(kind, event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
+  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (clipboardTextTarget(event.target) || !getSelection()?.isCollapsed || busy || gesture || !event.clipboardData) return;
   const scene=desk.snapshot();
   const selected=new Set(desk.selected().flatMap(id=>['clip','file','ruler'].includes(desk.get(id).type)?fileGroup(scene,id).map(o=>o.id):[id]));
@@ -1526,7 +1532,7 @@ window.addEventListener('pointerdown', event => {
 }, true);
 window.addEventListener('keydown', () => { middleCanvasPaste = false; }, true);
 window.addEventListener('paste', event => {
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
+  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (middleCanvasPaste) { event.preventDefault(); return; }
   if (clipboardTextTarget(event.target) || busy || gesture || !event.clipboardData) return;
   const data = event.clipboardData;
@@ -1591,7 +1597,7 @@ async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):
   if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
   thinkingMode.assertAllowed(message.request?.method);
   if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-  if((isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
   if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
   if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read', 'text_list_get','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
   if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
@@ -1727,7 +1733,7 @@ if (location.hash&&!standaloneStartup) {
 const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add="line"]'),desk,world,()=>camera.zoom,
  ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
-createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
+if(!desktopMode)createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 
 if(pagesMode){
@@ -1748,7 +1754,7 @@ if(pagesMode){
 
 /** Rebind shared controls synchronously; never run a callback against a half-switched session. */
 function canSwitchDesk(){
-  return !busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
+  return !desktopModal&&!busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
     &&!editor.isActive()&&!identityControls.isEditing()&&!propertyEditor.isEditing()&&!lineInput.isActive()
     &&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!deskFiles.isBusy()
     &&!colorControls.isOpen()&&!propControls.isBusy()&&!textListPanel?.isBusy()&&!isConfirmDialogOpen();
@@ -1791,6 +1797,16 @@ async function closeDesk(id:string){
   sessions.remove(id);deskTabs?.refresh();
 }
 if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
+
+if(desktopMode){
+  void onDesktopModalClosed(()=>{desktopModal=false;}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
+  createDesktopDocks(app,{canMove:canSwitchDesk,report:error=>notify(uiErrorMessage(error),true)});
+  const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
+  const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
+  const ai=document.createElement('span');ai.id='desktop-ai';ai.className='badge';uiText(ai,'desktop:aiDisconnected');$('#connection').before(ai);$('#connection').hidden=true;
+  $('#empty small').hidden=true;
+  $('#desk-tabs').append($('.toolbar-view'));
+}
 
 // Update application chrome without replacing the document or reconnecting the browser.
 document.addEventListener(languageChangeEvent, () => { translateUi(app); updatePinVisibilityButton(); render(false); });

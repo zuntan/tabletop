@@ -67,6 +67,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       row.hidden = !applicable.length; button.disabled = !applicable.length;
       button.dataset.color = color ?? 'mixed';
       dot.style.backgroundColor = color ?? 'transparent';
+      dot.style.setProperty('--swatch-color',color??'transparent');
       dot.classList.toggle('transparent', color === 'transparent'); dot.classList.toggle('mixed', color === null && !options.commonOnly);
       value.textContent = color === 'transparent' ? t('paint:transparent') : color ?? (options.commonOnly ? '#------' : t('paint:mixed'));
       button.title = t('paint:colorValue', { name: t(captions[role]), value: value.textContent });
