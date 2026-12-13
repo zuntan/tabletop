@@ -15,5 +15,12 @@
   "float": "別ウィンドウにする",
   "dock": "配置",
   "close": "閉じる",
-  "floatPending": "別ウィンドウ（準備中）"
+  "floatPending": "別ウィンドウ（準備中）",
+  "panels": "パネル配置",
+  "restoreHint": "フロート中のパネルをここから戻す場合、入力中の内容は破棄します。",
+  "discardInputTitle": "入力を破棄して戻しますか？",
+  "discardInputMessage": "このパネルの未確定の入力を破棄し、ドックへ戻します。机に適用済みの変更は残ります。",
+  "discardInput": "入力を破棄して戻す",
+  "finishComposition": "文字変換を確定または取り消してから閉じてください。",
+  "commitFailed": "入力を適用できませんでした。内容を確認して再度確定するか、入力を破棄して戻してください。"
 }

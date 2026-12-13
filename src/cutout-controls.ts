@@ -6,6 +6,9 @@ import { cutoutTarget } from './logical-cutout';
 import { isShapeType } from './shape-definitions';
 import { iconButton } from './toolbar';
 
+export function rasterCutout(target:DeskObject,node:SVGGElement){
+ const height=target.height-(target.type==='text'?0:34);const scale=Math.min(2,4090/Math.max(target.width,height),Math.sqrt(7_900_000/(target.width*height)));return rasterRenderedPart(target,node,scale,true);
+}
 export function createCutoutControls(imageButton:HTMLElement,form:HTMLElement,selected:()=>DeskObject[],apply:(operations:Operation[])=>void,node:(id:string)=>SVGGElement|undefined,report:(message:string,error?:boolean)=>void){
  const button=document.createElement('button');button.id='cutout-create';button.type='button';iconButton(button,'▢',t('editing:cutout'));imageButton.after(button);
  button.onclick=()=>{
@@ -24,10 +27,8 @@ export function createCutoutControls(imageButton:HTMLElement,form:HTMLElement,se
   if(copying||!target?.cutout?.enabled||!source)return;
   if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){report(t('editing:clipboardUnsupported'),true);return;}
   copying=true;copy.disabled=true;
-  const h=target.height-(target.type==='text'?0:34);
-  const scale=Math.min(2,4090/Math.max(target.width,h),Math.sqrt(7_900_000/(target.width*h)));
   let dimensions='';
-  const png=rasterRenderedPart(target,source,scale,true).then(result=>{
+  const png=rasterCutout(target,source).then(result=>{
     dimensions=`${result.width}×${result.height}px`;
     const bytes=Uint8Array.from(atob(result.dataUrl.split(',')[1]),c=>c.charCodeAt(0));
     return new Blob([bytes],{type:'image/png'});

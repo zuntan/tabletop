@@ -1,3 +1,4 @@
+import type {ControlDesk} from './control-desk';
 import type { Desk, Operation } from './model';
 import { alignmentUnits, planAlignment, isSizeAction, type AlignAction } from './alignment';
 import { createIcon, type IconName } from './icons';
@@ -9,8 +10,8 @@ import { snapInterval } from './grid-settings';
 import './alignment.css';
 
 type Hooks={apply:(operations:Operation[],revision:number)=>void;redraw:()=>void;report:(text:string,error?:boolean)=>void;
-  ready:()=>boolean;measure:(ids:string[])=>TextMeasurement[]};
-export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
+  ready:()=>boolean;visible?:()=>boolean;action?:(action:AlignAction|'fit'|'reset')=>void;reference?:()=>string|undefined;measure:(ids:string[])=>TextMeasurement[]};
+export function createAlignmentPanel(panel:HTMLElement,desk:ControlDesk,hooks:Hooks){
  const section=panel.querySelector<HTMLElement>('section')??document.createElement('section');section.id='alignment-controls';if(!section.parentElement)panel.append(section);
  const heading=document.createElement('h2');uiText(heading,'controls:alignment.title');
  const count=document.createElement('small');count.id='alignment-count';
@@ -21,7 +22,7 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
  section.append(heading,count,basis);
  section.addEventListener('keydown',event=>{if((event.key===' '||event.key==='Enter')&&(event.target as Element).closest('button'))event.stopPropagation();});
  let selectedKey='',reference:string|undefined;
- const isOpen=()=>!panel.closest('[hidden],.desktop-dock-collapsed');
+ const isOpen=()=>hooks.visible?.()??!panel.closest('[hidden],.desktop-dock-collapsed');
  const syncSelection=()=>{
   const key=JSON.stringify(desk.selected().slice().sort());
   if(key!==selectedKey){selectedKey=key;reference=undefined;}
@@ -29,17 +30,18 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
  };
  const referenceId=()=>{syncSelection();return isOpen()?reference:undefined;};
  function refresh(){
-  syncSelection();count.textContent=t('controls:alignment.count',{count:desk.selected().length});
+  syncSelection();if(hooks.reference)reference=hooks.reference();count.textContent=t('controls:alignment.count',{count:desk.selected().length});
   basisText.textContent=t(reference?'controls:alignment.objectBasis':'controls:alignment.selectionBasis');
   reset.disabled=!reference;
  }
- reset.onclick=()=>{reference=undefined;refresh();hooks.redraw();};
+ const resetReference=()=>{if(hooks.action){hooks.action('reset');return;}reference=undefined;refresh();hooks.redraw();};reset.onclick=resetReference;
  function result(action:AlignAction|'fit',skipped:number,failed:boolean){
   const suffix=action==='fit'?'fit':isSizeAction(action)?'size':'align';
   const key=`controls:alignment.${failed?'failed':skipped?'partial':'done'}.${suffix}` as UiKey;
   hooks.report(t(key),failed);
  }
  const run=(action:AlignAction)=>{
+  if(hooks.action){hooks.action(action);return;}
   if(!hooks.ready())return;
   const scene=desk.snapshot(),revision=desk.revision;
   const plan=planAlignment(scene,desk.selected(),action,referenceId());
@@ -69,7 +71,8 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
  const sizes=group('controls:alignment.sizes','alignment-grid');
  for(const [action,icon,label] of [['width','arrows-horizontal','width'],['height','arrows-vertical','height'],['size','arrows-maximize','size']] as [AlignAction,IconName,string][])
   button(sizes,action,icon,`controls:alignment.${label}` as UiKey,()=>run(action));
- button(section,'fit','text-resize','authoring:fit',()=>{
+ function fit(){
+  if(hooks.action){hooks.action('fit');return;}
   if(!hooks.ready())return;
   const scene=desk.snapshot(),revision=desk.revision,selection=desk.selected();
   const targets=alignmentUnits(scene,selection).filter(u=>u.object.type==='text'&&!u.object.cutout&&propertyEditable(u.object,'height',scene,true));
@@ -88,11 +91,12 @@ export function createAlignmentPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   if(!targets.length||skipped===alignmentUnits(scene,selection).length){result('fit',skipped,true);return;}
   try{if(operations.length)hooks.apply(operations,revision);result('fit',skipped,false);}catch{result('fit',skipped,true);}
   refresh();
- }).className='alignment-wide';
+ }
+ button(section,'fit','text-resize','authoring:fit',fit).className='alignment-wide';
  const fitHint=document.createElement('small');uiText(fitHint,'controls:alignment.fitHint');section.append(fitHint);
  document.addEventListener(languageChangeEvent,refresh);
  refresh();
- return {bindDesk(next:Desk){desk=next;selectedKey='';reference=undefined;},isOpen,refresh,referenceId,choose(id:string){
+ return {action(action:AlignAction|'fit'|'reset'){if(action==='fit')fit();else if(action==='reset')resetReference();else run(action);},bindDesk(next:ControlDesk){desk=next;selectedKey='';reference=undefined;},isOpen,refresh,referenceId,choose(id:string){
   syncSelection();if(!isOpen()||!desk.selected().includes(id))return;
   reference=alignmentUnits(desk.snapshot(),desk.selected()).find(u=>u.members.includes(id))?.id;
   refresh();hooks.redraw();

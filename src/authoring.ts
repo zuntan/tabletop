@@ -1,3 +1,4 @@
+import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
 import { translateUi, uiText, uiAttribute } from './i18n/dom';
@@ -15,10 +16,10 @@ import { randomUuid } from './portable-crypto';
 import { addNumberPresets, addFormNumberPresets, numberPresets } from './number-presets';
 import { createLineStylePicker } from './line-style-picker';
 
-export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLElement, button: HTMLButtonElement,
-  selectButton: HTMLButtonElement, apply: (operations: Operation[], selectId?: string) => void, placementPoint: () => {x:number;y:number},report:(message:string,error?:boolean)=>void) {
-  let chosen = 'series-1', selection = '';
-  const chosenByDesk=new WeakMap<Desk,string>();
+export function createAuthoring(desk: ControlDesk, toolbar: HTMLElement, panel: HTMLElement, button: HTMLButtonElement,
+  selectButton: HTMLButtonElement, apply: (operations: Operation[], selectId?: string) => void, placementPoint: () => {x:number;y:number},report:(message:string,error?:boolean)=>void,hooks?:{choose:(id:string)=>void}) {
+  let chosen = 'series-1', selection = '',explicitOpen=false;
+  const chosenByDesk=new WeakMap<ControlDesk,string>();
   toolbar.innerHTML = '<div id="default-colors"></div><label data-i18n-title="authoring:width"><span data-i18n="authoring:width"></span><input id="default-width" type="number" min="0" max="100" step="any"></label><button id="numbering-settings" data-i18n-title="authoring:series" data-i18n-aria-label="authoring:series">⚑⚙</button>';
   translateUi(toolbar);
   const settingsButton = toolbar.querySelector<HTMLButtonElement>('#numbering-settings')!;
@@ -148,8 +149,8 @@ export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLEle
   for (const control of [button,trigger]) control.onkeydown = event => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation(); };
   selectButton.onclick = hide;
   button.onclick = () => addPin(selectedSeries());
-  settingsButton.onclick = () => { panel.hidden = !panel.hidden; update(); };
-  choice.onchange = () => { chosen = choice.value; update(); };
+  settingsButton.onclick = () => setOpen(panel.hidden);
+  choice.onchange = () => { setChosen(choice.value);hooks?.choose(chosen); };
   form.querySelector<HTMLButtonElement>('#series-fit')!.onclick = () => {
     try { apply(browserPinFitOperations(desk,[chosen])); } catch(error) { report(uiErrorMessage(error),true); }
   };
@@ -174,7 +175,7 @@ export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLEle
     const onlyPins = selected.length > 0 && selected.every(object => object.type === 'label');
     if (key !== selection && onlyPins) {
       panel.hidden = false;
-    } else if (!onlyPins) panel.hidden = true;
+    } else if (!onlyPins&&!explicitOpen) panel.hidden = true;
     if (key !== selection) {
       const ids = new Set(selected.filter(object => object.type === 'label').map(object => object.seriesId!));
       if (ids.size === 1) chosen = [...ids][0];
@@ -210,6 +211,8 @@ export function createAuthoring(desk: Desk, toolbar: HTMLElement, panel: HTMLEle
     button.removeAttribute('aria-pressed');
     selectButton.setAttribute('aria-pressed', 'true');
   }
+  function setChosen(id:string){if(!desk.settingsSnapshot().series.some(series=>series.id===id))return;chosen=id;update();}
+  function setOpen(open:boolean){explicitOpen=open;panel.hidden=!open;update();}
   document.addEventListener(languageChangeEvent, update);
-  return { bindDesk(next:Desk){chosenByDesk.set(desk,chosen);desk=next;chosen=chosenByDesk.get(next)??next.settingsSnapshot().series[0].id;selection='';}, update };
+  return {setChosen,setOpen,chosen:()=>chosen,isOpen:()=>!panel.hidden,close(){defaults.close();colors.close();threadColors.close();if(popup.matches(':popover-open'))popup.hidePopover();},bindDesk(next:ControlDesk){chosenByDesk.set(desk,chosen);desk=next;chosen=chosenByDesk.get(next)??next.settingsSnapshot().series[0].id;selection='';}, update };
 }

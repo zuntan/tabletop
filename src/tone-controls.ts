@@ -1,10 +1,11 @@
+import type {ControlDesk} from './control-desk';
 import type {Desk,Operation} from './model';
 import {toneIds,toneTarget,knownTone,type ToneId} from './tones';
 import {toneSwatch} from './tone-drawing';
 import {t,languageChangeEvent} from './i18n';
 import './tone.css';
 
-export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTMLElement,apply:(ops:Operation[])=>void){
+export function createToneControls(desk:ControlDesk,toolbar:HTMLElement,properties:HTMLElement,apply:(ops:Operation[])=>void){
  const panel=document.createElement('div');panel.id='tone-palette';panel.className='tone-palette';panel.popover='auto';panel.setAttribute('role','group');document.body.append(panel);
  const buttons=new Map<ToneId,HTMLButtonElement>();
  const selected=()=>desk.selected().map(id=>desk.get(id));
@@ -61,5 +62,5 @@ export function createToneControls(desk:Desk,toolbar:HTMLElement,properties:HTML
  panel.addEventListener('keydown',e=>e.stopPropagation());
  for(const c of controls)c.trigger.addEventListener('keydown',e=>e.stopPropagation());
  window.addEventListener('resize',()=>{if(panel.matches(':popover-open'))position();});
- document.addEventListener(languageChangeEvent,update);update();return{bindDesk(next:Desk){desk=next;opened='';},update};
+ document.addEventListener(languageChangeEvent,update);update();return{bindDesk(next:ControlDesk){desk=next;opened='';},update};
 }

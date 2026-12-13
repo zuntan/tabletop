@@ -6,6 +6,13 @@ fn main() {
             "desktop_close",
             "desktop_modal_open",
             "desktop_modal_close",
+            "desktop_panel_open",
+            "desktop_panel_hello",
+            "desktop_panel_publish",
+            "desktop_panel_request",
+            "desktop_panel_reply",
+            "desktop_panel_close",
+            "desktop_focus_main",
         ]),
     ))
     .expect("Unable to prepare desktop capabilities");

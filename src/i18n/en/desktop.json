@@ -15,5 +15,12 @@
   "float": "Float in a window",
   "dock": "Placement",
   "close": "Close",
-  "floatPending": "Float (not available yet)"
+  "floatPending": "Float (not available yet)",
+  "panels": "Panel placement",
+  "restoreHint": "Returning a floating panel here discards any unfinished input.",
+  "discardInputTitle": "Discard input and dock?",
+  "discardInputMessage": "Discard unfinished input in this panel and return it to the dock. Changes already applied to the desk will remain.",
+  "discardInput": "Discard input and dock",
+  "finishComposition": "Finish or cancel text composition before closing.",
+  "commitFailed": "The input could not be applied. Review and commit it again, or discard the input and dock."
 }

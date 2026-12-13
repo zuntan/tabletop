@@ -1,3 +1,10 @@
+import {readObjectFilter,writeObjectFilter,objectFilterIncludes} from './object-filter';
+import {createPropertyDecorations} from './property-decorations';
+import {createDesktopFloating} from './desktop-floating';
+import type {PanelAction} from './desktop-panel-protocol';
+import type {DesktopPanel,DockEdge} from './desktop-docks';
+import {native} from './desktop-host';
+import {toolMarkup,sidebarMarkup} from './editor-markup';
 import {createDesktopDocks} from './desktop-docks';
 import {DeskSessions} from './desk-sessions';
 import {createDeskTabs} from './desk-tabs';
@@ -55,7 +62,7 @@ import {createDeskToast} from './desk-toast';
 import { createBellControls } from './bell-controls';
 import { initialPartSize, initialImageSize, centeredPartPoint, initialLinePoints, initialLineDelta } from './initial-part-layout';
 import { deskPdf, deskPng } from './desk-pdf';
-import { createCutoutControls } from './cutout-controls';
+import { createCutoutControls,rasterCutout } from './cutout-controls';
 import { drawCutout } from './cutout-drawing';
 import { cutoutTarget, cutoutSourceObject } from './logical-cutout';
 import { BhDeletion, bhDeleteControls, DELETE_MODES, type DeleteMode } from './bh-delete';
@@ -158,7 +165,9 @@ function newDeskSettings(){
 const sessions=new DeskSessions(new Desk(newDeskSettings()));
 let desk=sessions.active.desk;
 let deskTabs:ReturnType<typeof createDeskTabs>|undefined;
-let desktopModal=false,desktopModalReady=false;
+let desktopModal=false,desktopModalReady=false,nativeComposition=0;
+let floating:ReturnType<typeof createDesktopFloating>|undefined;
+let desktopDocks:ReturnType<typeof createDesktopDocks>|undefined;
 let pendingRequests=0,pendingHumanTasks=0,pendingImagePicker=false,sessionEpoch=0;
 
 configureMarkdownImages(id => { try { return desk.get(id); } catch { return undefined; } });
@@ -172,14 +181,7 @@ app.innerHTML = `
     <button id="undo" data-i18n="shell:undo"></button><button id="redo" data-i18n="shell:redo"></button>
   </header>
   <nav data-i18n-aria-label="shell:addTools">
-    <button data-add="rect" data-i18n="shell:rectButton"></button><button data-add="roundedRect" data-i18n="shell:roundedRectButton"></button><button data-add="ellipse" data-i18n="shell:ellipseButton"></button>
-    <button data-add="line" data-i18n="shell:lineButton"></button><button data-add="arrow" data-i18n="shell:arrowButton"></button>
-    <button data-add="text" data-i18n="shell:cardButton"></button><button id="image" data-i18n="shell:imageButton"></button><button data-add="mermaid">Mermaid</button><button data-add="wireloom">Wireloom</button><button data-add="qrcode" data-i18n="shell:qrCode"></button>
-    <button id="clipboard" data-i18n-title="shell:paste" data-i18n-aria-label="shell:paste" data-i18n="shell:pasteButton"></button>
-    <button data-add="web" data-i18n="shell:webPage"></button><button data-add="link" data-i18n="shell:link"></button>
-    <button id="numbering" data-i18n="shell:pin"></button><div id="authoring-tools"></div>
-    <span class="spacer"></span><button id="zoom-out" data-i18n-aria-label="shell:zoomOut">−</button>
-    <button id="zoom-reset">100%</button><button id="zoom-in" data-i18n-aria-label="shell:zoomIn">＋</button><button id="fit" data-i18n="shell:fitAll"></button>
+${toolMarkup}
   </nav>
   <main>
     <section id="workspace" data-i18n-aria-label="shell:workspace">
@@ -194,64 +196,7 @@ app.innerHTML = `
       <div class="hint"><button id="hint-toggle" type="button" aria-controls="operation-hint" aria-expanded="true" data-i18n-aria-label="shell:hideHint" data-i18n-title="shell:hideHint">‹</button><span id="operation-hint" data-i18n="shell:operationHint"></span></div>
     </section>
     <aside>
-      <section id="series-panel" hidden></section>
-      <section><h2 data-i18n="shell:selectionProperties"></h2><div id="selected-label" data-i18n="shell:nothingSelected"></div>
-        <small id="properties-empty" hidden data-i18n="editing:noCommonProperties"></small>
-        <form id="properties" hidden>
-          <label><span data-i18n="shell:startX"></span><input name="x" type="number" step="any"></label><label><span data-i18n="shell:startY"></span><input name="y" type="number" step="any"></label>
-          <label hidden><span data-i18n="shell:endX"></span><input name="x2" type="number" step="any" disabled></label><label hidden><span data-i18n="shell:endY"></span><input name="y2" type="number" step="any" disabled></label>
-          <label><span data-i18n="shell:width"></span><input name="width" type="number" min="1" step="any"></label><label><span data-i18n="shell:height"></span><input name="height" type="number" min="1" step="any"></label>
-          <label hidden><span data-i18n="shell:fill"></span><input name="fill" type="text"></label><label hidden><span data-i18n="shell:line"></span><input name="stroke" type="text"></label>
-          <label><span data-i18n="shell:fillTransparency"></span><input name="fillOpacity" type="number" min="0" max="100" step="1"></label>
-          <label><span data-i18n="shell:strokeWidth"></span><input name="strokeWidth" type="number" min="0" step="any"></label><label><span data-i18n="shell:fontSize"></span><input name="fontSize" type="number" min="1"></label>
-          <label hidden><span data-i18n="shell:widthMode"></span><input name="fixedWidth" type="hidden" value="false"></label>
-          <label hidden><span data-i18n="shell:rounding"></span><input name="junctionRounding" type="number" min="0" max="100000" step="any" disabled></label>
-          <label hidden><span data-i18n="shell:lineStyle"></span><select name="dash" disabled><option value="solid" data-i18n="shell:solid"></option><option value="dashed" data-i18n="shell:dashed"></option><option value="dotted" data-i18n="shell:dotted"></option></select></label>
-          <label hidden><span data-i18n="shell:startMarker"></span><select name="startMarker" disabled><option value="none" data-i18n="shell:none"></option><option value="arrow" data-i18n="shell:arrow"></option><option value="circle" data-i18n="shell:circle"></option><option value="diamond" data-i18n="shell:diamond"></option></select></label>
-          <label hidden><span data-i18n="shell:endMarker"></span><select name="endMarker" disabled><option value="none" data-i18n="shell:none"></option><option value="arrow" data-i18n="shell:arrow"></option><option value="circle" data-i18n="shell:circle"></option><option value="diamond" data-i18n="shell:diamond"></option></select></label>
-          <label hidden><span data-i18n="shell:cornerRadius"></span><input name="cornerRadius" type="number" min="0" step="any"></label>
-          <label hidden><span data-i18n="shell:padding"></span><input name="padding" type="number" min="0" step="any"></label>
-          <label hidden><span data-i18n="shell:textFit"></span><select name="textFit" disabled><option value="fixed" hidden data-i18n="shell:fixedText"></option><option value="auto" data-i18n="shell:autoText"></option><option value="shrink" data-i18n="shell:shrinkText"></option></select></label>
-          <label hidden><span data-i18n="shell:callout"></span><select name="calloutMode" disabled><option value="none" data-i18n="shell:none"></option><option value="speech" data-i18n="shell:speech"></option><option value="thought" data-i18n="shell:thought"></option><option value="leader" data-i18n="shell:leader"></option></select></label>
-          <label class="wide" hidden><span data-i18n="shell:linkDisplay"></span><select name="linkDisplay" hidden><option value="url" data-i18n="shell:urlText"></option><option value="qr" data-i18n="shell:qrCode"></option></select><span class="wayfinder-mode" role="group" data-i18n-aria-label="shell:linkDisplay"><button type="button" data-link-display="url" aria-pressed="true" data-i18n="shell:urlText"></button><button type="button" data-link-display="qr" aria-pressed="false" data-i18n="shell:qrCode"></button></span></label>
-          <label hidden><span data-i18n="shell:wayfinderMode"></span><select name="wayfinderMode" hidden><option value="move" data-i18n="shell:move"></option><option value="tour" data-i18n="shell:tour"></option></select><span class="wayfinder-mode" role="group" data-i18n-aria-label="shell:wayfinderMode"><button type="button" data-wayfinder-mode="move" aria-pressed="true" data-i18n="shell:move"></button><button type="button" data-wayfinder-mode="tour" aria-pressed="false" data-i18n="shell:tour"></button></span></label>
-          <label hidden><span data-i18n="shell:headSelection"></span><select name="propSelection" hidden><option value="normal" data-i18n="shell:normalSelection"></option><option value="head" data-i18n="shell:headSelection"></option></select><button id="prop-head-selection" type="button" role="switch" data-i18n-aria-label="shell:headSelection" aria-checked="false"><span class="thinking-switch-track" aria-hidden="true"></span><span class="thinking-switch-state">OFF</span></button></label>
-          <label hidden><span data-i18n="shell:layout"></span><select name="rulerMode"><option value="free" data-i18n="shell:free"></option><option value="gap" data-i18n="shell:gap"></option><option value="center" data-i18n="shell:center"></option></select></label>
-          <label hidden><span data-i18n="shell:rulerMaterial"></span><select name="rulerMaterial"><option value="acrylic" data-i18n="shell:acrylic"></option><option value="bamboo" data-i18n="shell:bamboo"></option><option value="steel" data-i18n="shell:steel"></option></select></label>
-          <label hidden><span data-i18n="shell:rulerThickness"></span><select name="rulerThickness"><option value="24">24</option><option value="36">36</option><option value="48">48</option></select></label>
-          <label hidden><span data-i18n="shell:clipSize"></span><input name="clipSize" type="number" min="1" max="100000" step="any"></label>
-          <label hidden><span data-i18n="shell:sizeMode"></span><select name="clipAutoSize"><option value="false" data-i18n="shell:manualSize"></option><option value="true" data-i18n="shell:autoSize"></option></select></label>
-          <label hidden><span data-i18n="shell:clipAnchor"></span><select name="clipAnchor"><option value="top-left" data-i18n="shell:topLeft"></option><option value="top" data-i18n="shell:top"></option><option value="top-right" data-i18n="shell:topRight"></option><option value="right" data-i18n="shell:right"></option><option value="bottom-right" data-i18n="shell:bottomRight"></option><option value="bottom" data-i18n="shell:bottom"></option><option value="bottom-left" data-i18n="shell:bottomLeft"></option><option value="left" data-i18n="shell:left"></option></select></label>
-          <label hidden><span data-i18n="shell:clipStyle"></span><select name="clipStyle"><option value="binder" data-i18n="shell:binder"></option><option value="wire" data-i18n="shell:wire"></option></select></label>
-          <label hidden><span data-i18n="shell:offsetMode"></span><select name="clipOffsetMode"><option value="fixed" data-i18n="shell:fixedOffset"></option><option value="percent" data-i18n="shell:previousPercent"></option><option value="base-short-side" data-i18n="shell:firstPercent"></option></select></label>
-          <label hidden><span data-i18n="shell:clipPercent"></span><input name="clipOffsetPercent" type="number" min="0" step="any"></label>
-          <label hidden><span data-i18n="shell:clipOffset"></span><input name="clipOffset" type="number" min="0" step="any"></label>
-          <label class="wide"><span data-i18n="shell:text"></span><textarea name="text" rows="3"></textarea></label>
-          <button id="card-fit-text" class="wide" type="button" hidden data-i18n="authoring:fit"></button>
-          <label class="wide" hidden><span data-i18n="shell:qrText"></span><textarea name="qrText" rows="8" spellcheck="false" disabled></textarea></label>
-          <label class="wide" hidden><span data-i18n="shell:wireloomSource"></span><textarea name="wireloomSource" rows="8" spellcheck="false" disabled></textarea></label>
-          <label class="wide" hidden><span data-i18n="shell:mermaidSource"></span><textarea name="mermaidSource" rows="8" spellcheck="false" disabled></textarea></label>
-          <label class="wide">URL<input name="url" type="url"></label>
-        </form>
-        <button id="text-measure" type="button" hidden data-i18n="shell:measureText"></button>
-        <small id="text-measure-result" role="status" hidden></small>
-        <div id="color-controls" hidden></div>
-        <div id="reaction-controls" hidden></div>
-        <small data-i18n="shell:propertyHint"></small>
-        <div class="actions"><button id="front" data-i18n="shell:front"></button><button id="back" data-i18n="shell:back"></button><button id="delete" data-i18n="shell:delete"></button></div>
-        <a id="open-url" hidden target="_blank" rel="noopener noreferrer"><span data-i18n="shell:openOriginal"></span></a>
-      </section>
-      <section><h2><span data-i18n="shell:objectList"></span><span id="count">0</span></h2><div id="object-list"></div></section>
-      <section><h2 data-i18n="shell:sharedHistory"></h2><div id="history"></div></section>
-      <section><h2 data-i18n="shell:mcpConnection"></h2><p data-i18n="shell:connectionHelp"></p>
-        <p id="connection-detail" role="status"></p>
-        <form id="connect-form" novalidate><label for="connection-url" data-i18n="shell:connectionUrl"></label><div class="connection-url-row"><input id="connection-url" type="password" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:4317/#token=…&amp;port=4317"><button id="connection-show" type="button"></button><button id="connection-clear" type="button"></button></div>
-          <small data-i18n="shell:connectionWarning"></small>
-          <button type="submit" data-i18n="shell:connect"></button></form>
-        <button id="handoff-start" type="button" data-i18n="shell:handoff"></button>
-        <div id="handoff-panel" hidden><canvas id="handoff-qr" role="img" data-i18n-aria-label="shell:handoffQr"></canvas><p data-i18n="shell:handoffWarning"></p><button id="handoff-hide" type="button" data-i18n="shell:hideQr"></button></div>
-        <small data-i18n="shell:saveReminder"></small>
-      </section>
+${sidebarMarkup}
     </aside>
   </main>
   <footer><span id="message" role="status" data-i18n="shell:ready"></span></footer>
@@ -303,35 +248,7 @@ $('#prop-head-selection').onclick=()=>{
 const propertyEditor = createPropertyEditor(form, desk, operations => {
   execute(operations); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
 }, message => notify(message, true));
-addFormNumberPresets(form);
-const clipMenuUpdates = ([
-  ['rulerMode','shell:layout',{free:'shell:free',gap:'shell:gap',center:'shell:center'}],
-  ['rulerMaterial','shell:rulerMaterial',{acrylic:'shell:acrylic',bamboo:'shell:bamboo',steel:'shell:steel'}],
-  ['rulerThickness','shell:rulerThickness',{'24':'24','36':'36','48':'48'}],
-  ['clipOffsetMode','shell:offsetMode',{'fixed':'shell:fixedOffset','percent':'shell:previousPercent','base-short-side':'shell:firstPercent'}],
-  ['clipAutoSize','shell:sizeMode',{'false':'shell:manualSize','true':'shell:autoSize'}],
-  ['clipStyle','shell:clipStyle',{binder:'shell:binder',wire:'shell:wire'}],
-  ['clipAnchor','shell:clipAnchor',{'top-left':'shell:topLeft',top:'shell:top','top-right':'shell:topRight',right:'shell:right','bottom-right':'shell:bottomRight',bottom:'shell:bottom','bottom-left':'shell:bottomLeft',left:'shell:left'}],
-] as const).map(([name,labelKey,labels])=>{
-  const input=form.elements.namedItem(name) as HTMLSelectElement;
-  const {menu,choices,wrapper}=addPresetPalette(input,Object.keys(labels),t(labelKey),labelKey);input.hidden=true;wrapper.classList.add('line-style-picker');
-  for(const button of choices.querySelectorAll<HTMLButtonElement>('button')) {const label=(labels as Record<string,string>)[button.dataset.value!]; if(label.startsWith('shell:')){uiText(button,label as UiKey);uiAttribute(button,'aria-label',label as UiKey);}else{button.textContent=label;button.setAttribute('aria-label',label);}}
-  if(name==='clipAnchor'){
-    choices.classList.add('clip-anchor-choices');
-    const positions:Record<string,[number,number]>={'top-left':[1,1],top:[1,2],'top-right':[1,3],left:[2,1],right:[2,3],'bottom-left':[3,1],bottom:[3,2],'bottom-right':[3,3]};
-    const paper=document.createElement('span');paper.className='clip-anchor-paper';paper.setAttribute('aria-hidden','true');choices.append(paper);
-    for(const button of choices.querySelectorAll<HTMLButtonElement>('button')){
-      const [row,column]=positions[button.dataset.value!];button.style.gridRow=String(row);button.style.gridColumn=String(column);
-    }
-  }
-  return ()=>{const label=(labels as Record<string,string>)[input.value]??'---';if(label.startsWith('shell:'))uiText(menu,label as UiKey);else{menu.removeAttribute('data-i18n');menu.textContent=label;}choices.querySelectorAll<HTMLButtonElement>('button').forEach(button=>button.setAttribute('aria-pressed',String(input.value===button.dataset.value)));};
-});
-const updateStrokeWidthMode=createStrokeWidthMode(form.elements.namedItem('fixedWidth') as HTMLInputElement,'authoring:fixedLine');
-const updateConnectorLineStyle = createLineStylePicker(form.elements.namedItem('dash') as HTMLSelectElement);
-const updateStartMarker = createEndpointPicker(form.elements.namedItem('startMarker') as HTMLSelectElement, t('messages:startMarker'), 'start');
-const updateTextFit = createTextFitPicker(form.elements.namedItem('textFit') as HTMLSelectElement);
-const updateCallout = createCalloutPicker(form.elements.namedItem('calloutMode') as HTMLSelectElement);
-const updateEndMarker = createEndpointPicker(form.elements.namedItem('endMarker') as HTMLSelectElement, t('messages:endMarker'), 'end');
+const updatePropertyDecorations=createPropertyDecorations(form);
 let camera=sessions.active.camera;
 const bhDeletion = new BhDeletion();
 const humanScroll = new HumanScrollGuard();
@@ -433,7 +350,7 @@ const aiTextSelection = createAiTextSelection(desk, id => drawnNodes.get(id), te
   () => !busy && !gesture && !textSelection.isInteracting() && !editor.isActive() && !identityControls.isEditing() && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen() && !deskFiles.isBusy());
 const authoring = createAuthoring(desk, $('#authoring-tools'), $('#series-panel'), $<HTMLButtonElement>('#numbering'), $<HTMLButtonElement>('#selection-mode'), (operations, selectId) => {
   if (!busy && !editor.isActive()) attempt(() => { execute(operations, selectId ? 'desk' : 'exact'); if (selectId) desk.select([selectId]); });
-}, newPartPoint,notify);
+}, newPartPoint,notify,{choose:()=>floating?.refresh()});
 const formatControls = createFormatControls(desk, $('#authoring-tools'), operations => {
   if (busy || editor.isActive()) throw new Error(t('messages:finishFormat'));
   execute(operations); render();
@@ -529,9 +446,9 @@ rulerCreate.onclick=()=>{if(!busy&&!editor.isActive())attempt(()=>{const operati
 const thinkingMode = createThinkingMode($('header'), () => { objectAnimator.finish(); cameraAnimator.cancel('Human-only thinking mode'); desk.point([]); drawSelection(); }, notify);
 thinkingMode.bindSession(sessions.active);
 const identityControls = createDeskIdentityControls($('header'), desk,
-  () => !busy && !gesture && !editor.isActive(), () => render(false), notify);
+  () => !floating?.blocked() && !busy && !gesture && !editor.isActive(), () => render(false), notify);
 const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');partClipboard.clear(); render(); fitView(desk.selected()); },
-  () => !busy && !gesture && !editor.isActive() && !identityControls.isEditing(),
+  () => !floating?.blocked() && !busy && !gesture && !editor.isActive() && !identityControls.isEditing(),
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
   createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
@@ -561,16 +478,8 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
   if(!desktopModalReady||!canSwitchDesk())return;desktopModal=true;
   void openDesktopAiManagement(document.documentElement.lang).catch(error=>{desktopModal=false;notify(uiErrorMessage(error),true);});
 }}:undefined);
-function objectListIncludes(object: DeskObject) {
-  if ($('#object-filter-apply').getAttribute('aria-checked') !== 'true') return true;
-  if ($('#object-filter-files').getAttribute('aria-pressed')==='true'&&fileFor(renderedScene,object.id))return true;
-  if ($('#object-filter-clips').getAttribute('aria-pressed')==='true' && clipFor(renderedScene,object.id)) return true;
-  const category = object.type==='file'?'files':object.type === 'clip' ? 'clips' : object.type === 'label' ? 'pins' : object.type === 'text' ? 'text'
-    : isShapeType(object.type) ? 'shapes'
-      : object.type === 'line' ? 'lines'
-        : ['image', 'svg', 'mermaid', 'wireloom', 'qrcode', 'prop'].includes(object.type) ? 'images' : 'other';
-  return $(`#object-filter-${category}`).getAttribute('aria-pressed') === 'true';
-}
+let objectFilterState=readObjectFilter(app);
+function objectListIncludes(object:DeskObject){return objectFilterIncludes(object,renderedScene,objectFilterState);}
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -758,7 +667,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
     }
   }
   textListPanel?.refresh();
-  alignmentPanel?.refresh();
+  alignmentPanel?.refresh();floating?.refresh();
   const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
   const fit = $('#fit'),count=desk.selected().length,fitSelection=$<HTMLButtonElement>('#fit-selection'),fitWidth=$<HTMLButtonElement>('#fit-width');
@@ -889,8 +798,7 @@ function render(rebuild = true) {
   if (!ids.length) propertyEditor.clear();
   if (ids.length) {
     propertyEditor.sync(ids.map(id=>desk.get(id)));
-    clipMenuUpdates.forEach(update=>update());
-    updateConnectorLineStyle(); updateStrokeWidthMode(); updateStartMarker(); updateEndMarker(); updateCallout(); updateTextFit();
+    updatePropertyDecorations();
   }
   const noCommon = ids.length > 1 && ![...form.elements].some(input => input instanceof HTMLInputElement || input instanceof HTMLSelectElement ? !input.disabled : false);
   $('#properties-empty').hidden = !noCommon;
@@ -974,6 +882,7 @@ for (const element of [$('#sidebar'), $('#panel-objects')]) {
   objectListVisibility.observe(element, { attributes: true, attributeFilter: ['hidden'] });
 }
 app.addEventListener('object-filter-change', event => {
+  objectFilterState=readObjectFilter(app);
   const kind = (event as CustomEvent<{ kind: 'apply' | 'category' }>).detail.kind;
   if (kind === 'category' && $('#object-filter-apply').getAttribute('aria-checked') !== 'true') return;
   pendingObjectListSelection = desk.selected().some(id => objectListIncludes(desk.get(id)));
@@ -1058,6 +967,7 @@ $('#card-fit-text').onclick = () => {
   });
 };
 alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
+  visible:()=>!!floating?.has('alignment')||!$('#panel-alignment').closest('[hidden],.desktop-dock-collapsed'),
   ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive(),
   apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
   redraw:()=>drawSelection(),report:notify,
@@ -1223,7 +1133,7 @@ canvas.addEventListener('wheel', event => {
 canvas.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
 canvas.addEventListener('pointerdown', event => {
   if (textSelection.blocksPointer(event)) return;
-  if (busy || pendingHumanTasks || gesture || editor.isActive() || (event.button !== 0 && event.button !== 1)) return;
+  if (floating?.blocked() || busy || pendingHumanTasks || gesture || editor.isActive() || (event.button !== 0 && event.button !== 1)) return;
   if (!space && event.button === 0 && (event.target as Element).closest('[data-open-url], [data-open-media], [data-open-desk], [data-markdown-link], [data-markdown-task]')) return;
   const target = event.target as Element;
   const resize = target.closest('[data-resize]')?.getAttribute('data-resize');
@@ -1387,7 +1297,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)finishKeybo
 window.addEventListener('pointerdown',finishKeyboardEdit,true);
 window.addEventListener('keydown', event => {
   if(keyboardEdit && (!event.key.startsWith('Arrow')||event.ctrlKey||event.metaKey))finishKeyboardEdit();
-  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
+  if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()))return;
   if (editor.isActive()) return;
   if ((event.target as Element).closest('input,textarea,select') || colorControls.isOpen()) return;
   if (event.code === 'Space') { space = true; event.preventDefault(); }
@@ -1451,7 +1361,7 @@ function clipboardTextTarget(target: EventTarget | null) {
     || target instanceof Element && !!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 }
 for (const kind of ['copy', 'cut'] as const) window.addEventListener(kind, event => {
-  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
+  if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (clipboardTextTarget(event.target) || !getSelection()?.isCollapsed || busy || gesture || !event.clipboardData) return;
   const scene=desk.snapshot();
   const selected=new Set(desk.selected().flatMap(id=>['clip','file','ruler'].includes(desk.get(id).type)?fileGroup(scene,id).map(o=>o.id):[id]));
@@ -1532,7 +1442,7 @@ window.addEventListener('pointerdown', event => {
 }, true);
 window.addEventListener('keydown', () => { middleCanvasPaste = false; }, true);
 window.addEventListener('paste', event => {
-  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
+  if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (middleCanvasPaste) { event.preventDefault(); return; }
   if (clipboardTextTarget(event.target) || busy || gesture || !event.clipboardData) return;
   const data = event.clipboardData;
@@ -1597,7 +1507,7 @@ async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):
   if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
   thinkingMode.assertAllowed(message.request?.method);
   if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-  if((desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+  if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
   if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
   if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read', 'text_list_get','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
   if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
@@ -1753,8 +1663,8 @@ if(pagesMode){
 }
 
 /** Rebind shared controls synchronously; never run a callback against a half-switched session. */
-function canSwitchDesk(){
-  return !desktopModal&&!busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
+function canSwitchDesk(ignoreFloating=false){
+  return !nativeComposition&&(ignoreFloating||!floating?.blocked())&&!desktopModal&&!busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
     &&!editor.isActive()&&!identityControls.isEditing()&&!propertyEditor.isEditing()&&!lineInput.isActive()
     &&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!deskFiles.isBusy()
     &&!colorControls.isOpen()&&!propControls.isBusy()&&!textListPanel?.isBusy()&&!isConfirmDialogOpen();
@@ -1799,13 +1709,71 @@ async function closeDesk(id:string){
 if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
 
 if(desktopMode){
-  void onDesktopModalClosed(()=>{desktopModal=false;}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
-  createDesktopDocks(app,{canMove:canSwitchDesk,report:error=>notify(uiErrorMessage(error),true)});
+  document.addEventListener('compositionstart',()=>{nativeComposition++;},true);
+  document.addEventListener('compositionend',()=>{nativeComposition=Math.max(0,nativeComposition-1);floating?.refresh();},true);
+  window.addEventListener('blur',()=>{const active=document.activeElement;if(!nativeComposition&&(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active.closest('#properties,#series-panel,#authoring-tools'))active.blur();});
+  void onDesktopModalClosed(()=>{desktopModal=false;floating?.refresh();}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
+  floating=createDesktopFloating({
+    stamp:()=>({session:desk.sessionId,epoch:sessionEpoch,generation:desk.documentGeneration,revision:desk.revision,selection:JSON.stringify(desk.selected().slice().sort())}),
+    ready:()=>canSwitchDesk(true),
+    packet:()=>{
+      const selectedIds=new Set(desk.selected());
+      const scene=desk.snapshot().map(object=>{const {src,doodle,cutout,...value}=object;return {...value,...(!selectedIds.has(object.id)?{text:object.text.slice(0,300),mermaidSource:undefined,wireloomSource:undefined,qrText:undefined}:{}),...(cutout?{cutout:{enabled:cutout.enabled}}:{})} as DeskObject;});
+      return {language:document.documentElement.lang==='ja'?'ja':'en',theme:document.documentElement.dataset.theme??'light',scene,selected:desk.selected(),settings:desk.settingsSnapshot(),series:desk.listSettings(),inspectorTab:($('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties') as 'properties'|'objects'|'history',formatMemory:formatControls.memory(),stampMemory:stampControls.memory(),stickerMemory:stickerControls.memory(),chosenSeries:authoring.chosen(),seriesOpen:authoring.isOpen(),filter:objectFilterState,inspectorPresentation:{fitVisible:!$('#card-fit-text').hidden,fitDisabled:$<HTMLButtonElement>('#card-fit-text').disabled,propertiesEmpty:!$('#properties-empty').hidden,url:$('#open-url').hidden?null:$<HTMLAnchorElement>('#open-url').href},point:newPartPoint(),history:[...$('#history').children].map(node=>({text:node.textContent??'',title:(node as HTMLElement).title})),search:textListPanel?.uiSnapshot(),reference:alignmentPanel?.referenceId(),ready:canSwitchDesk(true),grid:gridEnabled,pinVisibility,pointed:desk.pointed().length>0};
+    },
+    apply:applyFloatingAction,
+    floated:panel=>desktopDocks!.floating(panel),
+    docked:(panel,edge)=>{if(panel==='inspector')sidebarControls.show(($('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties'));desktopDocks!.dock(panel,edge);},edge:panel=>desktopDocks!.edge(panel),
+    report:error=>notify(uiErrorMessage(error),true),
+  });
+  desktopDocks=createDesktopDocks(app,{canMove:()=>canSwitchDesk(),float:panel=>floating!.open(panel),recover:async(panel,edge)=>{if(floating!.working())throw Error(t('files:desktopSwitchBusy'));if(floating!.editing(panel)&&!await confirmAction(t('desktop:discardInputTitle'),t('desktop:discardInputMessage'),t('desktop:discardInput')))return;await floating!.dock(panel,edge);},report:error=>notify(uiErrorMessage(error),true)});
+  void floating.start().catch(error=>notify(uiErrorMessage(error),true));
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
   const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
   const ai=document.createElement('span');ai.id='desktop-ai';ai.className='badge';uiText(ai,'desktop:aiDisconnected');$('#connection').before(ai);$('#connection').hidden=true;
   $('#empty small').hidden=true;
   $('#desk-tabs').append($('.toolbar-view'));
+}
+
+const floatingSimpleTools=['clip-create','file-create','ruler-create','doodle-create','wayfinder-create','cutout-toggle','cutout-create','image-trim','camera-capture','clear-ai-pointing','front','forward','backward','back','delete','delete-animated','mouse-lock','grid-snap','label-descriptions','card-fit-text','text-measure','clipboard','undo','redo'] as const;
+async function applyFloatingAction(action:PanelAction,panel:DesktopPanel){
+ if(action.kind==='operations'){
+  if(!['tools','inspector'].includes(panel))throw Error('Unexpected panel action');
+  for(const reset of action.resets??[]){if(reset.keys.some(key=>key!=='textFit'))throw Error('Unexpected property reset');const operation=action.operations.find(operation=>operation.kind==='update'&&operation.id===reset.id);if(operation?.kind!=='update')throw Error('Unexpected property reset');for(const key of reset.keys)(operation.patch as Record<string,unknown>)[key]=undefined;}
+  execute(action.operations,action.selectId?'desk':'exact');if(action.selectId)desk.select([action.selectId]);render();return;
+ }
+ if(action.kind==='format'){if(panel!=='tools'||action.index<0||action.index>3||!formatControls.action(action.index,action.capture))throw Error(t('controls:alignment.failed.align'));render(false);return;}
+ if(action.kind==='stamp'){if(panel!=='tools'||!stampControls.press(action.designId,action.dated))throw Error(t('controls:alignment.failed.align'));render(false);return;}
+ if(action.kind==='stampDate'){if(panel!=='tools')throw Error('Unexpected panel action');stampControls.setDate(action.dated);render(false);return;}
+ if(action.kind==='sticker'){if(!stickerControls.commit(action.action))throw Error(t('controls:alignment.failed.align'));render(false);return;}
+ if(action.kind==='seriesChoice'){authoring.setChosen(action.id);render(false);return;}
+ if(action.kind==='create'){
+  if(panel!=='tools')throw Error('Unexpected panel action');
+  newObject(action.type,action.extra);render();await native().core.invoke('desktop_focus_main');return;
+ }
+ if(action.kind==='align'){if(panel!=='alignment')throw Error('Unexpected panel action');alignmentPanel?.action(action.action);return;}
+ if(action.kind==='search'){if(panel!=='search')throw Error('Unexpected panel action');await textListPanel?.uiAction(action);render(false);if(action.action==='choose')await native().core.invoke('desktop_focus_main');return;}
+ if(action.kind==='inspectorFilter'){if(panel!=='inspector')throw Error('Unexpected panel action');writeObjectFilter(app,action.filter);app.dispatchEvent(new CustomEvent('object-filter-change',{detail:{kind:'apply'}}));return;}
+ if(action.kind==='cutoutCopy'){const target=desk.selected().length===1?desk.get(desk.selected()[0]):undefined;if(!target?.cutout?.enabled||target.type==='web')throw Error(t('editing:copyFailed'));const node=drawnNodes.get(target.id);if(!node)throw Error(t('editing:copyFailed'));return rasterCutout(target,node);}
+ if(action.kind==='inspectorTab'){if(panel!=='inspector')throw Error('Unexpected panel action');sidebarControls.show(action.tab);render(false);return;}
+ if(action.kind==='select'){
+  if(panel!=='inspector')throw Error('Unexpected panel action');desk.get(action.id);
+  const selected=desk.selected();desk.select(action.add?selected.includes(action.id)?selected.filter(id=>id!==action.id):[...selected,action.id]:[action.id]);render(false);focusHumanSelection();return;
+ }
+ if(action.kind==='files'){
+  if(panel!=='tools')throw Error('Unexpected panel action');
+  const files=action.files.map(file=>new File([new Uint8Array(dataBytes(file.data)).buffer],file.name,{type:file.type}));await addFiles(files);return;
+ }
+ if(action.kind==='tool'){
+  if(action.name==='selection-mode'){lineInput.finish();textSelection.exit();stopCamera();render(false);return;}
+  if(action.name==='line-continuous'||action.name==='line-free'){lineInput.start(action.name==='line-free'?'free':'continuous');await native().core.invoke('desktop_focus_main');return;}
+  if(action.name==='numbering-settings'){sidebarControls.show('properties');app.dispatchEvent(new CustomEvent('desktop-show-panel',{detail:'inspector'}));authoring.setOpen(!authoring.isOpen());floating?.refresh();return;}
+  if(!floatingSimpleTools.includes(action.name as typeof floatingSimpleTools[number]))throw Error('Unknown tool command');
+  const button=app.querySelector<HTMLButtonElement>('#'+action.name);if(!button||button.disabled||!button.onclick)throw Error('This command is unavailable');
+  await button.onclick.call(button,new PointerEvent('click'));
+  render(false);if(editor.isActive()||captureCamera.isActive()||imageTrim?.isActive())await native().core.invoke('desktop_focus_main');return;
+ }
+ throw Error('Unexpected panel action');
 }
 
 // Update application chrome without replacing the document or reconnecting the browser.

@@ -1,3 +1,4 @@
+import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
 import { t } from './i18n';
 import type { Desk, DeskObject, Operation } from './model';
@@ -10,7 +11,7 @@ type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const isControl = (value: unknown): value is Control => value instanceof HTMLInputElement || value instanceof HTMLTextAreaElement || value instanceof HTMLSelectElement;
 
 /** Drafts are local; commit one field per edit, never an unrelated field's pending text. */
-export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
+export function createPropertyEditor(form: HTMLFormElement, desk: ControlDesk,
   apply: (operations: Operation[]) => void, report: (message: string) => void) {
   let shownIds: string[] = [];
   const selectionKey = () => JSON.stringify(shownIds.slice().sort());
@@ -91,7 +92,7 @@ export function createPropertyEditor(form: HTMLFormElement, desk: Desk,
   form.onsubmit = event => event.preventDefault();
   return {
     isEditing:()=>drafts.size>0||composing.size>0,
-    bindDesk(next:Desk){desk=next;selectionEpoch++;shownIds=[];drafts.clear();composing.clear();},
+    bindDesk(next:ControlDesk){desk=next;selectionEpoch++;shownIds=[];drafts.clear();composing.clear();},
     clear() { selectionEpoch++; shownIds = []; drafts.clear(); composing.clear(); },
     sync(selected: DeskObject | DeskObject[]) {
       const objects = Array.isArray(selected) ? selected : [selected];

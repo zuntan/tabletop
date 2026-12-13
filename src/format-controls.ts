@@ -1,17 +1,19 @@
+import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
 import type { Desk, Operation } from './model';
 import { creationFormat, formatDefaults, formatPatch, extractFormat, formatStorageKey, readFormatMemory, supportsFormat } from './format-style';
+import type {FormatMemory} from './format-style';
 import type { Appearance } from './settings';
 
-export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (operations: Operation[]) => void, report: (message: string, error?: boolean) => void) {
+export function createFormatControls(desk: ControlDesk & {execute?:Desk['execute']}, toolbar: HTMLElement, apply: (operations: Operation[]) => void, report: (message: string, error?: boolean) => void, remote?:{memory:()=>FormatMemory;action:(index:number,capture:boolean)=>void}) {
   let stored: string | null = null; try { stored = localStorage.getItem(formatStorageKey); } catch { /* Session-only memory still works. */ }
-  const memory = readFormatMemory(stored);
-  const persist = () => { try { localStorage.setItem(formatStorageKey, JSON.stringify(memory)); } catch { report(t('paint:localOnly'), true); } };
+  const memory = remote?structuredClone(remote.memory()):readFormatMemory(stored);
+  const persist = () => { if(remote)return;try { localStorage.setItem(formatStorageKey, JSON.stringify(memory)); } catch { report(t('paint:localOnly'), true); } };
   // Common creation settings remain shared desk defaults; extras and the three snapshots are browser-local.
   const initial = formatDefaults(memory.current);
-  if (Object.entries(initial).some(([key,value])=>JSON.stringify(desk.settingsSnapshot().defaults[key as keyof Appearance])!==JSON.stringify(value))) desk.execute({ actor: 'human', operations: [{ kind: 'defaults_update', patch: initial }] });
+  if (desk.execute && Object.entries(initial).some(([key,value])=>JSON.stringify(desk.settingsSnapshot().defaults[key as keyof Appearance])!==JSON.stringify(value))) desk.execute({ actor: 'human', operations: [{ kind: 'defaults_update', patch: initial }] });
   let lastDefaults = '';
   const block = document.createElement('div'); block.className = 'format-control';
   const caption = document.createElement('small'); uiText(caption, 'paint:format');
@@ -20,10 +22,11 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
   trigger.popoverTargetElement = panel;
   const rows: { index: number; capture: HTMLButtonElement; paste: HTMLButtonElement }[] = [];
   const action = (index: number, capture: boolean) => {
+    if(remote){remote.action(index,capture);return true;}
     const objects = desk.selected().map(id => desk.get(id));
     try {
       const style = capture ? extractFormat(objects[0]) : index === 0 ? memory.current : memory.slots[index - 1];
-      if (!style) return;
+      if (!style) return false;
       const operations: Operation[] = [];
       if (Object.keys(formatDefaults(style)).length) operations.push({ kind: 'defaults_update', patch: formatDefaults(style) });
       if (!capture) for (const object of objects) {
@@ -34,7 +37,8 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       if (capture && index) memory.slots[index - 1] = structuredClone(style);
       memory.current = { ...desk.settingsSnapshot().defaults, ...style };
       persist(); update(); report(capture ? (index ? t('paint:rememberSlot', { index }) : t('paint:rememberCurrent')) : t('paint:applied'));
-    } catch (error) { report(uiErrorMessage(error), true); }
+      return true;
+    } catch (error) { report(uiErrorMessage(error), true);return false; }
   };
   for (let index = 0; index <= 3; index++) {
     const row = document.createElement('div'); row.className = 'format-row';
@@ -61,6 +65,7 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
   });
   panel.addEventListener('keydown', event => event.stopPropagation());
   function update() {
+    if(remote)Object.assign(memory,structuredClone(remote.memory()));
     const defaults = desk.settingsSnapshot().defaults, serialized = JSON.stringify(defaults);
     if (serialized !== lastDefaults) { lastDefaults = serialized; const {tone:_tone,...previous}=memory.current; memory.current = { ...previous, ...defaults }; persist(); }
     const selected = desk.selected().map(id => desk.get(id));
@@ -70,5 +75,5 @@ export function createFormatControls(desk: Desk, toolbar: HTMLElement, apply: (o
       row.paste.title = row.index > 0 && !memory.slots[row.index - 1] ? t('paint:emptySlot') : t('paint:applyHint');
     }
   }
-  return { bindDesk(next:Desk){desk=next;lastDefaults='';}, update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
+  return { action,memory:()=>structuredClone(memory),bindDesk(next:ControlDesk){desk=next;lastDefaults='';}, update, appearance(type: string, defaults: Appearance, context:{deskPath?:string;linkDisplay?:string}={}) { return creationFormat(memory.current,defaults,{type,...context}); } };
 }

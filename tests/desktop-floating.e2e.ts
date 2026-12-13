@@ -1,0 +1,96 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
+import {writeFile} from 'node:fs/promises';import {setTimeout as delay} from 'node:timers/promises';
+const binary=process.env.TABLETOP_DESKTOP_BINARY;
+test('floating views share one owner, edit, search, align and return to docks',{timeout:120000,skip:!binary},async()=>{
+ const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=(probe.address() as {port:number}).port;await new Promise<void>(resolve=>probe.close(()=>resolve()));
+ const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,TAURI_WEBVIEW_AUTOMATION:'true'},stdio:['ignore','pipe','pipe']});
+ let logs='',session='',main='',formatBackup:string|null=null,haveBackup=false;driver.stdout.on('data',data=>logs+=data);driver.stderr.on('data',data=>logs+=data);
+ async function wd(path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<any>{const response=await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));return result.value;}
+ const js=(script:string,args:unknown[]=[])=>wd(`/session/${session}/execute/sync`,{script,args});
+ async function until(script:string){let last:unknown;const deadline=Date.now()+10000;while(Date.now()<deadline){last=await js(script);if(last)return;await delay(30);}throw Error(`State timeout: ${script}; ${last}; ${JSON.stringify(await js("return {role:document.documentElement.dataset.panelWindow,status:document.querySelector('#floating-panel-status')?.textContent,body:document.body.textContent.slice(-500)};"))}`);}
+ async function at(role:string){const deadline=Date.now()+10000;while(Date.now()<deadline){const handles:string[]=await wd(`/session/${session}/window/handles`);for(const handle of handles){try{await wd(`/session/${session}/window`,{handle});if(await js(`return ${role==='main'?"!!document.querySelector('#workspace #canvas')":`document.documentElement.dataset.panelWindow===${JSON.stringify(role)}`};`))return handle;}catch{}}await delay(40);}throw Error('Window not found: '+role);}
+
+ const click=(selector:string)=>js('document.querySelector(arguments[0]).click();return true;',[selector]);
+ try{
+  const deadline=Date.now()+5000;while(true){try{await wd('/status');break;}catch(error){if(Date.now()>deadline)throw error;await delay(40);}}
+  session=(await wd('/session',{capabilities:{alwaysMatch:{'webkitgtk:browserOptions':{binary}}}})).sessionId;
+  await until("return document.querySelector('#connection')?.getAttribute('data-i18n')==='files:desktopReady';");main=await wd(`/session/${session}/window`);formatBackup=await js("return localStorage.getItem('tabletop.format-styles.v1');");haveBackup=true;
+  await js("document.querySelector('[data-add=text]').click();const input=document.querySelector('[data-inline-text]');input.value='# Float check\\n\\nFind this phrase';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));return true;");
+  await until("return document.querySelectorAll('#objects > [data-id]').length===1;");
+  for(const role of ['tools','inspector','alignment','search']){
+   await at('main');await js("const select=document.querySelector('[data-panel-placement='+arguments[0]+']');select.value='float';select.dispatchEvent(new Event('change'));return true;",[role]);
+   await until("return document.querySelector('[data-panel='+arguments[0]+']')?.hidden;".replace('arguments[0]',JSON.stringify(role)));
+   await at(role);await until("return document.body.dataset.panelReady==='true';");
+   assert.equal(await js("return document.querySelector('#floating-panel-status').textContent;"),'');
+   if(role==='inspector')assert.ok((await js("return document.querySelector('#properties [name=width]').closest('label').querySelector('span').textContent;")).length>0,'Property captions must be translated');
+   await writeFile(`/tmp/v060-float-${role}.png`,Buffer.from(await wd(`/session/${session}/screenshot`),'base64'));
+  }
+  assert.equal((await wd(`/session/${session}/window/handles`)).length,5);
+  await at('tools');await click('[data-add=rect]');await click(':popover-open [data-value=rect]');
+  await at('main');await until("return document.querySelectorAll('#objects > [data-id]').length===2;");
+  const rect=await js("return document.querySelector('#objects > [data-id]:last-child').dataset.id;");
+  await at('inspector');await until("return document.querySelector('#selected-label').textContent.includes('rect-');");
+  await js("const input=document.querySelector('#properties [name=width]');input.focus();input.value='240';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));input.blur();return true;");
+  await at('main');await until("return document.querySelector('#properties [name=width]').value==='240';");
+  await at('inspector');await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
+  await js("const input=document.querySelector('#properties [name=textFit]');input.value='fixed';input.dispatchEvent(new Event('change',{bubbles:true}));return true;");
+  await at('main');await until("return document.querySelector('#properties [name=textFit]').value==='fixed';");
+  await js("const canvas=document.querySelector('#canvas');canvas.focus();canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true,cancelable:true}));return true;");
+  await until("return document.querySelector('#selected-label').textContent.includes('2');");
+  await at('alignment');await click('[data-align=left]');
+  await at('main');await until("return document.querySelector('#properties [name=x]').dataset.mixed==='false';");
+  await at('search');await js("const input=document.querySelector('#text-list-query');input.value='Float';document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return true;");
+  await until("return document.querySelectorAll('.text-list-row').length===1;");await click('.text-list-row');
+  await at('main');await until("return getSelection()?.toString()==='Float';");
+  // Slots are owned by the main editor; floating capture must survive redocking.
+  await at('tools');await until("return document.body.dataset.selectedType==='text';");
+  await click('#format-open');await click('#format-capture-1');
+  await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
+  await at('main');assert.ok(await js("return !!JSON.parse(localStorage.getItem('tabletop.format-styles.v1')).slots[0];"));
+  const revision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");
+  await at('inspector');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(revision)};`);
+  const inspectorInstance=await js("return new URLSearchParams(location.search).get('instance');");
+  await js("const input=document.querySelector('#properties [name=text]');input.focus();input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:''}));input.value+=' IME';input.dispatchEvent(new InputEvent('input',{bubbles:true,data:'IME',isComposing:true}));return true;");
+  await delay(60);await at('main');await click('#desk-tab-new');assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),1,'IME composition keeps the owner desk fixed');
+  await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'inspector',instance:arguments[0],force:false}).then(()=>true);",[inspectorInstance]);
+  await delay(80);assert.equal((await wd(`/session/${session}/window/handles`)).length,5,'Native close must retain a composing panel and leave other panels open');
+  await at('inspector');await js("const input=document.querySelector('#properties [name=text]');input.blur();input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'IME'}));return true;");
+  await delay(20);await js("document.querySelector('#properties [name=text]').blur();return true;");
+  await at('main');await until("return document.querySelector('#properties [name=text]').value.endsWith(' IME');");
+  await click('#desk-tab-new');await until("return document.querySelectorAll('.desk-tab').length===2;");
+  await click('.desk-tab-select');await until("return document.querySelector('#properties [name=text]').value.endsWith(' IME');");
+  // A failed local field validation must not discard input by closing the window.
+  const keptWidth=await js("return document.querySelector('#properties [name=width]').value;");
+  const latestRevision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");
+  await at('inspector');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(latestRevision)};`);
+  await js("const input=document.querySelector('#properties [name=width]');input.focus();input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));return true;");
+  await at('main');await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'inspector',instance:arguments[0],force:false}).then(()=>true);",[inspectorInstance]);
+  await at('inspector');await until("return !document.querySelector('#floating-discard').hidden;");
+  assert.equal((await wd(`/session/${session}/window/handles`)).length,5);
+  await click('#floating-discard');await until("return !!document.querySelector('#confirm-dialog[open]');");await click('[data-dialog-choice=cancel]');
+  assert.equal((await wd(`/session/${session}/window/handles`)).length,5);
+  await click('#floating-discard');await until("return !!document.querySelector('#confirm-dialog[open]');");await click('[data-dialog-choice=confirm]');
+  await at('main');await until("return !document.querySelector('[data-panel=inspector]').hidden;");
+  assert.equal(await js("return document.querySelector('#properties [name=width]').value;"),keptWidth);
+  await js("const select=document.querySelector('[data-panel-placement=inspector]');select.value='float';select.dispatchEvent(new Event('change'));return true;");
+  await at('inspector');await until("return document.body.dataset.panelReady==='true';");
+  assert.ok(await js("return document.querySelector('#properties [name=text]').value.endsWith(' IME');"));
+  // A normal close uses the panel's own close request, committing drafts before returning to its previous edge.
+  await at('inspector');
+  await js("const select=document.querySelector('#floating-panel-placement');select.value='left';select.dispatchEvent(new Event('change'));return true;");
+  await at('main');await until("return !document.querySelector('[data-panel=inspector]').hidden&&document.querySelector('[data-panel=inspector]').dataset.edge==='left';");
+  assert.equal((await wd(`/session/${session}/window/handles`)).length,4);
+  assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
+  await at('alignment');const alignmentInstance=await js("return new URLSearchParams(location.search).get('instance');");await at('main');
+  await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'alignment',instance:arguments[0],force:false}).then(()=>true);",[alignmentInstance]);
+  await until("return !document.querySelector('[data-panel=alignment]').hidden;");
+  assert.equal((await wd(`/session/${session}/window/handles`)).length,3,'A native close targets one panel only');
+  assert.ok(rect.startsWith('rect-'));
+  console.log('Four native panels, owner creation/property edit/search/focus and dock return: PASS');
+ }catch(error){try{console.error('PANEL',await js("return {role:document.documentElement.dataset.panelWindow,status:document.querySelector('#floating-panel-status')?.textContent};"));await at('main');console.error('OWNER',await js("return document.querySelector('#message')?.textContent;"));}catch{}throw error;}finally{
+  if(session){try{await wd(`/session/${session}/window`,{handle:main});if(haveBackup)await js("if(arguments[0]===null)localStorage.removeItem('tabletop.format-styles.v1');else localStorage.setItem('tabletop.format-styles.v1',arguments[0]);return true;",[formatBackup]);await js("return window.__TAURI__.core.invoke('desktop_close').then(()=>true);");}catch{}}
+  driver.kill();await Promise.race([once(driver,'exit'),delay(1000).then(()=>driver.kill('SIGKILL'))]);
+  await writeFile('/tmp/v060-floating-webdriver.log',logs);
+ }
+});

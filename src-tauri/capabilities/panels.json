@@ -1,0 +1,16 @@
+{
+  "identifier": "floating-panels",
+  "description": "Trusted local control views: requests to their owner only.",
+  "windows": [
+    "panel-tools-*",
+    "panel-inspector-*",
+    "panel-alignment-*",
+    "panel-search-*"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-desktop-panel-hello",
+    "allow-desktop-panel-request"
+  ]
+}

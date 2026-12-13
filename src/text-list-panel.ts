@@ -213,6 +213,8 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   document.addEventListener(languageChangeEvent,()=>paint());
   refresh();paint();
   return{
+    uiSnapshot(){return {active:activeIndex,lists:lists.map(list=>({listId:list.listId,mode:list.mode,draftQuery:list.draftQuery,title:list.title,items:list.items,active:list.active,searching:list.searching,truncated:list.truncated})),existing:hooks.objects().map(o=>o.id)};},
+    async uiAction(action:{action:string;number?:number;query?:string;listNumber?:number;listId?:string|null}){if(action.action!=='tab'&&action.listNumber!==undefined&&(action.listNumber!==activeIndex+1||action.listId!==current().listId))throw Error('The search list changed; no change was made.');if(action.action==='draft'){current().draftQuery=action.query??'';input.value=current().draftQuery;}else if(action.action==='tab'){if(action.number!==undefined&&action.number>=1&&action.number<=TEXT_LIST_COUNT)switchList(action.number-1);}else if(action.action==='search'){input.value=action.query??'';await search();}else if(action.action==='choose'){if(action.number!==undefined)await choose(action.number-1);}else if(action.action==='clear')clearList(current());},
     isBusy:()=>lists.some(list=>list.searching),
     bindDesk(next:Desk){
       cancelNavigation();clearOwnedText();

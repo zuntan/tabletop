@@ -5,7 +5,7 @@ import { DeskError } from './desk-errors';
 import { publicAsset } from './runtime-mode';
 import { propPresets, localizedPropPreset } from './prop-presets';
 import { stationeryButton } from './stationery-button';
-export function createPropControls(container: HTMLElement, place: (preset: ReturnType<typeof localizedPropPreset>, src: string) => void, report: (message: string, error?: boolean) => void) {
+export function createPropControls(container: HTMLElement, place: (preset: ReturnType<typeof localizedPropPreset>, src: string) => void, report: (message: string, error?: boolean) => void, guard?:()=>()=>boolean) {
   let pending=0;
   const trigger = document.createElement('button'); trigger.type = 'button'; trigger.id = 'prop-open';
   stationeryButton(trigger, 'prop', t('props:list'));
@@ -27,6 +27,7 @@ export function createPropControls(container: HTMLElement, place: (preset: Retur
     const name = document.createElement('span'); name.className='prop-caption'; uiText(name, `props:presets.${preset.id}.caption`);
     uiAttribute(button, 'title', `props:presets.${preset.id}.description`); button.append(preview, name); panel.append(button);
     button.onclick = async () => {
+      const valid=guard?.();
       const creationPreset = localizedPropPreset(preset, getUiLanguage());
       button.disabled = true;pending++;
       try {
@@ -35,6 +36,7 @@ export function createPropControls(container: HTMLElement, place: (preset: Retur
         const source = await response.text();
         const bytes = new TextEncoder().encode(source);
         const src = `data:image/svg+xml;base64,${btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))}`;
+        if(valid&&!valid())throw Error('The desk or selection changed');
         place(creationPreset, src);
       } catch (error) { report(uiErrorMessage(error), true); }
       finally { button.disabled = false;pending--; }

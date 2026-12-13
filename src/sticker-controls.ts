@@ -9,7 +9,9 @@ import { createStickerChoicePicker } from './sticker-choice-picker';
 import { addNumberPresets, addPresetPalette } from './number-presets';
 import { stickerOperations, stickerSchema, stickerTarget, type StickerShape, type Stickers } from './sticker-values';
 
-export function createStickerControls(form: HTMLElement, selected:()=>DeskObject[], apply:(operations:Operation[])=>void, report:(message:string,error?:boolean)=>void, toolbar:HTMLElement) {
+export type StickerAction=Parameters<typeof stickerOperations>[1];
+export type StickerMemory={last:{kind:'append';column:1|2;color:string;shape:StickerShape};repeated:boolean};
+export function createStickerControls(form: HTMLElement, selected:()=>DeskObject[], apply:(operations:Operation[])=>void, report:(message:string,error?:boolean)=>void, toolbar:HTMLElement,remote?:{memory:()=>StickerMemory;commit:(action:StickerAction)=>void}) {
   const box = document.createElement('fieldset'); box.id='sticker-controls'; box.hidden=true;
   const heading=document.createElement('legend');uiText(heading,'badges:sticker');
   const {button:repeat,menu:trigger}=stationerySplitButton('sticker');
@@ -55,9 +57,10 @@ export function createStickerControls(form: HTMLElement, selected:()=>DeskObject
   addNumberPresets(diameter,[24,36,48,64,80,100],t('badges:stickerDiameter'),'badges:stickerDiameter');
   const picker=addPresetPalette(origin,Object.keys(names),t('badges:stickerOrigin'),'badges:stickerOrigin');origin.hidden=true;picker.wrapper.classList.add('line-style-picker');
   for(const button of picker.choices.querySelectorAll<HTMLButtonElement>('button')){uiText(button,names[button.dataset.value as keyof typeof names]);uiAttribute(button,'aria-label',names[button.dataset.value as keyof typeof names]);}
-  const commit=(action:Parameters<typeof stickerOperations>[1])=>{
-    try{const operations=stickerOperations(selected(),action);if(operations.length){apply(operations);if(action.kind==='append'){last={kind:'append',column:action.column??1,color:action.color,shape:action.shape??'circle'};showLastShape();repeated=true;repeatTitle();}}update();}
-    catch(error){update();report(uiErrorMessage(error),true);}
+  const commit=(action:StickerAction)=>{
+    if(remote){remote.commit(action);return true;}
+    try{const operations=stickerOperations(selected(),action);if(operations.length){apply(operations);if(action.kind==='append'){last={kind:'append',column:action.column??1,color:action.color,shape:action.shape??'circle'};showLastShape();repeated=true;repeatTitle();}}update();return true;}
+    catch(error){update();report(uiErrorMessage(error),true);return false;}
   };
   origin.onchange=()=>commit({kind:'settings',patch:{origin:origin.value as Stickers['origin']}});
   diameter.onchange=()=>commit({kind:'settings',patch:{diameter:Number(diameter.value)}});
@@ -65,6 +68,7 @@ export function createStickerControls(form: HTMLElement, selected:()=>DeskObject
   fixed.onchange=()=>commit({kind:'settings',patch:{fixed:fixed.checked}});
   box.addEventListener('keydown',event=>event.stopPropagation());
   function update(){
+    if(remote){const value=remote.memory();last={...value.last};repeated=value.repeated;showLastShape();repeatTitle();}
     const objects=selected().filter(stickerTarget);box.hidden=!objects.length;repeat.disabled=!objects.length;trigger.disabled=!objects.length;
     const configs=objects.map(object=>stickerSchema.parse(object.stickers??{}));
     const one=<K extends keyof Stickers>(key:K)=>configs.length&&configs.every(c=>c[key]===configs[0][key])?configs[0][key]:undefined;
@@ -77,5 +81,5 @@ export function createStickerControls(form: HTMLElement, selected:()=>DeskObject
     }
   }
   document.addEventListener(languageChangeEvent,()=>{repeatTitle();for(const row of rows){row.add.setAttribute('aria-label',t('badges:addColumn',{column:row.column}));row.clear.setAttribute('aria-label',t('badges:clearColumn',{column:row.column}));}update();});
-  return{update};
+  return{update,commit,memory:():StickerMemory=>({last:{...last},repeated})};
 }

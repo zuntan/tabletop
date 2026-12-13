@@ -6,7 +6,8 @@ import { createStamp, stampPatterns } from './stamp-values';
 import { stampArtwork } from './stamps';
 import { stationerySplitButton } from './stationery-split-button';
 
-export function createStampControls(container: HTMLElement, selected: () => DeskObject[], apply: (ops: Operation[]) => void | boolean) {
+export type StampMemory={last:{designId:string;dated:boolean};dated:boolean};
+export function createStampControls(container: HTMLElement, selected: () => DeskObject[], apply: (ops: Operation[]) => void | boolean,remote?:{memory:()=>StampMemory;press:(designId:string,dated:boolean)=>void;date:(value:boolean)=>void}) {
   const {button:repeat,menu:trigger}=stationerySplitButton('stamp');
   let last={designId:'done_ja',dated:false};
   const repeatTitle = () => { repeat.title=t('badges:repeatStamp',{name:stampCaption(last.designId),date:last.dated?t('badges:withDate'):''}); };
@@ -41,12 +42,13 @@ export function createStampControls(container: HTMLElement, selected: () => Desk
     sampleButton.title=t('badges:pressStamp',{name:stampCaption(pattern.id)});sampleButton.setAttribute('aria-label',sampleButton.title);
     for(const button of choices.querySelectorAll<HTMLButtonElement>('[data-stamp-design]'))button.classList.toggle('stamp-previewed',button.dataset.stampDesign===pattern.id);
   };
-  dated.onchange=()=>{try{localStorage.setItem(datedKey,String(dated.checked));}catch{/* Applying stamps still works without storage. */}show(active);};
+  dated.onchange=()=>{if(remote){remote.date(dated.checked);show(active);return;}try{localStorage.setItem(datedKey,String(dated.checked));}catch{/* Applying stamps still works without storage. */}show(active);};
   const press=(designId:string,withDate:boolean)=>{
-    const targets=selected().filter(o=>['text','file'].includes(o.type));if(!targets.length)return;
+    if(remote){remote.press(designId,withDate);return true;}
+    const targets=selected().filter(o=>['text','file'].includes(o.type));if(!targets.length)return false;
     const stamp=createStamp(designId,withDate);
-    if(apply(targets.map(o=>({kind:'update',id:o.id,patch:{stamp}})))===false)return;
-    last={designId,dated:withDate};repeatTitle();
+    if(apply(targets.map(o=>({kind:'update',id:o.id,patch:{stamp}})))===false)return false;
+    last={designId,dated:withDate};repeatTitle();return true;
   };
   repeat.onclick=()=>press(last.designId,last.dated);
   sampleButton.onclick=()=>press(active.id,dated.checked);
@@ -78,7 +80,8 @@ export function createStampControls(container: HTMLElement, selected: () => Desk
   window.addEventListener('resize', position);
   container.addEventListener('keydown', event => { if (event.code === 'Space') event.stopPropagation(); });
   document.addEventListener(languageChangeEvent,()=>{repeatTitle();show(active);});
-  return { update(objects: DeskObject[]) {
+  return { press,memory:():StampMemory=>({last:{...last},dated:dated.checked}),setDate(value:boolean){dated.checked=value;try{localStorage.setItem(datedKey,String(value));}catch{}show(active);},update(objects: DeskObject[]) {
+    if(remote){const value=remote.memory();last={...value.last};dated.checked=value.dated;repeatTitle();show(active);}
     const texts = objects.filter(o => ['text','file'].includes(o.type));
     repeat.disabled=!texts.length;trigger.disabled=!texts.length;
     buttons.forEach(button => { button.disabled = !texts.length; });

@@ -91,3 +91,13 @@ DeskSession/DeskSessionsは机ごとのDesk、Camera、PartClipboard、ピン表
 標準WebDriver element.clickはこの環境のfractional scaleで座標をさらにDPR(約1.1)で割り、ボタンの代わりにcanvasへ届いた。テストでpointerMoveを2点実測し、sx=sy=0.909094、offset=0を確認。逆変換し、elementFromPointが目的ボタン内であることを確認してtrusted pointerDown/Upを実行。実クリックでもタブ往復と範囲復元が成功。既存scripts/desktop-debug.mjsの明示的--css-coordinatesとも整合する。OSやアプリの描画倍率は変更していない。
 
 ログ：/tmp/v060-c-{unit,browser-e2e,fixed-native,calibrated-native}.log。画像：/tmp/v060-native-tabs.png。下部ステータスも切替先のrevision/countに更新する。
+
+## 共用UI：ネイティブの別窓フロート
+
+ツール・インスペクター・整列・検索の4窓を実装。`panel.html`は専用の薄い表示エントリーで、`main.ts`やDeskを二重起動しない。共有markup・ControlDesk・property decorationsを抽出し、既存のfactoryで表示する。メインのdesktop-floating brokerとRust panels registryがinstance付き要求を仲介する。Nativeラベルもinstanceごとに分け、旧窓の終了が新窓を消さないようにする。
+
+メインに文書・Undo・検索結果・書式/スタンプ/シール記憶を集約。別窓へは編集用メタデータを送り、画像本体・落書きデータ等を除外する。UI専用操作と文書操作の世代検査を区別し、検索はlistIdも検証。準備完了handshake後に初期状態を強制送信する。更新応答の表示失敗は確定済み操作の失敗へ変換しない。
+
+窓の×は入力確定後に元のドックへ戻る。変換中は閉じず、検証失敗でも入力を保持し、明示的な破棄には確認を出す。メインの配置メニューからも回収できる。窓をまたぐ競合編集・机切替・旧選択への編集を拒否する。
+
+検証：単体493件、既存ブラウザ回帰33件、Linux/Waylandの実WebView統合2件が成功。4フロート同時利用、追加/編集/整列/検索、書式保持、IME・不正入力と個別窓終了を確認。`tests/desktop-floating.test.ts`は準備完了前送信・古い選択・終了通知順の回帰、`tests/desktop-floating.e2e.ts`はNative Window.close()経路を含む。テストで変更する書式スロットは試験前のlocalStorageへ復元する。ログは`/tmp/v060-float-{all-unit,browser,native}.log`。Windowsの実窓テストは未実施。

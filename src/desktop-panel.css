@@ -1,0 +1,21 @@
+html[data-panel-window] #app {display:flex;flex-direction:column;height:100dvh;min-height:0;gap:0;}
+#floating-panel-heading {display:flex;align-items:center;justify-content:space-between;gap:4px;flex:none;height:28px;padding:2px 4px;background:var(--ui-bg,#f1f5f9);border-bottom:1px solid var(--ui-border,#cbd5e1);font-size:11px;}
+#floating-panel-placement {font-size:11px;max-width:160px;padding:1px;}
+#floating-panel-body {flex:1;min-height:0;overflow:auto;padding:4px;background:var(--ui-panel,#fff);}
+#floating-panel-status {flex:none;font-size:11px;color:#b91c1c;margin:0;padding:2px 4px;overflow-wrap:anywhere;}
+html[data-panel-window] #sidebar {height:100%;border:0;}
+html[data-panel-window] .sidebar-panel {padding:4px 4px 24px;}
+html[data-panel-window] nav {padding:0;display:flex;gap:4px;}
+html[data-panel-window] nav .toolbar-group {padding:2px;gap:4px;}
+html[data-panel-window] nav .toolbar-parts {display:flex;flex-wrap:wrap;}
+html[data-panel-window] nav .tool-button {width:32px;min-width:32px;height:32px;padding:4px;}
+html[data-panel-window] #authoring-tools {display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+html[data-panel-window] #authoring-tools > button {width:32px;height:32px;padding:4px;}
+html[data-panel-window] #hidden-authoring {display:none;}
+html[data-panel-window] #floating-panel-body > section {padding:0;}
+html[data-panel-window] #floating-line-mode {width:30px;}
+html[data-panel-window=tools] #series-panel {display:none!important;}
+#floating-discard {flex:none;margin:2px 4px;font-size:11px;}
+html[data-panel-window] [popover] {max-width:calc(100vw - 8px);max-height:calc(100dvh - 8px);overflow:auto;}
+html[data-panel-window] #sidebar-toggle {display:none!important;}
+html[data-panel-window] #cutout-status {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:6px 0;font-size:11px;}

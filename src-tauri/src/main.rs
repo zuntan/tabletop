@@ -7,6 +7,8 @@ mod connection_target;
 mod mcp;
 #[cfg(feature = "desktop")]
 mod shell;
+#[cfg(feature = "desktop")]
+mod panels;
 
 fn main() {
     if let Err(error) = run() {

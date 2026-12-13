@@ -130,6 +130,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       container.hidden = !objects.some(o => (options.roles ?? ['fill','stroke','text'] as Role[]).some(role => field(o,role) !== null));
       controls.forEach(control => control.sync());
     },
+    close:()=>controls.forEach(control=>control.hide()),
     destroy:()=>controls.forEach(control=>control.destroy()),
     isOpen: () => !!document.querySelector('.tabletop-palette.visible'),
   };

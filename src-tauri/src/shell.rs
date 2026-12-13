@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
 struct EditorReady(AtomicBool);
-struct NativeModal(AtomicBool);
+pub(crate) struct NativeModal(pub AtomicBool);
 
 #[tauri::command]
 fn desktop_ready(
@@ -84,18 +84,31 @@ fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Unexpected window".into());
     }
+    for (label, peer) in window.app_handle().webview_windows() {
+        if label != "main" {
+            let _ = peer.destroy();
+        }
+    }
     window.destroy().map_err(|error| error.to_string())
 }
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(crate::panels::Panels::default())
         .manage(EditorReady(AtomicBool::new(false)))
         .manage(NativeModal(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
             desktop_ready,
             desktop_close,
             desktop_modal_open,
-            desktop_modal_close
+            desktop_modal_close,
+            crate::panels::desktop_panel_open,
+            crate::panels::desktop_panel_hello,
+            crate::panels::desktop_panel_publish,
+            crate::panels::desktop_panel_request,
+            crate::panels::desktop_panel_reply,
+            crate::panels::desktop_panel_close,
+            crate::panels::desktop_focus_main
         ])
         .setup(|app| {
             // Permission is restricted to the local main editor WebView.
@@ -105,6 +118,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            crate::panels::window_event(window, event);
             if window.label() == "ai-management" && matches!(event, tauri::WindowEvent::Destroyed) {
                 restore_modal(window.app_handle());
             }

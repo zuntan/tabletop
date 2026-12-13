@@ -8,6 +8,11 @@
     "core:default",
     "allow-desktop-ready",
     "allow-desktop-close",
-    "allow-desktop-modal-open"
+    "allow-desktop-modal-open",
+    "allow-desktop-panel-open",
+    "allow-desktop-panel-publish",
+    "allow-desktop-panel-reply",
+    "allow-desktop-panel-close",
+    "allow-desktop-focus-main"
   ]
 }

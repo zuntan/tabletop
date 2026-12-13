@@ -1,3 +1,4 @@
+import type {ControlDesk} from './control-desk';
 import { DeskError } from './desk-errors';
 import {z} from 'zod';
 import type {Desk,Operation} from './model';
@@ -8,7 +9,7 @@ export const pinFitFields={
  actor:z.string().min(1).max(100).default('agent-01'),
 };
 /** UI and MCP share the same current/next-label measurement and frame rule. */
-export function pinFitOperations(desk:Desk,seriesIds:string[],measure?:(text:string,fontSize:number)=>number):Operation[]{
+export function pinFitOperations(desk:ControlDesk,seriesIds:string[],measure?:(text:string,fontSize:number)=>number):Operation[]{
  const series=desk.listSettings().series,objects=desk.snapshot();
  return [...new Set(seriesIds)].map(id=>{
   const current=series.find(s=>s.id===id);if(!current)throw new Error(`Unknown pin series: ${id}`);
@@ -27,6 +28,6 @@ function browserPinMeasure(){
 export function browserPinFrame(fontSize:number,shape:PinFrame,texts:string[]){
  const measure=browserPinMeasure();return tightFrame(fontSize,shape,texts,text=>measure(text,fontSize));
 }
-export function browserPinFitOperations(desk:Desk,seriesIds:string[]){
+export function browserPinFitOperations(desk:ControlDesk,seriesIds:string[]){
  return pinFitOperations(desk,seriesIds,browserPinMeasure());
 }

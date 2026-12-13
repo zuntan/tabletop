@@ -9,6 +9,6 @@ export default defineConfig(({mode})=>({
   build: {
     outDir:mode==='desktop'?'dist-desktop':mode==='pages'?'dist-pages':'dist',
     target: 'es2022',
-    rollupOptions: { ...(mode==='desktop'?{input:{main:fileURLToPath(new URL('./index.html',import.meta.url)),modal:fileURLToPath(new URL('./modal.html',import.meta.url))}}:{}), output: { banner: '/*! Tabletop: third-party code is mechanically bundled/minified. Copyrights, licenses and source availability: licenses/THIRD_PARTY_NOTICES.txt in this distribution */' } },
+    rollupOptions: { ...(mode==='desktop'?{input:{main:fileURLToPath(new URL('./index.html',import.meta.url)),panel:fileURLToPath(new URL('./panel.html',import.meta.url)),modal:fileURLToPath(new URL('./modal.html',import.meta.url))}}:{}), output: { banner: '/*! Tabletop: third-party code is mechanically bundled/minified. Copyrights, licenses and source availability: licenses/THIRD_PARTY_NOTICES.txt in this distribution */' } },
   },
 }));
