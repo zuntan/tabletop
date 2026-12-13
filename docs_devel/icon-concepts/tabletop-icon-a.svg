@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">
+ <title>Tabletop icon concept A — shared desk</title>
+ <rect x="8" y="8" width="304" height="304" rx="68" fill="#f7f3e9"/>
+ <g stroke="#64717d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse cx="160" cy="281" rx="119" ry="9" fill="#e3e7e0" stroke="none"/>
+  <path d="M49 183h22l-9 91H43zM249 183h22l6 91h-19z" fill="#c6a17b"/>
+  <path d="M67 191h186v23H67z" fill="#e6c7a2"/>
+  <path d="M99 191h122v44a12 12 0 0 1-12 12h-98a12 12 0 0 1-12-12z" fill="#f4dcbc"/>
+  <path d="M143 204h34" stroke="#bc9772" stroke-width="4"/>
+  <circle cx="145" cy="220" r="4" fill="#64717d" stroke="none"/>
+  <circle cx="175" cy="220" r="4" fill="#64717d" stroke="none"/>
+  <path d="M151 231q9 8 18 0" stroke-width="4"/>
+  <path d="M37 159h246l11 15H26z" fill="#f3dab6"/>
+  <path d="M26 174h268v14a7 7 0 0 1-7 7H33a7 7 0 0 1-7-7z" fill="#ddba91"/>
+  <path d="M46 167h228" stroke="#fff0d8" stroke-width="4"/>
+  <path d="M51 158h53l-7-10H59z" fill="#b4d7d0"/>
+  <path d="M77 147v-40l20-29"/>
+  <circle cx="77" cy="106" r="5" fill="#d4e9e3"/>
+  <path d="M91 66q18-15 34 1l11 23H80z" fill="#b4d7d0"/>
+  <path d="M89 90h38" stroke="#f4e9be" stroke-width="5"/>
+  <path d="m124 132 67-7 4 30-68 5z" fill="#d8e7ef"/>
+  <path d="m132 122 61 2-2 27-61-2z" fill="#fffdf6"/>
+  <path d="m143 132 34 1m-34 7 23 1" stroke="#b9c7cf" stroke-width="3"/>
+  <path d="m191 147 17-30 7 4-17 30-9 6z" fill="#e8bc7c"/>
+  <path d="M263 132h7q14 0 11 13-2 9-16 8" fill="#f6e1cf"/>
+  <path d="M231 126h32v26a7 7 0 0 1-7 7h-18a7 7 0 0 1-7-7z" fill="#f6e1cf"/>
+  <ellipse cx="247" cy="126" rx="16" ry="5" fill="#c79e7c"/>
+ </g>
+</svg>
