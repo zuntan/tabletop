@@ -12,7 +12,7 @@ import packageSource from '../package.json?raw';
 import './desk-menu.css';
 import { getUiLanguage, isUiLanguage, languageChangeEvent, setUiLanguage, t } from './i18n';
 
-export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: Partial<Settings['background']>) => void, preview: (patch?: Partial<Settings['background']>) => void, bhPreview?: () => void, changeGrid?: (patch:Partial<Settings['grid']>)=>void, canChangeLanguage: () => boolean = () => true, changeFonts?: (patch: Partial<DeskFonts>) => void, desktop?:{aiManagement:()=>void}) {
+export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: Partial<Settings['background']>) => void, preview: (patch?: Partial<Settings['background']>) => void, bhPreview?: () => void, changeGrid?: (patch:Partial<Settings['grid']>)=>void, canChangeLanguage: () => boolean = () => true, changeFonts?: (patch: Partial<DeskFonts>) => void, desktop?:{aiManagement:()=>void;panels:()=>{id:string;label:string;hidden:boolean;show:()=>Promise<void>}[];report:(error:unknown)=>void}) {
   const button = document.createElement('button');
   button.id = 'desk-menu'; button.type = 'button'; button.className = 'header-icon';
   button.title = t('menu:title'); button.setAttribute('aria-label', t('menu:title'));
@@ -242,8 +242,16 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     all.append(allLink);links.append(licenseHeading,licenseList,all);
     panel.append(artwork,text,description,credits,projectLinks,projectLicense,links);
   }
+  function showPanels(){
+    if(!desktop)return;heading(t('desktop:showPanels'));
+    for(const entry of desktop.panels()){
+      const item=action(entry.label,()=>{item.disabled=true;void entry.show().then(()=>{if(panel.matches(':popover-open'))showPanels();}).catch(error=>{item.disabled=false;desktop.report(error);});});
+      item.dataset.showPanel=entry.id;item.disabled=!entry.hidden;
+    }
+  }
   function rootMenu() {
     heading(t('menu:title')); page = 'root';panel.classList.toggle('desktop-menu-root',!!desktop);
+    if(desktop)action(t('desktop:showPanels'),showPanels).id='desktop-show-panels';
     if(desktop)action(t('desktop:aiManagement'),()=>{panel.hidePopover();desktop.aiManagement();}).id='desktop-ai-management';
     action(t('menu:appearance'), appearance); action(t('menu:languageAction'), languageSettings); action(t('menu:about'), about);
     // Keep the experimental entry for internal verification, outside the visible menu.

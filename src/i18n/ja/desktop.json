@@ -25,5 +25,7 @@
   "commitFailed": "入力を適用できませんでした。内容を確認して再度確定するか、入力を破棄して戻してください。",
   "joinPanel": "「{{name}}」とまとめる",
   "detachPanel": "このパネル群を別窓に分離",
-  "panelGroup": "パネル"
+  "panelGroup": "パネル",
+  "hide": "非表示",
+  "showPanels": "パネルを表示"
 }

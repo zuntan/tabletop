@@ -25,5 +25,7 @@
   "commitFailed": "The input could not be applied. Review and commit it again, or discard the input and dock.",
   "joinPanel": "Combine with {{name}}",
   "detachPanel": "Detach this panel group",
-  "panelGroup": "Panels"
+  "panelGroup": "Panels",
+  "hide": "Hide",
+  "showPanels": "Show panels"
 }

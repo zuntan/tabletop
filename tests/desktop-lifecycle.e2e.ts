@@ -76,10 +76,13 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
       await until("return document.querySelector('#desktop-tools-menu').matches(':popover-open');");
       assert.equal(await js("return document.querySelector('#desktop-tools-placement').textContent.trim();"),'');
       assert.equal(await js("return document.querySelector('[data-panel-placement=tools]').hidden;"),true);
-      assert.equal(await js("return document.querySelectorAll('#desktop-tools-menu [data-tool-placement]').length;"),5);
+      assert.equal(await js("return document.querySelectorAll('#desktop-tools-menu [data-tool-placement]').length;"),6);
       await click(`[data-tool-placement=${edge}]`);
       assert.equal(await js("return document.querySelector('[data-panel=tools]').parentElement.classList.contains('desktop-dock-'+arguments[0]);",[edge]),true);
       assert.equal(await js("return document.querySelector('#revision').textContent;"),dockRevision);
+      assert.deepEqual(await js("const b=document.querySelector('[data-panel=tools] .desktop-dock-title');return [b.hidden,b.disabled];"),[false,edge==='left'||edge==='right'],'Tools caption stays visible; side docks disable collapse');
+      assert.ok(await js("const b=document.querySelector('[data-panel=tools] .desktop-dock-title');return b.textContent.trim().length>0&&b.getBoundingClientRect().width>0;"),'Tools caption must remain visible at every edge');
+      if(edge==='left'||edge==='right')assert.equal(await js("const tools=document.querySelector('[data-panel=tools]');return tools.parentElement.firstElementChild===tools;"),true,'Tools must precede the other side-docked panels');
       if(edge==='left'||edge==='right')assert.ok(await js("return document.querySelector('#numbering-settings').getBoundingClientRect().top>=document.querySelector('.format-control').getBoundingClientRect().bottom;"),'Side-docked pin settings start on a new row');
 
     }

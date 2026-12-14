@@ -50,6 +50,7 @@ const placement=document.createElement('button');placement.type='button';placeme
 const placementMenu=document.createElement('div');placementMenu.id='floating-panel-menu';placementMenu.popover='auto';placementMenu.setAttribute('role','menu');
 placement.append(createIcon('chevron-down',12));placement.title=t('desktop:dock');placement.popoverTargetElement=placementMenu;
 for(const edge of role==='tools'?['top','bottom','left','right']:['left','right']){const button=document.createElement('button');button.type='button';button.dataset.dockEdge=edge;button.setAttribute('role','menuitem');button.textContent=t(`desktop:${edge}` as 'desktop:left');button.onclick=()=>{placementMenu.hidePopover();void close(edge);};placementMenu.append(button);}
+const hidePanel=document.createElement('button');hidePanel.type='button';hidePanel.dataset.panelHide='';hidePanel.setAttribute('role','menuitem');hidePanel.textContent=t('desktop:hide');hidePanel.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'hide'});});};placementMenu.append(hidePanel);
 placementMenu.addEventListener('toggle',()=>placement.setAttribute('aria-expanded',String(placementMenu.matches(':popover-open'))));
 placement.addEventListener('click',()=>{const rect=placement.getBoundingClientRect();placementMenu.style.left=`${Math.max(4,rect.right-156)}px`;placementMenu.style.top=`${rect.bottom+2}px`;});
 bar.append(placement);app.append(placementMenu);

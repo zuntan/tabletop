@@ -26,6 +26,7 @@ export type PanelAction=
  |{kind:'dock';edge:DockEdge}
  |{kind:'group';target:DesktopPanel}
  |{kind:'detach'}
+ |{kind:'hide'}
  |{kind:'dockGroup'}
  |{kind:'files';files:{name:string;type:string;data:string}[]};
 export type PanelPacket={members?:DesktopPanel[];groups?:DesktopPanel[][];serial:number;edge:DockEdge;panel:DesktopPanel;instance:string;stamp:PanelStamp;language:'ja'|'en';theme:string;

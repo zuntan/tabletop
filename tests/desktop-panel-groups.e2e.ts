@@ -32,8 +32,35 @@ test('panel groups combine as compact tabs and detach without changing the docum
   await click('[data-menu-group=alignment]');
   await click('[data-menu-panel=alignment][data-menu-action=left]');
   assert.equal(await js("return document.querySelector('[data-panel=alignment]').dataset.edge;"),'left');
-  await click('.desktop-dock-left .desktop-panel-options');await click('[data-menu-group=alignment]');await click('[data-menu-panel=alignment][data-menu-action=right]');
+  await click('.desktop-dock-right .desktop-panel-options');
+  assert.deepEqual(await js("return [...document.querySelectorAll('#desktop-panels-menu > [data-menu-group]')].map(b=>b.dataset.menuGroup);"),['inspector','search'],'Right menu lists only panels on the right');
+  await js("document.querySelector('#desktop-panels-menu').hidePopover();return true;");
+  await click('.desktop-dock-left .desktop-panel-options');
+  assert.deepEqual(await js("return [...document.querySelectorAll('#desktop-panels-menu > [data-menu-group]')].map(b=>b.dataset.menuGroup);"),['alignment'],'Left menu lists only panels on the left');
+  await click('[data-menu-group=alignment]');await click('[data-menu-panel=alignment][data-menu-action=right]');
 
+  assert.equal(await js("return document.querySelector('#desktop-panels');"),null,'Standalone panel manager is removed');
+  const visibilityRevision=await js("return document.querySelector('#revision').textContent;");
+  async function restorePanel(id:string){
+    await click('#desk-menu');await click('#desktop-show-panels');
+    assert.equal(await js("return document.querySelectorAll('[data-show-panel]').length;"),4,'Tools are included in Show panels');
+    assert.equal(await js("return document.querySelector('[data-show-panel='+arguments[0]+']').disabled;",[id]),false);
+    await click(`[data-show-panel=${id}]`);
+    await until(`return document.querySelector('[data-show-panel=${id}]').disabled;`);
+    await js("document.querySelector('#desk-menu-panel').hidePopover();return true;");
+  }
+  for(const id of ['tools','inspector','alignment','search']){
+    if(id==='tools'){await click('#desktop-tools-placement');await click('[data-tool-placement=hide]');}
+    else{await click('.desktop-dock-right .desktop-panel-options');await click(`[data-menu-group=${id}]`);await click(`[data-menu-panel=${id}][data-menu-action=hide]`);}
+    assert.equal(await js("return document.querySelector('[data-panel='+arguments[0]+']').hidden;",[id]),true);
+    if(id==='search'){
+      await click('#desk-tab-new');assert.equal(await js("return document.querySelector('[data-panel=search]').hidden;"),true,'Visibility is shared between desk tabs');
+      await click('.desk-tab-select');
+    }
+    await restorePanel(id);
+    assert.equal(await js("return document.querySelector('[data-panel='+arguments[0]+']').hidden;",[id]),false);
+  }
+  assert.equal(await js("return document.querySelector('#revision').textContent;"),visibilityRevision,'Visibility does not edit the desk');
   await click('.desktop-dock-right [data-panel-tab=alignment]');
   assert.ok(await js("const stack=document.querySelector('.desktop-dock-right .desktop-panel-stack'),panel=stack.querySelector('[data-panel=alignment]');return panel.getBoundingClientRect().height>stack.getBoundingClientRect().height-40;"),'An active panel uses the full group height');
   assert.equal(await js("return document.querySelectorAll('.desktop-panel-tabs .close,.desktop-panel-tabs [data-close]').length;"),0);
@@ -68,12 +95,27 @@ test('panel groups combine as compact tabs and detach without changing the docum
   assert.equal((await wd(`/session/${session}/window/handles`)).length,3,'Detaching keeps the other two groups in one window');
   await at('search');await until("return document.querySelectorAll('.text-list-row').length===1;");
   await click('#floating-panel-placement');await click('[data-dock-edge=right]');
+  // Hide one member of a combined window without hiding its sibling.
+  await at('inspector');await click('#app > .desktop-panel-group-heading > .desktop-panel-tabs [data-panel-tab=alignment]');
+  await click('#app > .desktop-panel-group-heading > #floating-panel-placement');await click('[data-panel-role=alignment] [data-panel-hide]');
+  await at('main');await until("return document.querySelector('[data-panel=alignment]').hidden&&document.querySelector('[data-panel-placement=alignment]').value!=='float';");
+  await at('inspector');await until("return document.querySelectorAll('.floating-panel-root[data-panel-ready=true]').length===1;");
+  await at('main');await restorePanel('alignment');await at('alignment');await until("return document.body.dataset.panelReady==='true';");
+  await click('#floating-panel-placement');await click('[data-dock-edge=right]');await at('main');
   await at('inspector');const instance=await js("return new URLSearchParams(location.search).get('instance');");
   await at('main');await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'inspector',instance:arguments[0],force:false}).then(()=>true);",[instance]);
   await until("return document.querySelector('[data-panel=inspector]').hidden===false&&document.querySelector('[data-panel=alignment]').hidden===false;");
   assert.equal((await wd(`/session/${session}/window/handles`)).length,1);
   assert.equal(await js("return document.querySelector('#properties [name=width]').value;"),'333');
   assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),1);
+  // Hide/reopen a floating Tools window and retain its floating placement.
+  await click('#desktop-tools-placement');await click('[data-tool-placement=float]');await at('tools');
+  await until("return document.body.dataset.panelReady==='true';");
+  await click('#floating-panel-placement');await click('[data-panel-hide]');await at('main');
+  await until("return document.querySelector('[data-panel=tools]').hidden&&document.querySelector('[data-panel-placement=tools]').value!=='float';");
+  await restorePanel('tools');await at('tools');await until("return document.body.dataset.panelReady==='true';");
+  await click('#floating-panel-placement');await click('[data-dock-edge=top]');await at('main');
+  await until("return document.querySelector('[data-panel=tools]').hidden===false;");
   console.log('Dock and floating tab groups, full height, editing, search, detach and native close: PASS');
 
  }catch(error){try{console.error('PANEL',await js("return {role:document.documentElement.dataset.panelWindow,status:document.querySelector('#floating-panel-status')?.textContent};"));await at('main');console.error('OWNER',await js("return document.querySelector('#message')?.textContent;"));}catch{}throw error;}finally{

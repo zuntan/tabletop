@@ -8,7 +8,7 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
   packet:()=>Omit<PanelPacket,'panel'|'instance'|'stamp'|'serial'|'edge'|'members'|'groups'>;ready:()=>boolean;
   apply:(action:PanelAction,panel:DesktopPanel)=>unknown|Promise<unknown>;
   floated:(panel:DesktopPanel)=>void;docked:(panel:DesktopPanel,edge:DockEdge)=>void;edge:(panel:DesktopPanel)=>DockEdge;
-  report:(error:unknown)=>void}){
+  hidden:(panel:DesktopPanel)=>void;report:(error:unknown)=>void}){
  const api=native(),entries=new Map<DesktopPanel,{instance:string;edge:DockEdge;editing:boolean;opening:boolean;ready:boolean;signature:string;closingEdge?:DockEdge}>();
  let initialized=false,serial=0,inflight=false,reconfiguring=false,selectionKey='',selectionEpoch=0,timer:ReturnType<typeof setTimeout>|undefined;
  function stamp(){const value=hooks.stamp();if(value.selection!==selectionKey){selectionKey=value.selection;selectionEpoch++;}return {...value,selection:`${selectionEpoch}:${value.selection}`};}
@@ -61,10 +61,11 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
   let result:unknown;
   try{
    if(reconfiguring)throw Error('Panel placement is changing.');
-   if(['group','detach','dockGroup'].includes(value.action.kind)&&!samePanelStamp(value.stamp,stamp()))throw Error('The desk or selection changed; no change was made.');
+   if(['group','detach','dockGroup','hide'].includes(value.action.kind)&&!samePanelStamp(value.stamp,stamp()))throw Error('The desk or selection changed; no change was made.');
    if(value.deadline<Date.now())throw Error('This panel operation expired; no change was made.');
    if(value.action.kind==='editing'&&!value.action.value){entry.editing=false;result=null;}
    else if(value.action.kind==='dock') {await dock(value.panel,value.action.edge);return;}
+   else if(value.action.kind==='hide'){if(entry.editing)throw Error('Finish editing first.');await dock(value.panel,entry.edge);hooks.hidden(value.panel);return;}
    else if(value.action.kind==='dockGroup'){if([...entries.values()].some(e=>e.editing)||inflight)throw Error('Finish editing first.');reconfiguring=true;try{await retire(members(value.panel));}finally{reconfiguring=false;}return;}
    else if(value.action.kind==='group'){await regroup(value.panel,value.action.target);return;}
    else if(value.action.kind==='detach'){await regroup(value.panel,undefined,true);return;}

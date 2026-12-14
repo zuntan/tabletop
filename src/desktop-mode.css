@@ -141,3 +141,7 @@ html[data-app-mode="desktop"] .desktop-dock-panel[data-panel="tools"] .desktop-d
 html[data-app-mode="desktop"] #desktop-tools-placement { height:28px; }
 
 html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools > .toolbar-options-group { flex-basis:100%;padding-left:0;border-left:0; }
+
+/* Side-docked Tools retain their caption without a collapse affordance. */
+.desktop-dock-panel[data-panel=tools]:is([data-edge=left],[data-edge=right]) .desktop-dock-title:disabled { opacity:1;color:inherit;cursor:default; }
+.desktop-dock-panel[data-panel=tools]:is([data-edge=left],[data-edge=right]) .desktop-dock-title::before { display:none; }

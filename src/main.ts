@@ -474,7 +474,7 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
     execute([{ kind: 'fonts_update', patch }]);
     saveFontDefaults(desk.settingsSnapshot().fonts!);
   });
-},desktopMode?{aiManagement:()=>{
+},desktopMode?{panels:()=>desktopDocks?.visibility().map(({id,hidden})=>({id,hidden,label:t(`desktop:${id}`),show:()=>desktopDocks!.show(id)}))??[],report:error=>notify(uiErrorMessage(error),true),aiManagement:()=>{
   if(!desktopModalReady||!canSwitchDesk())return;desktopModal=true;
   void openDesktopAiManagement(document.documentElement.lang).catch(error=>{desktopModal=false;notify(uiErrorMessage(error),true);});
 }}:undefined);
@@ -1723,6 +1723,7 @@ if(desktopMode){
     },
     apply:applyFloatingAction,
     floated:panel=>desktopDocks!.floating(panel),
+    hidden:panel=>desktopDocks!.hide(panel,true),
     docked:(panel,edge)=>{if(panel==='inspector')sidebarControls.show(($('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties'));desktopDocks!.dock(panel,edge);},edge:panel=>desktopDocks!.edge(panel),
     report:error=>notify(uiErrorMessage(error),true),
   });

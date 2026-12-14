@@ -11,7 +11,7 @@ test('floating handshake waits for listeners and retired/stale windows cannot ed
  const desk=new Desk(initialSettings());let selection='[]',applied=0,docked=0;
  const owner=createDesktopFloating({stamp:()=>({session:desk.sessionId,generation:desk.documentGeneration,epoch:0,revision:desk.revision,selection}),
   packet:()=>({language:'en',theme:'light',scene:[],selected:[],settings:desk.settingsSnapshot(),series:desk.listSettings(),formatMemory:{current:{},slots:[null,null,null]},stampMemory:{last:{designId:'done_ja',dated:false},dated:false},stickerMemory:{last:{kind:'append',column:1,color:'#ef4444',shape:'circle'},repeated:false},chosenSeries:'series-1',seriesOpen:false,filter:{apply:false,categories:[]},inspectorPresentation:{fitVisible:false,fitDisabled:false,propertiesEmpty:false,url:null},point:{x:0,y:0},history:[],search:null,inspectorTab:'properties',ready:true,grid:true,pinVisibility:'all',pointed:false}),ready:()=>true,
-  apply:()=>{applied++;},floated:()=>{},docked:()=>{docked++;},edge:()=> 'right',report:error=>{throw error;}});
+  apply:()=>{applied++;},hidden:()=>{},floated:()=>{},docked:()=>{docked++;},edge:()=> 'right',report:error=>{throw error;}});
  const emit=(event:string,payload:any)=>listeners.get(event)!({payload});
  const publish=()=>calls.filter(call=>call.command==='desktop_panel_publish');
  async function reply(id:string){for(let i=0;i<100;i++){const result=calls.find(call=>call.command==='desktop_panel_reply'&&call.args.id===id);if(result)return result.args.result;await delay(5);}throw Error('Reply was not sent');}

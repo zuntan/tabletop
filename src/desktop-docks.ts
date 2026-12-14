@@ -14,14 +14,12 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
   for(const edge of ['top','bottom','left','right'] as const){const slot=document.createElement('div');slot.className=`desktop-dock-edge desktop-dock-${edge}`;main.append(slot);edges[edge]=slot;}
   workspace.style.gridArea='workspace';
   const menu=document.createElement('div');menu.id='desktop-panels-menu';menu.popover='auto';
-  const menuButton=document.createElement('button');menuButton.id='desktop-panels';menuButton.type='button';menuButton.className='header-icon';menuButton.append(createIcon('layout-dashboard',18));menuButton.popoverTargetElement=menu;
-  app.querySelector('header')!.append(menuButton);app.append(menu);
-  const cascade=createPlacementMenu(menu);let menuAnchor:HTMLElement=menuButton;menuButton.addEventListener('click',()=>{menuAnchor=menuButton;});
+  app.append(menu);const cascade=createPlacementMenu(menu);let menuAnchor:HTMLElement=menu;
   const stacks=new Map<DockEdge,{node:HTMLElement;tabs:ReturnType<typeof createPanelTabs>;active:string}>();
-  const frames=new Map<DesktopPanel,{frame:HTMLElement;body:HTMLElement;select:HTMLSelectElement;edge:DockEdge;floating:boolean}>();
+  const frames=new Map<DesktopPanel,{frame:HTMLElement;body:HTMLElement;select:HTMLSelectElement;edge:DockEdge;floating:boolean;concealed:boolean;restoreFloating:boolean}>();
   const tools=app.querySelector<HTMLElement>('nav')!,inspector=app.querySelector<HTMLElement>('#sidebar')!;
   function choose(edge:DockEdge,id:string){if(!hooks.canMove())return;const stack=stacks.get(edge)!;stack.active=id;const panel=id.split(':')[0] as DesktopPanel;if(panel==='inspector')app.querySelector<HTMLButtonElement>('#tab-'+id.split(':')[1])?.click();syncTabs();app.dispatchEvent(new Event('sidebar-change'));}
-  for(const edge of ['left','right'] as const){const node=document.createElement('section');node.className='desktop-panel-stack';const tabs=createPanelTabs(id=>choose(edge,id));const heading=document.createElement('div');heading.className='desktop-panel-group-heading';const options=document.createElement('button');options.type='button';options.className='desktop-panel-options';options.append(createIcon('chevron-down',12));options.title=t('desktop:panels');options.setAttribute('aria-label',options.title);options.popoverTargetElement=menu;options.addEventListener('click',()=>{menuAnchor=options;});heading.append(tabs.node,options);node.append(heading);edges[edge].append(node);stacks.set(edge,{node,tabs,active:'inspector:properties'});}
+  for(const edge of ['left','right'] as const){const node=document.createElement('section');node.className='desktop-panel-stack';const tabs=createPanelTabs(id=>choose(edge,id));const heading=document.createElement('div');heading.className='desktop-panel-group-heading';const options=document.createElement('button');options.type='button';options.className='desktop-panel-options';options.dataset.dockMenuEdge=edge;options.append(createIcon('chevron-down',12));options.title=t('desktop:panels');options.setAttribute('aria-label',options.title);options.popoverTargetElement=menu;options.addEventListener('click',()=>{menuAnchor=options;});heading.append(tabs.node,options);node.append(heading);edges[edge].append(node);stacks.set(edge,{node,tabs,active:'inspector:properties'});}
   function syncTabs(){for(const[edge,stack]of stacks){const ids=[...frames].filter(([id,e])=>id!=='tools'&&!e.floating&&!e.frame.hidden&&e.edge===edge).map(([id])=>id);const items=ids.flatMap(panel=>panel==='inspector'?['properties','objects','history'].map(sub=>({id:'inspector:'+sub,label:t(`controls:tabs.${sub}` as 'controls:tabs.properties')})):[{id:panel,label:t(`desktop:${panel}` as 'desktop:search')}]);if(!items.some(item=>item.id===stack.active))stack.active=items[0]?.id??'';if(stack.active.startsWith('inspector:'))stack.active='inspector:'+(inspector.querySelector('.sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties');stack.tabs.update(items,stack.active);stack.node.hidden=!ids.length;for(const[id,e]of frames)if(id!=='tools'&&e.edge===edge)e.frame.dataset.tabHidden=String(id!==stack.active.split(':')[0]);}}
 
   for(const [id,body,edge] of [['tools',tools,'top'],['inspector',inspector,'right'],['alignment',app.querySelector<HTMLElement>('#panel-alignment')!,'right'],['search',app.querySelector<HTMLElement>('#panel-search')!,'right']] as const){
@@ -41,11 +39,11 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
     if(id==='tools'){
       const button=document.createElement('button');button.type='button';button.className='desktop-panel-options';button.id='desktop-tools-placement';button.append(createIcon('chevron-down',12));button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','desktop-tools-menu');button.dataset.desktopPlacement='';
       const list=document.createElement('div');list.id='desktop-tools-menu';list.popover='auto';const placement=createPlacementList(list);button.popoverTargetElement=list;bar.append(button);app.append(list);
-      list.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState!=='open')return;const entry=frames.get('tools')!;placement.setOptions(['top','bottom','left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{select.value=value;select.dispatchEvent(new Event('change'));}})));placement.position(button);});
+      list.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState!=='open')return;const entry=frames.get('tools')!;placement.setOptions([...['top','bottom','left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{select.value=value;select.dispatchEvent(new Event('change'));}})),{id:'hide',label:t('desktop:hide'),action:()=>hide('tools')}]);placement.position(button);});
       list.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(list.matches(':popover-open'))));
     }
     frame.append(bar,body);edges[edge].append(frame);body.hidden=false;
-    frames.set(id,{frame,body,select,edge,floating:false});
+    frames.set(id,{frame,body,select,edge,floating:false,concealed:false,restoreFloating:false});
     select.onchange=()=>{const entry=frames.get(id)!;const value=select.value;
       if(entry.floating&&value!=='float'&&hooks.recover){void hooks.recover(id,value as DockEdge).catch(hooks.report);return;}
       if(!hooks.canMove()){select.value=entry.floating?'float':entry.edge;return;}
@@ -54,8 +52,13 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
     };
   }
   function dock(id:DesktopPanel,edge:DockEdge){
-    const entry=frames.get(id)!;entry.edge=edge;entry.floating=false;entry.frame.hidden=false;entry.select.value=edge;if(id==='inspector')entry.body.hidden=false;
-    (id==='tools'?edges[edge]:stacks.get(edge)!.node).append(entry.frame);entry.frame.dataset.edge=edge;if(id!=='tools')stacks.get(edge)!.active=id==='inspector'?'inspector:properties':id;update();
+    const entry=frames.get(id)!;entry.edge=edge;entry.floating=false;entry.concealed=false;entry.restoreFloating=false;entry.frame.hidden=false;entry.select.value=edge;if(id==='inspector')entry.body.hidden=false;
+    if(id==='tools'){
+      const title=entry.frame.querySelector<HTMLButtonElement>('.desktop-dock-title')!;
+      const side=edge==='left'||edge==='right';title.hidden=false;title.disabled=side;
+      if(side){entry.frame.classList.remove('desktop-dock-collapsed');title.setAttribute('aria-expanded','true');}
+    }
+    if(id==='tools')edges[edge].prepend(entry.frame);else stacks.get(edge)!.node.append(entry.frame);entry.frame.dataset.edge=edge;if(id!=='tools')stacks.get(edge)!.active=id==='inspector'?'inspector:properties':id;update();
   }
   function update(){
     syncTabs();
@@ -65,18 +68,28 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
     }
     app.dispatchEvent(new Event('sidebar-change'));
   }
-  function menuView(){cascade.setItems((['inspector','alignment','search'] as const).map(id=>{const entry=frames.get(id)!;return {id,label:t(`desktop:${id}`),options:['left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{entry.select.value=value;entry.select.dispatchEvent(new Event('change'));}}))};}));cascade.position(menuAnchor);}
+  function menuView(){cascade.setItems((['inspector','alignment','search'] as const).filter(id=>{const edge=menuAnchor.dataset.dockMenuEdge;if(!edge)return true;const entry=frames.get(id)!;return entry.edge===edge&&!entry.floating&&!entry.frame.hidden;}).map(id=>{const entry=frames.get(id)!;return {id,label:t(`desktop:${id}`),options:[...['left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{entry.select.value=value;entry.select.dispatchEvent(new Event('change'));}})),{id:'hide',label:t('desktop:hide'),action:()=>hide(id)}]};}));cascade.position(menuAnchor);}
 
   menu.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState==='open')menuView();});
-  function translate(){menuButton.title=t('desktop:panels');menuButton.setAttribute('aria-label',menuButton.title);for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-label]'))node.textContent=t(`desktop:${node.dataset.desktopLabel}` as UiKey);for(const entry of frames.values())entry.select.setAttribute('aria-label',t('desktop:dock'));for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-placement]')){node.title=t('desktop:dock');node.setAttribute('aria-label',node.title);}}
+  function translate(){for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-label]'))node.textContent=t(`desktop:${node.dataset.desktopLabel}` as UiKey);for(const entry of frames.values())entry.select.setAttribute('aria-label',t('desktop:dock'));for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-placement]')){node.title=t('desktop:dock');node.setAttribute('aria-label',node.title);}}
   // The inspector's existing show/hide control remains usable.
-  new MutationObserver(()=>{const entry=frames.get('inspector')!;if(!entry.floating){entry.frame.hidden=entry.body.hidden;update();}}).observe(inspector,{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(()=>{const entry=frames.get('inspector')!;if(!entry.floating){entry.frame.hidden=entry.concealed||entry.body.hidden;update();}}).observe(inspector,{attributes:true,attributeFilter:['hidden']});
   for(const[id,entry]of frames)dock(id,entry.edge);
   stacks.get('right')!.active='inspector:properties';syncTabs();
   app.addEventListener('sidebar-change',()=>syncTabs());
-  app.addEventListener('desktop-show-panel',event=>{const id=(event as CustomEvent<DesktopPanel>).detail;const entry=frames.get(id);if(entry){if(id!=='tools')stacks.get(entry.edge)!.active=id==='inspector'?'inspector:properties':id;entry.frame.classList.remove('desktop-dock-collapsed');entry.frame.querySelector('.desktop-dock-title')?.setAttribute('aria-expanded','true');update();}});
+  app.addEventListener('desktop-show-panel',event=>{const id=(event as CustomEvent<DesktopPanel>).detail;const entry=frames.get(id);if(entry){if(entry.concealed){void show(id).catch(hooks.report);return;}if(id!=='tools')stacks.get(entry.edge)!.active=id==='inspector'?'inspector:properties':id;entry.frame.classList.remove('desktop-dock-collapsed');entry.frame.querySelector('.desktop-dock-title')?.setAttribute('aria-expanded','true');update();}});
   translate();document.addEventListener(languageChangeEvent,translate);
-  return{dock,body:(id:DesktopPanel)=>frames.get(id)!.body,
-    floating(id:DesktopPanel){const entry=frames.get(id)!;entry.floating=true;entry.frame.hidden=true;update();},
+  function hide(id:DesktopPanel,wasFloating=false){
+    if(!hooks.canMove())return;
+    const entry=frames.get(id)!;entry.concealed=true;entry.restoreFloating=wasFloating;entry.frame.hidden=true;update();
+  }
+  async function show(id:DesktopPanel){
+    if(!hooks.canMove())return;
+    const entry=frames.get(id)!;if(!entry.concealed)return;
+    if(entry.restoreFloating&&hooks.float){await hooks.float(id);entry.concealed=false;entry.restoreFloating=false;}
+    else{if(id==='inspector')entry.body.hidden=false;dock(id,entry.edge);}
+  }
+  return{dock,hide,show,visibility:()=>[...frames].map(([id,e])=>({id,hidden:e.concealed})),body:(id:DesktopPanel)=>frames.get(id)!.body,
+    floating(id:DesktopPanel){const entry=frames.get(id)!;entry.floating=true;entry.concealed=false;entry.frame.hidden=true;update();},
     edge:(id:DesktopPanel)=>frames.get(id)!.edge};
 }
