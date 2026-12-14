@@ -27,5 +27,8 @@
   "detachPanel": "このパネル群を別窓に分離",
   "panelGroup": "パネル",
   "hide": "非表示",
-  "showPanels": "パネルを表示"
+  "showPanels": "パネルを表示",
+  "overview": "簡易マップ",
+  "mapTopLeft": "左上",
+  "mapBottomRight": "右下"
 }

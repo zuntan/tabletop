@@ -12,7 +12,7 @@ pub struct Panel {
 #[derive(Default)]
 pub struct Panels(pub Mutex<HashMap<String, Panel>>);
 fn label(panel: &str, instance: &str) -> Result<String, String> {
-    if !["tools", "inspector", "alignment", "search"].contains(&panel) {
+    if !["tools", "inspector", "alignment", "search", "overview"].contains(&panel) {
         return Err("Unknown panel".into());
     }
     if instance.len() != 36
@@ -77,7 +77,7 @@ pub async fn desktop_panel_open(
         || members.len() > 3
         || !members.contains(&panel)
         || members.iter().any(|p| label(p, &instance).is_err())
-        || (members.len() > 1 && members.contains(&"tools".to_string()))
+        || (members.len() > 1 && members.iter().any(|p| p == "tools" || p == "overview"))
         || members
             .iter()
             .collect::<std::collections::HashSet<_>>()
@@ -118,34 +118,37 @@ pub async fn desktop_panel_open(
     }
     let (width, height) = if panel == "tools" {
         (300.0, 520.0)
+    } else if panel == "overview" {
+        (260.0, 230.0)
     } else if panel == "alignment" {
         (300.0, 540.0)
     } else {
         (360.0, 720.0)
     };
-    let result = (|| -> Result<tauri::WebviewWindow, String> {
-        Ok(
-            crate::panel_frame::prepare(tauri::WebviewWindowBuilder::new(
-                &app,
-                &name,
-                tauri::WebviewUrl::App(
-                    format!(
-                    "panel.html?panel={panel}&members={}&instance={instance}&language={language}",
-                    members.join(",")
+    let result =
+        (|| -> Result<tauri::WebviewWindow, String> {
+            Ok(
+                crate::panel_frame::prepare(tauri::WebviewWindowBuilder::new(
+                    &app,
+                    &name,
+                    tauri::WebviewUrl::App(
+                        format!(
+                    "{}.html?panel={panel}&members={}&instance={instance}&language={language}",
+                    if panel == "overview" { "overview" } else { "panel" }, members.join(",")
                 )
-                    .into(),
-                ),
-            ))
-            .title(title)
-            .inner_size(width, height)
-            .min_inner_size(220.0, 160.0)
-            .parent(&window)
-            .map_err(|e| e.to_string())?
-            .enable_clipboard_access()
-            .build()
-            .map_err(|e| e.to_string())?,
-        )
-    })();
+                        .into(),
+                    ),
+                ))
+                .title(title)
+                .inner_size(width, height)
+                .min_inner_size(220.0, 160.0)
+                .parent(&window)
+                .map_err(|e| e.to_string())?
+                .enable_clipboard_access()
+                .build()
+                .map_err(|e| e.to_string())?,
+            )
+        })();
     let peer = match result {
         Ok(peer) => peer,
         Err(error) => {

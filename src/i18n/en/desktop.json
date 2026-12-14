@@ -27,5 +27,8 @@
   "detachPanel": "Detach this panel group",
   "panelGroup": "Panels",
   "hide": "Hide",
-  "showPanels": "Show panels"
+  "showPanels": "Show panels",
+  "overview": "Map",
+  "mapTopLeft": "Top left",
+  "mapBottomRight": "Bottom right"
 }

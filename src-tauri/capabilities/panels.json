@@ -5,7 +5,8 @@
     "panel-tools-*",
     "panel-inspector-*",
     "panel-alignment-*",
-    "panel-search-*"
+    "panel-search-*",
+    "panel-overview-*"
   ],
   "permissions": [
     "core:event:allow-listen",

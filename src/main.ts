@@ -29,6 +29,7 @@ import {snapInterval} from './grid-settings';
 import {MAX_ASSET_BYTES,checkAssetBytes} from './data-limits';
 import {encodeDeskFile,decodeDeskFile} from './desk-file';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
+import {createDesktopOverview} from './desktop-overview';
 import {createDeskOverview} from './desk-overview';
 import {createTopbarCollapse} from './topbar-collapse';
 import {MAX_PDF_EXPORT_BYTES} from './pdf-export';
@@ -168,6 +169,7 @@ let deskTabs:ReturnType<typeof createDeskTabs>|undefined;
 let desktopModal=false,desktopModalReady=false,nativeComposition=0;
 let floating:ReturnType<typeof createDesktopFloating>|undefined;
 let desktopDocks:ReturnType<typeof createDesktopDocks>|undefined;
+let desktopOverview:ReturnType<typeof createDesktopOverview>|undefined;
 let pendingRequests=0,pendingHumanTasks=0,pendingImagePicker=false,sessionEpoch=0;
 
 configureMarkdownImages(id => { try { return desk.get(id); } catch { return undefined; } });
@@ -474,7 +476,7 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
     execute([{ kind: 'fonts_update', patch }]);
     saveFontDefaults(desk.settingsSnapshot().fonts!);
   });
-},desktopMode?{panels:()=>desktopDocks?.visibility().map(({id,hidden})=>({id,hidden,label:t(`desktop:${id}`),show:()=>desktopDocks!.show(id)}))??[],report:error=>notify(uiErrorMessage(error),true),aiManagement:()=>{
+},desktopMode?{panels:()=>[...(desktopDocks?.visibility().map(({id,hidden})=>({id,hidden,label:t(`desktop:${id}`),show:()=>desktopDocks!.show(id)}))??[]),...(desktopOverview?[{id:'overview',hidden:desktopOverview.hidden(),label:t('desktop:overview'),show:()=>desktopOverview!.show()}]:[])],report:error=>notify(uiErrorMessage(error),true),aiManagement:()=>{
   if(!desktopModalReady||!canSwitchDesk())return;desktopModal=true;
   void openDesktopAiManagement(document.documentElement.lang).catch(error=>{desktopModal=false;notify(uiErrorMessage(error),true);});
 }}:undefined);
@@ -1642,7 +1644,15 @@ if (location.hash&&!standaloneStartup) {
 }
 const lineInput=createLineInput(canvas,viewport,$<HTMLButtonElement>('[data-add="line"]'),desk,world,()=>camera.zoom,
  ()=>formatControls.appearance('line',desk.settingsSnapshot().defaults),()=>render(),()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()),notify,()=>renderedScene.filter(pinIsVisible).map(o=>isConnector(o)?connectorForView(o):pinScreenObject(o,camera.zoom)));
-const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera);
+function overviewContext(){return `${desk.sessionId}:${sessionEpoch}:${desk.documentGeneration}:${camera.zoom}`;}
+function panFromOverview(center:{x:number;y:number},context:string){
+  if(context!==overviewContext()||!canSwitchDesk())throw Error(t('files:desktopSwitchBusy'));
+  if(!Number.isFinite(center.x)||!Number.isFinite(center.y))throw Error('Invalid map position');
+  const next=movedCamera(camera,cameraSize(),{center}).camera;
+  cancelWayfinding('human');cameraAnimator.cancel('Map drag');objectAnimator.finish();wheelZoom.stop();wheelPan.stop();
+  Object.assign(camera,next);cameraChanged();
+}
+const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera,{context:overviewContext,canStart:()=>canSwitchDesk(),move:(center,context)=>{try{panFromOverview(center,context);}catch(error){notify(uiErrorMessage(error),true);}}});
 if(!desktopMode)createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 
@@ -1728,6 +1738,7 @@ if(desktopMode){
     report:error=>notify(uiErrorMessage(error),true),
   });
   desktopDocks=createDesktopDocks(app,{canMove:()=>canSwitchDesk(),float:panel=>floating!.open(panel),recover:async(panel,edge)=>{if(floating!.working())throw Error(t('files:desktopSwitchBusy'));if(floating!.editing(panel)&&!await confirmAction(t('desktop:discardInputTitle'),t('desktop:discardInputMessage'),t('desktop:discardInput')))return;await floating!.dock(panel,edge);},report:error=>notify(uiErrorMessage(error),true)});
+  desktopOverview=createDesktopOverview(deskOverview,{context:overviewContext,pan:panFromOverview,canMove:()=>canSwitchDesk(),report:error=>notify(uiErrorMessage(error),true)});
   void floating.start().catch(error=>notify(uiErrorMessage(error),true));
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
   const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);

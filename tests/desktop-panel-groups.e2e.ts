@@ -43,7 +43,7 @@ test('panel groups combine as compact tabs and detach without changing the docum
   const visibilityRevision=await js("return document.querySelector('#revision').textContent;");
   async function restorePanel(id:string){
     await click('#desk-menu');await click('#desktop-show-panels');
-    assert.equal(await js("return document.querySelectorAll('[data-show-panel]').length;"),4,'Tools are included in Show panels');
+    assert.equal(await js("return document.querySelectorAll('[data-show-panel]').length;"),5,'Tools and map are included in Show panels');
     assert.equal(await js("return document.querySelector('[data-show-panel='+arguments[0]+']').disabled;",[id]),false);
     await click(`[data-show-panel=${id}]`);
     await until(`return document.querySelector('[data-show-panel=${id}]').disabled;`);

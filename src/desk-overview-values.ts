@@ -17,5 +17,5 @@ export function overviewLayout(all:OverviewRect|null,view:OverviewRect,width=164
   const scale=Math.min((width-12)/Math.max(1,union.width),(height-12)/Math.max(1,union.height));
   const offsetX=(width-union.width*scale)/2,offsetY=(height-union.height*scale)/2;
   const project=(rect:OverviewRect)=>({x:offsetX+(rect.x-union.x)*scale,y:offsetY+(rect.y-union.y)*scale,width:Math.max(.5,rect.width*scale),height:Math.max(.5,rect.height*scale)});
-  return {all:all?project(all):null,view:project(view)};
+  return {all:all?project(all):null,view:project(view),scale};
 }
