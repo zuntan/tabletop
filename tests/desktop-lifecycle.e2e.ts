@@ -70,6 +70,7 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     await js("document.querySelector('#edit-desk-name').click();return true;");
     assert.equal(await js("return [...document.querySelectorAll('.desk-name-actions button')].every(button=>{const r=button.getBoundingClientRect();return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));});"),true,'Desk name actions must be visible and reachable outside the compact header');
     await js("document.querySelector('.desk-name-actions button:last-child').click();return true;");
+    assert.ok(await js("const b=document.querySelector('#view-center'),r=b.getBoundingClientRect(),bar=document.querySelector('.toolbar-view').getBoundingClientRect();return r.right<=bar.right+1&&r.right<=innerWidth&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));"),'Origin-center button must fit inside the visible mini toolbar');
     const dockRevision=await js("return document.querySelector('#revision').textContent;");
     for(const edge of ['left','bottom','right','top']){
       await click('#desktop-tools-placement');
