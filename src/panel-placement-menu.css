@@ -4,3 +4,7 @@
 .panel-placement-submenu { position:fixed;width:172px;padding:4px;background:var(--ui-panel,#fff);border:1px solid var(--ui-border,#cbd5e1);border-radius:6px;box-shadow:0 4px 12px #0002; }
 .panel-placement-submenu[hidden] { display:none; }
 .panel-placement-submenu > button[aria-checked="true"] { background:var(--ui-active,#dbeafe); }
+.panel-placement-list { position:fixed;inset:auto;margin:0;width:172px;padding:4px;border:1px solid var(--ui-border,#cbd5e1);border-radius:6px;background:var(--ui-panel,#fff);box-shadow:0 4px 12px #0002; }
+.panel-placement-list > button { display:flex;align-items:center;width:100%;min-height:30px;padding:6px 8px;border:0;border-radius:3px;background:transparent;color:var(--ui-text,#334155);font-size:12px;text-align:left;white-space:nowrap; }
+.panel-placement-list > button:hover:not(:disabled),.panel-placement-list > button:focus-visible { background:var(--ui-hover,#eff6ff); }
+.panel-placement-list > button[aria-checked="true"] { background:var(--ui-active,#dbeafe); }

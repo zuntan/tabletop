@@ -136,3 +136,8 @@ html[data-app-mode="desktop"] .sidebar-tabs button[aria-selected="true"] { borde
 .desktop-panel-group-heading { display:flex;flex:none;min-width:0;height:28px;background:var(--ui-bg,#f1f5f9); }
 .desktop-panel-group-heading > .desktop-panel-tabs { flex:1;min-width:0; }
 .desktop-panel-options { flex:none;width:24px;padding:2px;border:0;border-radius:0;background:transparent;color:var(--ui-text,#334155); }
+html[data-app-mode="desktop"] .desktop-dock-panel[data-panel="tools"] > .desktop-dock-heading { height:28px;padding:0; }
+html[data-app-mode="desktop"] .desktop-dock-panel[data-panel="tools"] .desktop-dock-title { padding:3px 7px; }
+html[data-app-mode="desktop"] #desktop-tools-placement { height:28px; }
+
+html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools > .toolbar-options-group { flex-basis:100%;padding-left:0;border-left:0; }

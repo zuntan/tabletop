@@ -19,7 +19,7 @@ test('floating views share one owner, edit, search, align and return to docks',{
   await js("document.querySelector('[data-add=text]').click();const input=document.querySelector('[data-inline-text]');input.value='# Float check\\n\\nFind this phrase';input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));return true;");
   await until("return document.querySelectorAll('#objects > [data-id]').length===1;");
   for(const role of ['tools','inspector','alignment','search']){
-   await at('main');await js("const select=document.querySelector('[data-panel-placement='+arguments[0]+']');select.value='float';select.dispatchEvent(new Event('change'));return true;",[role]);
+   await at('main');if(role==='tools'){await click('#desktop-tools-placement');await until("return document.querySelector('#desktop-tools-menu').matches(':popover-open');");await click('[data-tool-placement=float]');}else await js("const select=document.querySelector('[data-panel-placement='+arguments[0]+']');select.value='float';select.dispatchEvent(new Event('change'));return true;",[role]);
    await until("return document.querySelector('[data-panel='+arguments[0]+']')?.hidden;".replace('arguments[0]',JSON.stringify(role)));
    await at(role);await until("return document.body.dataset.panelReady==='true';");
    assert.equal(await js("return document.querySelector('#floating-panel-status').textContent;"),'');
@@ -36,6 +36,28 @@ test('floating views share one owner, edit, search, align and return to docks',{
    assert.ok(await js("return Math.abs(document.querySelector('.desktop-panel-group-heading').getBoundingClientRect().height-28)<1;"));
 
    if(role==='inspector')assert.ok((await js("return document.querySelector('#properties [name=width]').closest('label').querySelector('span').textContent;")).length>0,'Property captions must be translated');
+   if(role==='tools'){
+    assert.equal(await js("return document.querySelector('#sticker-controls').getClientRects().length;"),0,'Tools must not display inspector-only sticker settings');
+    assert.ok(await js("return document.querySelector('#sticker-toolbar').getClientRects().length>0;"),'Sticker toolbar stays visible');
+    const before=await js("return [document.querySelector('#default-width').value,document.querySelector('#default-opacity').value];");
+    const fittedHeights:number[]=[];
+    for(const [width,direction]of [[400,'column'],[700,'row'],[300,'column']] as const){
+     await wd(`/session/${session}/window/rect`,{width,height:650});
+     await until(`return ${width<=480?'innerWidth<=480':'innerWidth>480'};`);
+     assert.deepEqual(await js("return [document.querySelector('#default-width').closest('label'),document.querySelector('#default-opacity').closest('label'),document.querySelector('.format-control')].map(node=>getComputedStyle(node).flexDirection);"),[direction,direction,direction]);
+     assert.deepEqual(await js("return [document.querySelector('#default-width').value,document.querySelector('#default-opacity').value];"),before,'Resizing must preserve control values');
+     if(direction==='column')assert.ok(await js("return document.querySelector('#numbering-settings').getBoundingClientRect().top>=document.querySelector('.format-control').getBoundingClientRect().bottom;"),'Pin settings must start after the stacked format section');
+
+     await delay(650);
+     fittedHeights.push(await js('return innerHeight;'));
+    }
+    assert.ok(fittedHeights[0]>fittedHeights[1]+60,'Wide Tools must shrink to its shorter content');
+    assert.ok(fittedHeights[2]>fittedHeights[1]+60,'Narrow Tools must grow for wrapped controls');
+    await wd(`/session/${session}/window/rect`,{width:300,height:800});
+    await until('return innerHeight>600;');const manual=await js('return innerHeight;');await delay(500);
+    assert.equal(await js('return innerHeight;'),manual,'Height-only resizing must remain intact');
+   }
+
    await writeFile(`/tmp/v060-float-${role}.png`,Buffer.from(await wd(`/session/${session}/screenshot`),'base64'));
   }
   assert.equal((await wd(`/session/${session}/window/handles`)).length,5);

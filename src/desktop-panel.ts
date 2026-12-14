@@ -146,13 +146,17 @@ function initializeTools(view:ControlDesk){
  for(const[id,icon,key]of [['wayfinder-create','directions','wayfinder'],['clip-create','paperclip','clip'],['file-create','file-lock','clearFolder'],['ruler-create','ruler-2','ruler'],['doodle-create','pencil','doodle'],['cutout-create','scissors','cutout'],['image-trim','photo','trim']] as const)parts.append(toolButton(id,icon,t(key==='trim'?'editing:trim.title':`messages:${key}` as 'messages:clip')));
  const formatArea=element('#authoring-tools');
  for(const[id,icon,key]of [['front','arrow-bar-to-up','front'],['forward','arrow-up-right','forward'],['backward','arrow-back-up','backward'],['back','arrow-bar-to-down','back'],['delete-animated','x','animatedDelete'],['mouse-lock','lock','lock'],['grid-snap','grid-dots','snap'],['label-descriptions','list-numbers','pinText'],['camera-capture','camera','camera']] as const)formatArea.append(toolButton(id,icon,t(['lock','snap','pinText'].includes(key)?`toolbar:${key}.description` as 'toolbar:lock.description':`messages:${key}` as 'messages:front')));
- const stamps=document.createElement('div'),reactions=document.createElement('div'),stickers=document.createElement('div'),props=document.createElement('div'),dummy=document.createElement('form');dummy.hidden=true;body.append(dummy);stamps.id='stamp-controls';stickers.id='sticker-toolbar';reactions.id='reaction-controls';props.id='prop-controls';parts.append(stamps,stickers,reactions,props);
+ const stamps=document.createElement('div'),reactions=document.createElement('div'),stickers=document.createElement('div'),props=document.createElement('div'),dummy=document.createElement('form');dummy.hidden=true;const propertyControls=document.createElement('div');propertyControls.hidden=true;propertyControls.append(dummy);body.append(propertyControls);stamps.id='stamp-controls';stickers.id='sticker-toolbar';reactions.id='reaction-controls';props.id='prop-controls';parts.append(stamps,stickers,reactions,props);
  const stamp=createStampControls(stamps,selected,operations,{memory:()=>state.stampMemory,press:(designId,dated)=>{void submit({kind:'stamp',designId,dated});},date:dated=>{void submit({kind:'stampDate',dated});}}),reaction=createReactionControls(reactions,selected,operations),sticker=createStickerControls(dummy,selected,operations,report,stickers,{memory:()=>state.stickerMemory,commit:action=>{void submit({kind:'sticker',action});}});
  createPropControls(props,(preset,src)=>submit({kind:'create',type:'prop',extra:{src,text:preset.name,width:preset.width,height:preset.height}}),report,()=>{const opened={...state.stamp};return()=>samePanelStamp(opened,state.stamp);});
  // Drawing modes still act on the owner's canvas; only their menu is local.
  const lineMenu=document.createElement('select');lineMenu.id='floating-line-mode';lineMenu.setAttribute('aria-label',t('actions:lineInput'));
  for(const[value,label]of [['','actions:lineInput'],['continuous','actions:continuous'],['free','actions:free']] as const)lineMenu.append(new Option(t(label),value));
  lineMenu.onchange=()=>{if(lineMenu.value)tool(`line-${lineMenu.value}`);lineMenu.value='';};element('[data-add=line]').after(lineMenu);
+ // Keep the controls following the format section together, starting at pin settings.
+ const options=document.createElement('div');options.className='toolbar-options-group';
+ let next:Element|null=element('#numbering-settings');while(next){const current=next;next=next.nextElementSibling;options.append(current);}formatArea.append(options);
+
  refreshView=()=>{authoring.setChosen(state.chosenSeries);authoring.setOpen(state.seriesOpen);authoring.update();format.update();tone.update();stamp.update(selected());reaction.update(selected());sticker.update();
   element<HTMLButtonElement>('#clear-ai-pointing').disabled=!state.pointed;
   element('#grid-snap').setAttribute('aria-pressed',String(state.grid));};
@@ -284,6 +288,23 @@ for(const panel of roles){const root=document.createElement('section');root.clas
 function refreshTabs(){{for(const view of views.values())view.controls.bar.append(view.controls.placement);const current=views.get(active.split(':')[0] as DesktopPanel);if(current)groupHeading.append(current.controls.placement);}tabs.update(roles.flatMap(panel=>panel==='inspector'?['properties','objects','history'].map(id=>({id:'inspector:'+id,label:t(`controls:tabs.${id}` as 'controls:tabs.properties')})):[{id:panel,label:t(`desktop:${panel}` as 'desktop:search')}]),active);}
 async function activate(id:string){const current=views.get(active.split(':')[0] as DesktopPanel);if(current&&!await current.controls.prepare())return;active=id;for(const[panel,view]of views){view.root.hidden=panel!==id.split(':')[0];if(!view.root.hidden&&panel==='inspector')view.controls.tab(id.split(':')[1]??'properties');}refreshTabs();}
 refreshTabs();
+// Height-only user changes remain untouched. Fit after width changes settle.
+if(role==='tools'&&roles.length===1){
+ let width=innerWidth,timer:ReturnType<typeof setTimeout>|undefined;
+ const fit=()=>{clearTimeout(timer);timer=setTimeout(()=>{
+  const root=views.get('tools')!.root,body=root.querySelector<HTMLElement>('#floating-panel-body')!;
+  const nav=body.querySelector<HTMLElement>('nav')!;
+  const padding=getComputedStyle(body);
+  const chrome=[...host.children,...root.children].filter(node=>node!==root&&node!==body&&!node.hasAttribute('hidden')&&!node.matches('[popover]'))
+   .reduce((sum,node)=>sum+node.getBoundingClientRect().height,0);
+  const contentHeight=Math.ceil(chrome+nav.getBoundingClientRect().height+parseFloat(padding.paddingTop)+parseFloat(padding.paddingBottom)+2);
+  void api.core.invoke('desktop_tools_fit_height',{instance,viewportWidth:innerWidth,viewportHeight:innerHeight,contentHeight})
+   .catch(error=>console.error('Tools height adjustment failed',error));
+ },180);};
+ window.addEventListener('resize',()=>{if(innerWidth===width)return;width=innerWidth;fit();});
+ // Wait for the initial owner packet and fonts before the first fit.
+ void document.fonts.ready.then(()=>{const observer=new MutationObserver(()=>{if(document.body.dataset.panelReady==='true'){observer.disconnect();fit();}});if(document.body.dataset.panelReady==='true')fit();else observer.observe(document.body,{attributes:true,attributeFilter:['data-panel-ready']});});
+}
 await api.event.listen<{instance:string}>('desktop-panel-close-requested',event=>{if(event.payload.instance!==instance)return;void(async()=>{for(const[panel,view]of views)if(!await view.controls.prepare()){active=panel==='inspector'?'inspector:properties':panel;for(const[p,v]of views)v.root.hidden=p!==panel;refreshTabs();return;}views.values().next().value?.controls.dockAll();})();});
 
 

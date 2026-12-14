@@ -354,3 +354,86 @@ pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
     }
 }
+
+/// A control view may fit only its own Tools window; no general window capability.
+#[tauri::command]
+pub async fn desktop_tools_fit_height(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    instance: String,
+    viewport_width: f64,
+    viewport_height: f64,
+    content_height: f64,
+) -> Result<(), String> {
+    if window.label() != current(&app, "tools", &instance)? {
+        return Err("Unexpected window".into());
+    }
+    if [viewport_width, viewport_height, content_height]
+        .iter()
+        .any(|v| !v.is_finite() || *v < 1.0 || *v > 100000.0)
+    {
+        return Err("Invalid window dimensions".into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let peer = window.clone();
+        let (send, receive) = tokio::sync::oneshot::channel();
+        window
+            .run_on_main_thread(move || {
+                use gtk::prelude::*;
+                let result = (|| -> Result<(), String> {
+                    let gtk = peer.gtk_window().map_err(|e| e.to_string())?;
+                    let (width, height) = gtk.size();
+                    let ratio = width as f64 / viewport_width;
+                    let scale = peer.scale_factor().map_err(|e| e.to_string())?;
+                    let monitor = peer
+                        .current_monitor()
+                        .map_err(|e| e.to_string())?
+                        .ok_or("Monitor unavailable")?;
+                    let maximum =
+                        (monitor.work_area().size.height as f64 / scale - 64.0).max(160.0);
+                    let target = (height as f64 + (content_height - viewport_height) * ratio)
+                        .ceil()
+                        .clamp(160.0, maximum) as i32;
+                    if height.abs_diff(target) > 2 {
+                        gtk.resize(width, target);
+                    }
+                    Ok(())
+                })();
+                let _ = send.send(result);
+            })
+            .map_err(|e| e.to_string())?;
+        return receive
+            .await
+            .map_err(|_| "Tools window closed".to_string())?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let inner = window.inner_size().map_err(|e| e.to_string())?;
+        let outer = window.outer_size().map_err(|e| e.to_string())?;
+        // Derive WebView-to-native scaling from width, preserving OS decorations.
+        let ratio = inner.width as f64 / viewport_width;
+        let scale = window.scale_factor().map_err(|e| e.to_string())?;
+        let minimum = (160.0 * scale).ceil() as u32;
+        let monitor = window
+            .current_monitor()
+            .map_err(|e| e.to_string())?
+            .ok_or("Monitor unavailable")?;
+        let maximum = monitor
+            .work_area()
+            .size
+            .height
+            .saturating_sub(outer.height.saturating_sub(inner.height))
+            .saturating_sub((16.0 * scale) as u32)
+            .max(minimum);
+        let height = (inner.height as f64 + (content_height - viewport_height) * ratio)
+            .ceil()
+            .clamp(minimum as f64, maximum as f64) as u32;
+        if inner.height.abs_diff(height) > 2 {
+            window
+                .set_size(tauri::PhysicalSize::new(inner.width, height))
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}

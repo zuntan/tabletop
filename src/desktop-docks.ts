@@ -1,4 +1,4 @@
-import {createPlacementMenu} from './panel-placement-menu';
+import {createPlacementMenu,createPlacementList} from './panel-placement-menu';
 import './panel-placement-menu.css';
 import {createPanelTabs} from './panel-tabs';
 import {createIcon} from './icons';
@@ -36,7 +36,15 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
       const option=document.createElement('option');option.value=value;option.dataset.desktopLabel=value;if(value==='float'&&!hooks.float){option.disabled=true;option.dataset.desktopLabel='floatPending';}select.append(option);
     }
     select.value=edge;
-    bar.append(title,select);frame.append(bar,body);edges[edge].append(frame);body.hidden=false;
+    select.hidden=true;select.tabIndex=-1;
+    bar.append(title,select);
+    if(id==='tools'){
+      const button=document.createElement('button');button.type='button';button.className='desktop-panel-options';button.id='desktop-tools-placement';button.append(createIcon('chevron-down',12));button.setAttribute('aria-haspopup','menu');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','desktop-tools-menu');button.dataset.desktopPlacement='';
+      const list=document.createElement('div');list.id='desktop-tools-menu';list.popover='auto';const placement=createPlacementList(list);button.popoverTargetElement=list;bar.append(button);app.append(list);
+      list.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState!=='open')return;const entry=frames.get('tools')!;placement.setOptions(['top','bottom','left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{select.value=value;select.dispatchEvent(new Event('change'));}})));placement.position(button);});
+      list.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(list.matches(':popover-open'))));
+    }
+    frame.append(bar,body);edges[edge].append(frame);body.hidden=false;
     frames.set(id,{frame,body,select,edge,floating:false});
     select.onchange=()=>{const entry=frames.get(id)!;const value=select.value;
       if(entry.floating&&value!=='float'&&hooks.recover){void hooks.recover(id,value as DockEdge).catch(hooks.report);return;}
@@ -60,7 +68,7 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
   function menuView(){cascade.setItems((['inspector','alignment','search'] as const).map(id=>{const entry=frames.get(id)!;return {id,label:t(`desktop:${id}`),options:['left','right','float'].map(value=>({id:value,label:t(`desktop:${value}` as 'desktop:left'),selected:(entry.floating?'float':entry.edge)===value,disabled:value==='float'&&!hooks.float,action:()=>{entry.select.value=value;entry.select.dispatchEvent(new Event('change'));}}))};}));cascade.position(menuAnchor);}
 
   menu.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState==='open')menuView();});
-  function translate(){menuButton.title=t('desktop:panels');menuButton.setAttribute('aria-label',menuButton.title);for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-label]'))node.textContent=t(`desktop:${node.dataset.desktopLabel}` as UiKey);for(const entry of frames.values())entry.select.setAttribute('aria-label',t('desktop:dock'));}
+  function translate(){menuButton.title=t('desktop:panels');menuButton.setAttribute('aria-label',menuButton.title);for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-label]'))node.textContent=t(`desktop:${node.dataset.desktopLabel}` as UiKey);for(const entry of frames.values())entry.select.setAttribute('aria-label',t('desktop:dock'));for(const node of main.querySelectorAll<HTMLElement>('[data-desktop-placement]')){node.title=t('desktop:dock');node.setAttribute('aria-label',node.title);}}
   // The inspector's existing show/hide control remains usable.
   new MutationObserver(()=>{const entry=frames.get('inspector')!;if(!entry.floating){entry.frame.hidden=entry.body.hidden;update();}}).observe(inspector,{attributes:true,attributeFilter:['hidden']});
   for(const[id,entry]of frames)dock(id,entry.edge);

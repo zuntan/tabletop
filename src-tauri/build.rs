@@ -8,6 +8,7 @@ fn main() {
             "desktop_modal_close",
             "desktop_panel_open",
             "desktop_panel_hello",
+            "desktop_tools_fit_height",
             "desktop_panel_publish",
             "desktop_panel_request",
             "desktop_panel_reply",

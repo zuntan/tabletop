@@ -104,6 +104,7 @@ pub fn run() {
             desktop_modal_close,
             crate::panels::desktop_panel_open,
             crate::panels::desktop_panel_hello,
+            crate::panels::desktop_tools_fit_height,
             crate::panels::desktop_panel_publish,
             crate::panels::desktop_panel_request,
             crate::panels::desktop_panel_reply,

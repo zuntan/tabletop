@@ -72,9 +72,16 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     await js("document.querySelector('.desk-name-actions button:last-child').click();return true;");
     const dockRevision=await js("return document.querySelector('#revision').textContent;");
     for(const edge of ['left','bottom','right','top']){
-      await js("const e=document.querySelector('[data-panel-placement=tools]');e.value=arguments[0];e.dispatchEvent(new Event('change'));return true;",[edge]);
+      await click('#desktop-tools-placement');
+      await until("return document.querySelector('#desktop-tools-menu').matches(':popover-open');");
+      assert.equal(await js("return document.querySelector('#desktop-tools-placement').textContent.trim();"),'');
+      assert.equal(await js("return document.querySelector('[data-panel-placement=tools]').hidden;"),true);
+      assert.equal(await js("return document.querySelectorAll('#desktop-tools-menu [data-tool-placement]').length;"),5);
+      await click(`[data-tool-placement=${edge}]`);
       assert.equal(await js("return document.querySelector('[data-panel=tools]').parentElement.classList.contains('desktop-dock-'+arguments[0]);",[edge]),true);
       assert.equal(await js("return document.querySelector('#revision').textContent;"),dockRevision);
+      if(edge==='left'||edge==='right')assert.ok(await js("return document.querySelector('#numbering-settings').getBoundingClientRect().top>=document.querySelector('.format-control').getBoundingClientRect().bottom;"),'Side-docked pin settings start on a new row');
+
     }
     await js("const b=document.querySelector('.desktop-dock-right [data-panel-tab=search]');b.click();return true;");
     assert.equal(await js("return document.querySelector('#panel-search').getBoundingClientRect().height>0;"),true);

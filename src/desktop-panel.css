@@ -27,3 +27,12 @@ html[data-panel-window] #cutout-status {display:flex;align-items:center;flex-wra
 .floating-panel-root[data-grouped="true"] #sidebar > .sidebar-heading { display:none; }
 .floating-panel-root[data-grouped="true"] #floating-panel-heading { display:none; }
 .desktop-panel-group-heading > #floating-panel-placement { flex:none;width:24px;padding:2px;justify-content:center;border:0;border-radius:0; }
+/* Narrow floating tools use the same caption-above-control layout as side docks. */
+@media (max-width:480px) {
+ html[data-app-mode="desktop"][data-panel-window="tools"] nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
+ html[data-app-mode="desktop"][data-panel-window="tools"] nav #authoring-tools .format-control { flex-direction:column;align-items:flex-start;gap:3px;margin-left:0; }
+}
+
+@media (max-width:480px) {
+ html[data-app-mode="desktop"][data-panel-window="tools"] nav #authoring-tools > .toolbar-options-group { flex-basis:100%;padding-left:0;border-left:0; }
+}

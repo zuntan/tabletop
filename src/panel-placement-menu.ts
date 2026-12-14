@@ -42,3 +42,14 @@ export function createPlacementMenu(root:HTMLElement){
   }
  };
 }
+
+/** Flat placement list for an independently docked tool panel. */
+export function createPlacementList(root:HTMLElement){
+ root.classList.add('panel-placement-list');root.setAttribute('role','menu');
+ let count=0;
+ root.addEventListener('keydown',event=>{const buttons=[...root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];const index=buttons.indexOf(event.target as HTMLButtonElement);if(index<0)return;const next=event.key==='ArrowDown'?(index+1)%buttons.length:event.key==='ArrowUp'?(index+buttons.length-1)%buttons.length:event.key==='Home'?0:event.key==='End'?buttons.length-1:-1;if(next<0)return;event.preventDefault();event.stopPropagation();buttons[next].focus();});
+ return {
+  setOptions(options:PlacementMenuItem['options']){count=options.length;root.replaceChildren(...options.map(option=>{const b=document.createElement('button');b.type='button';b.dataset.toolPlacement=option.id;b.setAttribute('role','menuitemradio');b.setAttribute('aria-checked',String(!!option.selected));b.textContent=option.label;b.disabled=!!option.disabled;b.onclick=()=>{root.hidePopover();option.action();};return b;}));},
+  position(anchor:HTMLElement){const r=anchor.getBoundingClientRect();root.style.left=`${Math.max(4,Math.min(r.right-172,innerWidth-176))}px`;root.style.top=`${Math.max(4,Math.min(r.bottom+2,innerHeight-(count*30+10)-4))}px`;}
+ };
+}
