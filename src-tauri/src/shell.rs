@@ -95,11 +95,18 @@ fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .manage(crate::panels::Panels::default())
+        .manage(crate::preview::Previews::default())
         .manage(EditorReady(AtomicBool::new(false)))
         .manage(NativeModal(AtomicBool::new(false)))
         .manage(crate::message_box::MessageBoxes::default())
         .manage(crate::desktop_files::Transfers::default())
         .invoke_handler(tauri::generate_handler![
+            crate::preview::desktop_preview_upload,
+            crate::preview::desktop_preview_read,
+            crate::preview::desktop_preview_save,
+            crate::preview::desktop_preview_external,
+            crate::preview::desktop_preview_close,
+            crate::external::desktop_open_url,
             desktop_ready,
             desktop_close,
             desktop_modal_open,
@@ -128,6 +135,8 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             crate::panels::window_event(window, event);
+            crate::preview::window_event(window,event);
+            if window.label()=="main"&&matches!(event,tauri::WindowEvent::Destroyed){crate::preview::cleanup(window.app_handle());}
             if window.label() == "ai-management" && matches!(event, tauri::WindowEvent::Destroyed) {
                 restore_modal(window.app_handle());
             }

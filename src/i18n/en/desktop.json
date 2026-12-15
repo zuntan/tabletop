@@ -31,5 +31,14 @@
   "overview": "Map",
   "mapTopLeft": "Top left",
   "mapBottomRight": "Bottom right",
-  "confirmationFailed": "The confirmation could not be displayed. The operation was cancelled."
+  "confirmationFailed": "The confirmation could not be displayed. The operation was cancelled.",
+  "unsavedFile": "(Unsaved)",
+  "previewCopy": "Copy image",
+  "previewSave": "Save as",
+  "previewExternal": "Open externally",
+  "previewFit": "Fit",
+  "previewCopied": "Image copied.",
+  "previewExternalOpened": "Opened in the default viewer.",
+  "previewLoading": "Preparing preview…",
+  "openBrowser": "Open in browser"
 }

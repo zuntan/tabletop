@@ -4,6 +4,10 @@ import {createDesktopFloating} from './desktop-floating';
 import type {PanelAction} from './desktop-panel-protocol';
 import type {DesktopPanel,DockEdge} from './desktop-docks';
 import {native} from './desktop-host';
+import {openDesktopExport} from './desktop-export';
+import {openDesktopMedia} from './desktop-media';
+import {configureMediaViewer} from './media-viewer';
+import {installDesktopLinks} from './desktop-links';
 import {toolMarkup,sidebarMarkup} from './editor-markup';
 import {createDesktopDocks} from './desktop-docks';
 import {DeskSessions} from './desk-sessions';
@@ -62,7 +66,7 @@ import {drawClearFile} from './clear-file-drawing';
 import {createDeskToast} from './desk-toast';
 import { createBellControls } from './bell-controls';
 import { initialPartSize, initialImageSize, centeredPartPoint, initialLinePoints, initialLineDelta } from './initial-part-layout';
-import { deskPdf, deskPng } from './desk-pdf';
+import { deskExportPreview, deskPdf, deskPng } from './desk-pdf';
 import { createCutoutControls,rasterCutout } from './cutout-controls';
 import { drawCutout } from './cutout-drawing';
 import { cutoutTarget, cutoutSourceObject } from './logical-cutout';
@@ -201,7 +205,7 @@ ${toolMarkup}
 ${sidebarMarkup}
     </aside>
   </main>
-  <footer><span id="message" role="status" data-i18n="shell:ready"></span></footer>
+  <footer>${desktopMode?'<span id="desk-file-status"></span>':''}<span id="message" role="status" data-i18n="shell:ready"></span></footer>
   <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
 `;
 translateUi(app);
@@ -454,7 +458,7 @@ const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.sto
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
   createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,onSaved:()=>deskTabs?.refresh()});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
 createUiThemeButton($('header'));
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -487,6 +491,11 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
   return node;
+}
+if(desktopMode){
+ configureMediaViewer({open:object=>openDesktopMedia(object,desk.revision),report:error=>notify(uiErrorMessage(error),true)});
+ installDesktopLinks(error=>notify(uiErrorMessage(error),true));
+ uiText($('#open-url span'),'desktop:openBrowser');
 }
 function notify(message: string, error = false) { $('#message').removeAttribute('data-i18n'); $('#message').textContent = message; $('#message').classList.toggle('error', error); }
 function attempt(action: () => void) {
@@ -865,7 +874,14 @@ function render(rebuild = true) {
   }
   refreshHistory();
 }
+function refreshFileStatus(){
+  if(!desktopMode)return;
+  const status=$('#desk-file-status'),path=desk.filePath;
+  status.textContent=path??t('desktop:unsavedFile');
+  status.title=path??t('desktop:unsavedFile');
+}
 function refreshHistory(){
+  refreshFileStatus();
   deskTabs?.refresh();
   $('#history').replaceChildren();
   const changes = desk.getChanges(Math.max(0, desk.revision - 50), 50).changes.reverse();
@@ -1653,6 +1669,7 @@ function panFromOverview(center:{x:number;y:number},context:string){
   Object.assign(camera,next);cameraChanged();
 }
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera,{context:overviewContext,canStart:()=>canSwitchDesk(),move:(center,context)=>{try{panFromOverview(center,context);}catch(error){notify(uiErrorMessage(error),true);}}});
+if(desktopMode)$('#message').after($('#desk-file-status'));
 if(!desktopMode)createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 

@@ -1,3 +1,4 @@
+import {desktopMode} from './runtime-mode';
 import { uiText, uiAttribute } from './i18n/dom';
 import deskArtwork from './assets/desk-link.svg?raw';
 import { openMedia } from './media-viewer';
@@ -34,7 +35,7 @@ export function drawOpenLink(group: SVGGElement, object: DeskObject, openDesk?:(
 function drawControl(group: SVGGElement, object: DeskObject, media: boolean, offset: number) {
   const width = Math.min(28, object.width), height = Math.min(24, object.height);
   const x = Math.max(0, object.width - width - 6 - offset), y = Math.max(0, Math.min(5, object.height - height));
-  const label=media?'drawing:openMedia':'drawing:openUrl';
+  const label=desktopMode?(media?'drawing:previewMedia':'drawing:openBrowser'):(media?'drawing:openMedia':'drawing:openUrl');
   const values={name:object.text||object.url||object.type};
   const link = element('a', { href: media ? 'about:blank' : object.url!, target: '_blank', rel: 'noopener noreferrer',
     tabindex: 0, [media ? 'data-open-media' : 'data-open-url']: object.id, class: 'open-link' });

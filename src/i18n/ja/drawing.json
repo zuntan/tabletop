@@ -24,5 +24,7 @@
   "clipPercent_one": "クリップ：{{count}}枚 · 間隔 {{offset}}%（直前の紙）",
   "clipPercent_other": "クリップ：{{count}}枚 · 間隔 {{offset}}%（直前の紙）",
   "clipShortSide_one": "クリップ：{{count}}枚 · 間隔 {{offset}}%（1枚目の短辺）",
-  "clipShortSide_other": "クリップ：{{count}}枚 · 間隔 {{offset}}%（1枚目の短辺）"
+  "clipShortSide_other": "クリップ：{{count}}枚 · 間隔 {{offset}}%（1枚目の短辺）",
+  "previewMedia": "プレビューを開く：{{name}}",
+  "openBrowser": "ブラウザで開く：{{name}}"
 }

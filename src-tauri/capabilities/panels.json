@@ -15,6 +15,7 @@
     "allow-desktop-tools-fit-height",
     "allow-desktop-panel-request",
     "allow-desktop-message-box",
-    "allow-desktop-message-box-cancel"
+    "allow-desktop-message-box-cancel",
+    "allow-desktop-open-url"
   ]
 }

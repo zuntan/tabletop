@@ -1,3 +1,4 @@
+import {desktopMode} from './runtime-mode';
 import {renderWireloom} from './wireloom-card';
 import { uiErrorMessage } from './i18n/errors';
 import { getUiLanguage, uiI18n } from './i18n';
@@ -5,8 +6,11 @@ import {renderQrCode} from './qr-code';
 import type { DeskObject } from './model';
 import { renderMermaid } from './mermaid-card';
 
+let desktopViewer:undefined|{open:(object:DeskObject)=>Promise<unknown>;report:(error:unknown)=>void};
+export function configureMediaViewer(viewer:NonNullable<typeof desktopViewer>){desktopViewer=viewer;}
 /** Open synchronously on a human gesture; all SVG stays in an inert image context. */
 export function openMedia(object: DeskObject) {
+  if(desktopMode&&desktopViewer){void desktopViewer.open(object).catch(desktopViewer.report);return;}
   const popup = window.open('about:blank', '_blank');
   if (!popup) return;
   popup.opener = null;

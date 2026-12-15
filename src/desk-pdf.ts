@@ -121,3 +121,17 @@ export async function deskPng(desk:Desk,canvas:SVGSVGElement,descriptions:(id:st
  checkAssetBytes(blob.size);
  return{bytes:new Uint8Array(await blob.arrayBuffer()),revision,webCount};
 }
+
+/** One raster snapshot supplies both the PDF and its identical image preview. */
+export async function deskExportPreview(desk:Desk,canvas:SVGSVGElement,descriptions:(id:string)=>boolean,format:'pdf'|'png'){
+ const {bitmap,revision,bounds,raster,webCount,name}=await deskSceneRaster(desk,canvas,descriptions);
+ const blob=await new Promise<Blob>((resolve,reject)=>bitmap.toBlob(blob=>blob?resolve(blob):reject(new DeskError('pngFailed')),'image/png'));
+ const png=new Uint8Array(await blob.arrayBuffer());
+ let bytes=png;
+ if(format==='pdf'){
+  const rgba=bitmap.getContext('2d')!.getImageData(0,0,raster.width,raster.height).data,rgb=new Uint8Array(raster.width*raster.height*3);
+  for(let i=0,j=0;i<rgba.length;i+=4){rgb[j++]=rgba[i];rgb[j++]=rgba[i+1];rgb[j++]=rgba[i+2];}
+  bytes=rgbPagePdf(rgb,raster.width,raster.height,name||'Tabletop',{width:bounds.width,height:bounds.height});
+ }
+ return {bytes,png,revision,webCount,name};
+}

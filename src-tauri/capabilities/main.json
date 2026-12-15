@@ -19,6 +19,8 @@
     "allow-desktop-message-box-probe",
     "allow-desktop-file-io",
     "allow-desktop-file-choose",
-    "allow-desktop-file-dialog-probe"
+    "allow-desktop-file-dialog-probe",
+    "allow-desktop-preview-upload",
+    "allow-desktop-open-url"
   ]
 }

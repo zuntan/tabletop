@@ -31,5 +31,14 @@
   "overview": "簡易マップ",
   "mapTopLeft": "左上",
   "mapBottomRight": "右下",
-  "confirmationFailed": "確認画面を表示できませんでした。操作は中止しました。"
+  "confirmationFailed": "確認画面を表示できませんでした。操作は中止しました。",
+  "unsavedFile": "(未保存)",
+  "previewCopy": "画像をコピー",
+  "previewSave": "名前を付けて保存",
+  "previewExternal": "外部で開く",
+  "previewFit": "全体",
+  "previewCopied": "画像をコピーしました。",
+  "previewExternalOpened": "外部ビューアーで開きました。",
+  "previewLoading": "プレビューを準備しています…",
+  "openBrowser": "ブラウザで開く"
 }

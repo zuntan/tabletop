@@ -8,6 +8,8 @@ mod connection_target;
 mod desktop_files;
 #[cfg(feature = "desktop")]
 mod file_dialog;
+#[cfg(feature = "desktop")]
+mod external;
 mod mcp;
 #[cfg(feature = "desktop")]
 mod message_box;
@@ -15,6 +17,8 @@ mod message_box;
 mod panel_frame;
 #[cfg(feature = "desktop")]
 mod panels;
+#[cfg(feature = "desktop")]
+mod preview;
 #[cfg(feature = "desktop")]
 mod shell;
 

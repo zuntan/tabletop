@@ -66,6 +66,7 @@ struct Active {
 pub struct MessageBoxes(Mutex<Option<Arc<Active>>>);
 fn permitted(window: &tauri::WebviewWindow) -> bool {
     window.label() == "main"
+        || crate::preview::permitted(window)
         || window
             .app_handle()
             .state::<crate::panels::Panels>()

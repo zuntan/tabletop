@@ -14,7 +14,7 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void}={}) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
   const save = document.createElement('button');
   const downloadAllowed=capabilities.download!==false;
   save.disabled=!downloadAllowed;
@@ -152,6 +152,12 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   for(const [button,exportImage,format,mime] of [[pdf,exportPdf,'PDF','application/pdf'],[png,exportPng,'PNG','image/png']] as const)button.addEventListener('click',()=>{
     menu.hidePopover();if(pdfBusy||!exportImage)return;
     if(!canLoad()){report(t('files:finishEditing', { format }),true);return;}
+    if(capabilities.desktop&&capabilities.preview){
+      pdfBusy=true;pdf.disabled=true;png.disabled=true;report(t('files:exporting',{format}));
+      void capabilities.preview(format.toLowerCase() as 'pdf'|'png').then(result=>report(t('files:exportOpened',{revision:result.revision,format,warning:result.webCount?t('files:webPlaceholder'):''})))
+        .catch(error=>report(t('files:exportFailed',{format,error:uiErrorMessage(error)}),true)).finally(()=>{pdfBusy=false;pdf.disabled=!exportPdf;png.disabled=!exportPng;});
+      return;
+    }
     const popup=window.open('about:blank','_blank');
     if(!popup){report(t('files:popupBlocked', { format }),true);return;}
     popup.opener=null;popup.document.title=t('files:generatingTitle', { format });popup.document.body.textContent=t('files:generating', { format });

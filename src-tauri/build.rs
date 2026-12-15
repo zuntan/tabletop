@@ -2,6 +2,12 @@ fn main() {
     #[cfg(feature = "desktop")]
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "desktop_preview_upload",
+            "desktop_preview_read",
+            "desktop_preview_save",
+            "desktop_preview_external",
+            "desktop_preview_close",
+            "desktop_open_url",
             "desktop_ready",
             "desktop_close",
             "desktop_modal_open",

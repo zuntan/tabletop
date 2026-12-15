@@ -145,3 +145,6 @@ html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-ed
 /* Side-docked Tools retain their caption without a collapse affordance. */
 .desktop-dock-panel[data-panel=tools]:is([data-edge=left],[data-edge=right]) .desktop-dock-title:disabled { opacity:1;color:inherit;cursor:default; }
 .desktop-dock-panel[data-panel=tools]:is([data-edge=left],[data-edge=right]) .desktop-dock-title::before { display:none; }
+
+/* Keep the active file visible independently of transient operation messages. */
+html[data-app-mode="desktop"] #desk-file-status { flex:0 1 auto;max-width:40%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:10px;border-left:1px solid var(--ui-border,#e2e8f0); }

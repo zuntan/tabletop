@@ -4,6 +4,7 @@ import {objectFilterIncludes,readObjectFilter,writeObjectFilter} from './object-
 import {dataBytes} from './binary-envelope';
 import {confirmAction} from './confirm-dialog';
 import {native} from './desktop-host';
+import {installDesktopLinks} from './desktop-links';
 import {samePanelStamp,type PanelPacket,type PanelAction} from './desktop-panel-protocol';
 import type {ControlDesk} from './control-desk';
 import {randomUuid} from './portable-crypto';
@@ -64,6 +65,7 @@ let refreshView=()=>{},clearView=()=>{},closePalettes=()=>{};
 
 const waiting=new Map<string,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
 let queue=Promise.resolve();
+installDesktopLinks(report);
 function report(error:unknown){status.textContent=error instanceof Error?error.message:String(error);status.hidden=false;}
 function accept(packet:PanelPacket){if(packet.panel!==role||packet.instance!==instance||state&&packet.serial<=state.serial)return;
  if(latest&&packet.serial<=latest.serial)return;
@@ -166,6 +168,7 @@ function initializeTools(view:ControlDesk){
 }
 function initializeInspector(view:ControlDesk){
  body.innerHTML=`<div id="workspace" hidden></div><aside>${sidebarMarkup}</aside><nav hidden><button id="numbering"></button><button id="selection-mode"></button><div id="hidden-authoring"></div><button id="grid-snap"></button></nav>`;
+ element('#open-url span').setAttribute('data-i18n','desktop:openBrowser');
  translateUi(body);const sidebar=createSidebar(body,false,true);let syncingTab=false;body.addEventListener('sidebar-change',()=>{if(!syncingTab){const tab=element('.sidebar-tabs [aria-selected=true]').id.slice(4) as 'properties';submit({kind:'inspectorTab',tab});}});element('#sidebar-toggle').remove();
  element('#panel-alignment').remove();element('#panel-search').remove();
  body.addEventListener('object-filter-change',()=>{void submit({kind:'inspectorFilter',filter:readObjectFilter(body)});});

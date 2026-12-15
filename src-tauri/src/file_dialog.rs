@@ -10,13 +10,17 @@ pub struct Request {
     pub suggested: String,
     pub accept: String,
     pub cancel: String,
+    pub extension: Option<String>,
 }
 #[tauri::command]
 pub async fn desktop_file_choose(
     window: tauri::WebviewWindow,
     request: Request,
 ) -> Result<Option<Value>, String> {
-    if window.label() != "main"
+    let extension = request.extension.as_deref().unwrap_or("tabletop");
+    if (window.label() != "main"
+        && !crate::preview::chooser_allowed(&window, &request.kind, extension))
+        || !["tabletop", "png", "pdf", "svg", "jpg", "gif", "webp"].contains(&extension)
         || !matches!(request.kind.as_str(), "save" | "open")
         || [
             &request.id,
@@ -36,6 +40,7 @@ pub async fn desktop_file_choose(
     let peer = window.clone();
     let (send, receive) = tokio::sync::oneshot::channel();
     let kind = request.kind.clone();
+    let extension = extension.to_string();
     window
         .run_on_main_thread(move || platform_show(&peer, request, send))
         .map_err(|e| e.to_string())?;
@@ -43,7 +48,7 @@ pub async fn desktop_file_choose(
         .await
         .map_err(|_| "File chooser closed unexpectedly")??;
     drop(lease);
-    path.map(|path|{let path=if kind=="save"&&path.extension().is_none(){path.with_extension("tabletop")}else{path};let path=path.to_str().ok_or("The file path is not valid Unicode")?;Ok(json!({"path":path,"overwriteConfirmed":cfg!(target_os="macos")&&kind=="save"&&std::path::Path::new(path).is_file()}))}).transpose()
+    path.map(|path|{let path=if kind=="save"&&path.extension().is_none(){path.with_extension(&extension)}else{path};let path=path.to_str().ok_or("The file path is not valid Unicode")?;Ok(json!({"path":path,"overwriteConfirmed":cfg!(target_os="macos")&&kind=="save"&&std::path::Path::new(path).is_file()}))}).transpose()
 }
 #[cfg(target_os = "linux")]
 thread_local! {static GTK_CHOOSER:std::cell::RefCell<Option<gtk::FileChooserDialog>>=const{std::cell::RefCell::new(None)};}
@@ -78,9 +83,15 @@ fn platform_show(
     d.set_default_response(gtk::ResponseType::Accept);
     d.set_do_overwrite_confirmation(false);
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("Tabletop (*.tabletop, *.zip)"));
-    filter.add_pattern("*.tabletop");
-    filter.add_pattern("*.zip");
+    let extension = r.extension.as_deref().unwrap_or("tabletop");
+    filter.set_name(Some(&format!(
+        "{} (*.{extension})",
+        extension.to_uppercase()
+    )));
+    filter.add_pattern(&format!("*.{extension}"));
+    if extension == "tabletop" {
+        filter.add_pattern("*.zip");
+    }
     d.add_filter(filter);
     let suggested = std::path::Path::new(&r.suggested);
     if save {
@@ -144,8 +155,14 @@ fn platform_show(
             filename[..initial.len()].copy_from_slice(&initial);
         }
         let title = wide(&r.title);
-        let filter = wide("Tabletop (*.tabletop;*.zip)\0*.tabletop;*.zip\0");
-        let ext = wide("tabletop");
+        let extension = r.extension.as_deref().unwrap_or("tabletop");
+        let patterns = if extension == "tabletop" {
+            "*.tabletop;*.zip".to_string()
+        } else {
+            format!("*.{extension}")
+        };
+        let filter = wide(&format!("{}\0{patterns}\0", extension.to_uppercase()));
+        let ext = wide(extension);
         let mut config = OPENFILENAMEW {
             lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
             hwndOwner: window.hwnd().map_err(|e| e.to_string())?.0 as _,
@@ -212,10 +229,12 @@ fn platform_show(
             holder = NSSavePanel::savePanel(mtm);
         }
         let panel = &holder;
-        let types = NSArray::from_retained_slice(&[
-            NSString::from_str("tabletop"),
-            NSString::from_str("zip"),
-        ]);
+        let extension = r.extension.as_deref().unwrap_or("tabletop");
+        let mut allowed = vec![NSString::from_str(extension)];
+        if extension == "tabletop" {
+            allowed.push(NSString::from_str("zip"));
+        }
+        let types = NSArray::from_retained_slice(&allowed);
         #[allow(deprecated)]
         panel.setAllowedFileTypes(Some(&types));
         panel.setTitle(&NSString::from_str(&r.title));

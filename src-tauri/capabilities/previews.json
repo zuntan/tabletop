@@ -1,0 +1,17 @@
+{
+  "identifier": "export-previews",
+  "description": "Only immutable generated exports belonging to this local preview window.",
+  "windows": [
+    "preview-*"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-desktop-preview-read",
+    "allow-desktop-preview-save",
+    "allow-desktop-preview-external",
+    "allow-desktop-preview-close",
+    "allow-desktop-file-choose",
+    "allow-desktop-message-box",
+    "allow-desktop-message-box-cancel"
+  ]
+}

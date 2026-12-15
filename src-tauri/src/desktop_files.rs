@@ -57,6 +57,14 @@ fn fingerprint(path: &Path) -> Result<Option<Fingerprint>, String> {
     }
 }
 fn resolve(path: &str, base: Option<&str>, save: bool) -> Result<PathBuf, String> {
+    resolve_types(path, base, save, &["tabletop", "zip"])
+}
+fn resolve_types(
+    path: &str,
+    base: Option<&str>,
+    save: bool,
+    types: &[&str],
+) -> Result<PathBuf, String> {
     if path.is_empty() || path.len() > 4096 || path.contains('\0') {
         return Err("Invalid file path".into());
     }
@@ -68,16 +76,14 @@ fn resolve(path: &str, base: Option<&str>, save: bool) -> Result<PathBuf, String
         p = Path::new(base).parent().ok_or("Invalid base path")?.join(p);
     }
     if save && p.extension().is_none() {
-        p.set_extension("tabletop");
+        p.set_extension(types[0]);
     }
-    if !matches!(
-        p.extension()
-            .and_then(|s| s.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref(),
-        Some("tabletop" | "zip")
-    ) {
-        return Err("Use a .tabletop file".into());
+    if !p
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| types.contains(&s.to_ascii_lowercase().as_str()))
+    {
+        return Err("Unexpected file extension".into());
     }
     if p.symlink_metadata()
         .is_ok_and(|m| m.file_type().is_symlink())
@@ -400,6 +406,69 @@ pub async fn desktop_file_io(
     .await
     .map_err(error)?
 }
+/// Generated exports use the same atomic replacement and destination-change checks as desks.
+pub(crate) fn save_export(
+    path: &str,
+    extension: &str,
+    overwrite: bool,
+    bytes: &[u8],
+) -> Result<String, String> {
+    if !["pdf", "png", "svg", "jpg", "gif", "webp"].contains(&extension)
+        || bytes.is_empty()
+        || bytes.len() as u64 > MAX
+    {
+        return Err("Invalid export".into());
+    }
+    let types = if extension == "jpg" {
+        vec!["jpg", "jpeg"]
+    } else {
+        vec![extension]
+    };
+    let target = resolve_types(path, None, true, &types)?;
+    let original = fingerprint(&target)?;
+    if original.is_some() && !overwrite {
+        return Err(EXISTS.into());
+    }
+    if original.is_some()
+        && fs::metadata(&target)
+            .map_err(error)?
+            .permissions()
+            .readonly()
+    {
+        return Err("The destination is read-only".into());
+    }
+    let temp = target
+        .parent()
+        .unwrap()
+        .join(format!(".tabletop-{}.tmp", token()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut output = Temp {
+        file: options.open(&temp).map_err(error)?,
+        temp,
+        target,
+        total: bytes.len() as u64,
+        written: 0,
+        overwrite,
+        original,
+    };
+    output.file.write_all(bytes).map_err(error)?;
+    output.file.sync_all().map_err(error)?;
+    if fingerprint(&output.target)? != output.original {
+        return Err("The destination changed during saving".into());
+    }
+    replace(&output.temp, &output.target, overwrite)?;
+    #[cfg(unix)]
+    if let Ok(parent) = File::open(output.target.parent().unwrap()) {
+        let _ = parent.sync_all();
+    }
+    Ok(output.target.to_string_lossy().to_string())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -486,12 +555,32 @@ mod tests {
         fs::write(&path, b"original").unwrap();
         let mut slot = None;
         let begin = |slot: &mut Option<Transfer>| {
-            dispatch(slot, Operation::BeginSave { path: name.clone(), overwrite: true, total: 4 }).unwrap()["id"].as_str().unwrap().to_string()
+            dispatch(
+                slot,
+                Operation::BeginSave {
+                    path: name.clone(),
+                    overwrite: true,
+                    total: 4,
+                },
+            )
+            .unwrap()["id"]
+                .as_str()
+                .unwrap()
+                .to_string()
         };
         let id = begin(&mut slot);
-        dispatch(&mut slot, Operation::Write { id: id.clone(), data: STANDARD.encode(b"new!") }).unwrap();
+        dispatch(
+            &mut slot,
+            Operation::Write {
+                id: id.clone(),
+                data: STANDARD.encode(b"new!"),
+            },
+        )
+        .unwrap();
         fs::write(&path, b"changed elsewhere").unwrap();
-        assert!(dispatch(&mut slot, Operation::Commit { id }).unwrap_err().contains("changed"));
+        assert!(dispatch(&mut slot, Operation::Commit { id })
+            .unwrap_err()
+            .contains("changed"));
         assert_eq!(fs::read(&path).unwrap(), b"changed elsewhere");
         assert!(slot.is_none());
         let id = begin(&mut slot);
@@ -499,12 +588,44 @@ mod tests {
         assert!(slot.is_none());
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         let id = begin(&mut slot);
-        assert!(dispatch(&mut slot, Operation::Write { id, data: STANDARD.encode(b"too long") }).is_err());
+        assert!(dispatch(
+            &mut slot,
+            Operation::Write {
+                id,
+                data: STANDARD.encode(b"too long")
+            }
+        )
+        .is_err());
         assert!(slot.is_none());
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         assert_eq!(fs::read(&path).unwrap(), b"changed elsewhere");
-        assert!(dispatch(&mut slot, Operation::BeginSave { path:name, overwrite:true, total:MAX+1 }).is_err());
+        assert!(dispatch(
+            &mut slot,
+            Operation::BeginSave {
+                path: name,
+                overwrite: true,
+                total: MAX + 1
+            }
+        )
+        .is_err());
         fs::remove_dir_all(root).unwrap();
     }
-
+    #[test]
+    fn export_save_uses_its_format_and_requires_overwrite() {
+        let root = std::env::temp_dir().join(format!("tabletop-export-test-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("image.png");
+        let name = path.to_str().unwrap();
+        save_export(name, "png", false, b"first").unwrap();
+        assert_eq!(
+            save_export(name, "png", false, b"other").unwrap_err(),
+            EXISTS
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        save_export(name, "png", true, b"other").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"other");
+        assert!(save_export(name, "pdf", true, b"bad extension").is_err());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
 }
