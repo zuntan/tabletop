@@ -102,9 +102,9 @@ test('floating views share one owner, edit, search, align and return to docks',{
   await at('main');await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'inspector',instance:arguments[0],force:false}).then(()=>true);",[inspectorInstance]);
   await at('inspector');await until("return !document.querySelector('#floating-discard').hidden;");
   assert.equal((await wd(`/session/${session}/window/handles`)).length,5);
-  await click('#floating-discard');await until("return !!document.querySelector('#confirm-dialog[open]');");await click('[data-dialog-choice=cancel]');
+  await click('#floating-discard');await at('main');await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");await js("return window.__TAURI__.core.invoke('desktop_message_box_probe',{action:'cancel'});");await at('inspector');
   assert.equal((await wd(`/session/${session}/window/handles`)).length,5);
-  await click('#floating-discard');await until("return !!document.querySelector('#confirm-dialog[open]');");await click('[data-dialog-choice=confirm]');
+  await click('#floating-discard');await at('main');await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");await js("return window.__TAURI__.core.invoke('desktop_message_box_probe',{action:'confirm'});");
   await at('main');await until("return !document.querySelector('[data-panel=inspector]').hidden;");
   assert.equal(await js("return document.querySelector('#properties [name=width]').value;"),keptWidth);
   await js("const select=document.querySelector('[data-panel-placement=inspector]');select.value='float';select.dispatchEvent(new Event('change'));return true;");

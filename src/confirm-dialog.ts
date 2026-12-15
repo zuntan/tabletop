@@ -1,16 +1,19 @@
 import { t } from './i18n';
+import {desktopMode} from './runtime-mode';
+import {nativeChoiceDialog,nativeConfirmationActive} from './native-message-box';
 import './confirm-dialog.css';
 
 let dismiss: (()=>void)|undefined;
-export const isConfirmDialogOpen=()=>!!dismiss;
+export const isConfirmDialogOpen=()=>!!dismiss||nativeConfirmationActive();
 export const cancelConfirmDialog=()=>dismiss?.();
 
 /** A single modal, with cancellation as the initial and dismissal action. */
 export function choiceDialog<T extends string>(options:{title:string;message:string;choices:readonly {value:T;label:string;danger?:boolean}[];cancel:T;input?:{label:string;value:string;onAccept:(value:string)=>boolean}}):Promise<T>{
   // Never stack confirmations or queue an action the human has not seen.
-  if(dismiss)return Promise.resolve(options.cancel);
+  if(isConfirmDialogOpen())return Promise.resolve(options.cancel);
   const cancel=options.choices.find(c=>c.value===options.cancel);
   if(!cancel)throw new Error('A cancellation choice is required');
+  if(desktopMode&&!options.input&&options.choices.length<=3){return nativeChoiceDialog(options,cancel=>{dismiss=cancel;}).finally(()=>{dismiss=undefined;});}
   const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const dialog=document.createElement('dialog');dialog.id='confirm-dialog';dialog.className='confirm-dialog';
   dialog.setAttribute('aria-labelledby','confirm-dialog-title');dialog.setAttribute('aria-describedby','confirm-dialog-message');

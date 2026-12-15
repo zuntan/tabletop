@@ -333,6 +333,14 @@ pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         return;
     }
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        if app
+            .state::<crate::shell::NativeModal>()
+            .0
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            api.prevent_close();
+            return;
+        }
         if !members.iter().any(|(_, p)| p.ready) {
             return;
         }

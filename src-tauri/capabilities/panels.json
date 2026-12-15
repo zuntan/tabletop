@@ -13,6 +13,8 @@
     "core:event:allow-unlisten",
     "allow-desktop-panel-hello",
     "allow-desktop-tools-fit-height",
-    "allow-desktop-panel-request"
+    "allow-desktop-panel-request",
+    "allow-desktop-message-box",
+    "allow-desktop-message-box-cancel"
   ]
 }

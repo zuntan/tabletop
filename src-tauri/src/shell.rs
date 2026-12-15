@@ -97,11 +97,19 @@ pub fn run() {
         .manage(crate::panels::Panels::default())
         .manage(EditorReady(AtomicBool::new(false)))
         .manage(NativeModal(AtomicBool::new(false)))
+        .manage(crate::message_box::MessageBoxes::default())
+        .manage(crate::desktop_files::Transfers::default())
         .invoke_handler(tauri::generate_handler![
             desktop_ready,
             desktop_close,
             desktop_modal_open,
             desktop_modal_close,
+            crate::desktop_files::desktop_file_io,
+            crate::file_dialog::desktop_file_choose,
+            crate::file_dialog::desktop_file_dialog_probe,
+            crate::message_box::desktop_message_box,
+            crate::message_box::desktop_message_box_cancel,
+            crate::message_box::desktop_message_box_probe,
             crate::panels::desktop_panel_open,
             crate::panels::desktop_panel_hello,
             crate::panels::desktop_tools_fit_height,
@@ -125,6 +133,10 @@ pub fn run() {
             }
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    if window.state::<NativeModal>().0.load(Ordering::SeqCst) {
+                        api.prevent_close();
+                        return;
+                    }
                     if window.state::<EditorReady>().0.load(Ordering::SeqCst) {
                         api.prevent_close();
                         let _ = window.emit("desktop-close-requested", ());

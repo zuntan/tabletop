@@ -30,5 +30,6 @@
   "showPanels": "Show panels",
   "overview": "Map",
   "mapTopLeft": "Top left",
-  "mapBottomRight": "Bottom right"
+  "mapBottomRight": "Bottom right",
+  "confirmationFailed": "The confirmation could not be displayed. The operation was cancelled."
 }

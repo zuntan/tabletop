@@ -13,6 +13,12 @@
     "allow-desktop-panel-publish",
     "allow-desktop-panel-reply",
     "allow-desktop-panel-close",
-    "allow-desktop-focus-main"
+    "allow-desktop-focus-main",
+    "allow-desktop-message-box",
+    "allow-desktop-message-box-cancel",
+    "allow-desktop-message-box-probe",
+    "allow-desktop-file-io",
+    "allow-desktop-file-choose",
+    "allow-desktop-file-dialog-probe"
   ]
 }

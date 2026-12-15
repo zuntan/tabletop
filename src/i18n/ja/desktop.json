@@ -30,5 +30,6 @@
   "showPanels": "パネルを表示",
   "overview": "簡易マップ",
   "mapTopLeft": "左上",
-  "mapBottomRight": "右下"
+  "mapBottomRight": "右下",
+  "confirmationFailed": "確認画面を表示できませんでした。操作は中止しました。"
 }

@@ -4,7 +4,13 @@
 )]
 
 mod connection_target;
+#[cfg(feature = "desktop")]
+mod desktop_files;
+#[cfg(feature = "desktop")]
+mod file_dialog;
 mod mcp;
+#[cfg(feature = "desktop")]
+mod message_box;
 #[cfg(feature = "desktop")]
 mod panel_frame;
 #[cfg(feature = "desktop")]

@@ -1,0 +1,510 @@
+//! Bounded archive transfer and atomic replacement. Format validation stays shared in TypeScript.
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
+    time::{Duration, Instant, SystemTime},
+};
+use tauri::Manager;
+const MAX: u64 = 250_000_000;
+const CHUNK: usize = 1_000_000;
+const EXISTS: &str = "A file with this name already exists. Confirm before overwriting.";
+static NEXT: AtomicU64 = AtomicU64::new(1);
+fn token() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::SeqCst)
+    )
+}
+fn error(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+#[derive(Debug, PartialEq)]
+struct Fingerprint {
+    size: u64,
+    modified: Option<SystemTime>,
+    identity: (u64, u64),
+}
+fn fingerprint(path: &Path) -> Result<Option<Fingerprint>, String> {
+    match fs::metadata(path) {
+        Ok(m) => {
+            if !m.is_file() {
+                return Err("The path is not a regular file".into());
+            }
+            #[cfg(unix)]
+            let identity = {
+                use std::os::unix::fs::MetadataExt;
+                (m.dev(), m.ino())
+            };
+            #[cfg(not(unix))]
+            let identity = (0, 0);
+            Ok(Some(Fingerprint {
+                size: m.len(),
+                modified: m.modified().ok(),
+                identity,
+            }))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(error(e)),
+    }
+}
+fn resolve(path: &str, base: Option<&str>, save: bool) -> Result<PathBuf, String> {
+    if path.is_empty() || path.len() > 4096 || path.contains('\0') {
+        return Err("Invalid file path".into());
+    }
+    let mut p = PathBuf::from(path);
+    if !p.is_absolute() {
+        let base = base
+            .filter(|s| Path::new(s).is_absolute())
+            .ok_or("An absolute file path is required")?;
+        p = Path::new(base).parent().ok_or("Invalid base path")?.join(p);
+    }
+    if save && p.extension().is_none() {
+        p.set_extension("tabletop");
+    }
+    if !matches!(
+        p.extension()
+            .and_then(|s| s.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("tabletop" | "zip")
+    ) {
+        return Err("Use a .tabletop file".into());
+    }
+    if p.symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return fs::canonicalize(p).map_err(error);
+    }
+    let parent = fs::canonicalize(p.parent().ok_or("Invalid file path")?).map_err(error)?;
+    Ok(parent.join(p.file_name().ok_or("Invalid file path")?))
+}
+struct Temp {
+    file: File,
+    temp: PathBuf,
+    target: PathBuf,
+    total: u64,
+    written: u64,
+    overwrite: bool,
+    original: Option<Fingerprint>,
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temp);
+    }
+}
+enum Stream {
+    Read {
+        file: File,
+        path: PathBuf,
+        total: u64,
+        read: u64,
+        original: Fingerprint,
+    },
+    Write(Temp),
+}
+struct Transfer {
+    id: String,
+    touched: Instant,
+    stream: Stream,
+}
+#[derive(Default)]
+pub struct Transfers(Mutex<Option<Transfer>>);
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Operation {
+    BeginSave {
+        path: String,
+        overwrite: bool,
+        total: u64,
+    },
+    Write {
+        id: String,
+        data: String,
+    },
+    Commit {
+        id: String,
+    },
+    BeginRead {
+        path: String,
+        base: Option<String>,
+    },
+    Read {
+        id: String,
+    },
+    FinishRead {
+        id: String,
+    },
+    Abort {
+        id: String,
+    },
+}
+fn replace(temp: &Path, target: &Path, overwrite: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+        let a: Vec<_> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
+        let b: Vec<_> = target.as_os_str().encode_wide().chain(Some(0)).collect();
+        let flags = MOVEFILE_WRITE_THROUGH
+            | if overwrite {
+                MOVEFILE_REPLACE_EXISTING
+            } else {
+                0
+            };
+        if unsafe { MoveFileExW(a.as_ptr(), b.as_ptr(), flags) } == 0 {
+            return Err(error(std::io::Error::last_os_error()));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if overwrite {
+            fs::rename(temp, target).map_err(error)
+        } else {
+            fs::hard_link(temp, target).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::AlreadyExists {
+                    EXISTS.into()
+                } else {
+                    error(e)
+                }
+            })?;
+            fs::remove_file(temp).map_err(error)
+        }
+    }
+}
+fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String> {
+    if slot
+        .as_ref()
+        .is_some_and(|t| t.touched.elapsed() > Duration::from_secs(300))
+    {
+        slot.take();
+    }
+    match op {
+        Operation::BeginSave {
+            path,
+            overwrite,
+            total,
+        } => {
+            if slot.is_some() {
+                return Err("Another file transfer is active".into());
+            }
+            if total == 0 || total > MAX {
+                return Err("Desk exceeds 250MB or is empty".into());
+            }
+            let target = resolve(&path, None, true)?;
+            let original = fingerprint(&target)?;
+            if original.is_some() && !overwrite {
+                return Err(EXISTS.into());
+            }
+            if original.is_some()
+                && fs::metadata(&target)
+                    .map_err(error)?
+                    .permissions()
+                    .readonly()
+            {
+                return Err("The destination is read-only".into());
+            }
+            let id = token();
+            let mut opened = None;
+            for _ in 0..32 {
+                let temp = target
+                    .parent()
+                    .unwrap()
+                    .join(format!(".tabletop-{}.tmp", token()));
+                let mut options = OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                match options.open(&temp) {
+                    Ok(file) => {
+                        opened = Some((file, temp));
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => return Err(error(e)),
+                }
+            }
+            let (file, temp) = opened.ok_or("Could not create temporary file")?;
+            *slot = Some(Transfer {
+                id: id.clone(),
+                touched: Instant::now(),
+                stream: Stream::Write(Temp {
+                    file,
+                    temp,
+                    target,
+                    total,
+                    written: 0,
+                    overwrite,
+                    original,
+                }),
+            });
+            Ok(json!({"id":id}))
+        }
+        Operation::BeginRead { path, base } => {
+            if slot.is_some() {
+                return Err("Another file transfer is active".into());
+            }
+            let path = resolve(&path, base.as_deref(), false)?;
+            let original = fingerprint(&path)?.ok_or("File not found")?;
+            if original.size == 0 || original.size > MAX {
+                return Err("Desk exceeds 250MB or is empty".into());
+            }
+            let file = File::open(&path).map_err(error)?;
+            let id = token();
+            let total = original.size;
+            let name = path.to_string_lossy().to_string();
+            *slot = Some(Transfer {
+                id: id.clone(),
+                touched: Instant::now(),
+                stream: Stream::Read {
+                    file,
+                    path,
+                    total,
+                    read: 0,
+                    original,
+                },
+            });
+            Ok(json!({"id":id,"total":total,"path":name}))
+        }
+        Operation::Abort { id } => {
+            if slot.as_ref().is_some_and(|t| t.id == id) {
+                slot.take();
+            }
+            Ok(json!({}))
+        }
+        op => {
+            let id = match &op {
+                Operation::Write { id, .. }
+                | Operation::Read { id }
+                | Operation::Commit { id }
+                | Operation::FinishRead { id } => id,
+                _ => unreachable!(),
+            };
+            if slot.as_ref().is_none_or(|t| &t.id != id) {
+                return Err("File transfer is no longer available".into());
+            }
+            let mut transfer = slot.take().unwrap();
+            transfer.touched = Instant::now();
+            let result = match (&mut transfer.stream, op) {
+                (Stream::Write(w), Operation::Write { data, .. }) => {
+                    if data.len() > 1_333_336 {
+                        return Err("File chunk too large".into());
+                    }
+                    let bytes = STANDARD.decode(data).map_err(error)?;
+                    if bytes.is_empty()
+                        || bytes.len() > CHUNK
+                        || w.written + bytes.len() as u64 > w.total
+                    {
+                        return Err("Invalid file chunk".into());
+                    }
+                    w.file.write_all(&bytes).map_err(error)?;
+                    w.written += bytes.len() as u64;
+                    Some(json!({"written":w.written}))
+                }
+                (Stream::Write(w), Operation::Commit { .. }) => {
+                    if w.written != w.total {
+                        return Err("Incomplete file transfer".into());
+                    }
+                    w.file.sync_all().map_err(error)?;
+                    let current = fingerprint(&w.target)?;
+                    if current != w.original {
+                        return Err(if !w.overwrite && current.is_some() {
+                            EXISTS.into()
+                        } else {
+                            "The destination changed during saving".into()
+                        });
+                    }
+                    replace(&w.temp, &w.target, w.overwrite)?;
+                    #[cfg(unix)]
+                    if let Ok(dir) = File::open(w.target.parent().unwrap()) {
+                        let _ = dir.sync_all();
+                    }
+                    return Ok(json!({"path":w.target.to_string_lossy(),"bytes":w.total}));
+                }
+                (
+                    Stream::Read {
+                        file, total, read, ..
+                    },
+                    Operation::Read { .. },
+                ) => {
+                    let n = (*total - *read).min(CHUNK as u64) as usize;
+                    if n == 0 {
+                        return Err("The file transfer is complete".into());
+                    }
+                    let mut bytes = vec![0; n];
+                    file.read_exact(&mut bytes).map_err(error)?;
+                    *read += n as u64;
+                    Some(json!({"data":STANDARD.encode(bytes)}))
+                }
+                (
+                    Stream::Read {
+                        path,
+                        total,
+                        read,
+                        original,
+                        ..
+                    },
+                    Operation::FinishRead { .. },
+                ) => {
+                    if read != total || fingerprint(path)?.as_ref() != Some(original) {
+                        return Err("The file changed during loading".into());
+                    }
+                    return Ok(json!({}));
+                }
+                _ => return Err("Unexpected file transfer operation".into()),
+            };
+            *slot = Some(transfer);
+            Ok(result.unwrap())
+        }
+    }
+}
+#[tauri::command]
+pub async fn desktop_file_io(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    operation: Operation,
+) -> Result<Value, String> {
+    if window.label() != "main" {
+        return Err("Unexpected window".into());
+    }
+    if app
+        .state::<crate::shell::NativeModal>()
+        .0
+        .load(Ordering::SeqCst)
+        && !matches!(operation, Operation::Abort { .. })
+    {
+        return Err("A modal window is open".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Transfers>();
+        let mut slot = state
+            .0
+            .lock()
+            .map_err(|_| "File transfer state unavailable")?;
+        dispatch(&mut slot, operation)
+    })
+    .await
+    .map_err(error)?
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn atomic_file_roundtrip_and_failure() {
+        let root = std::env::temp_dir().join(format!("tabletop-files-test-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("test.tabletop");
+        let name = path.to_str().unwrap().to_string();
+        let mut slot = None;
+        let id = dispatch(
+            &mut slot,
+            Operation::BeginSave {
+                path: name.clone(),
+                overwrite: false,
+                total: 4,
+            },
+        )
+        .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        dispatch(
+            &mut slot,
+            Operation::Write {
+                id: id.clone(),
+                data: STANDARD.encode(b"test"),
+            },
+        )
+        .unwrap();
+        dispatch(&mut slot, Operation::Commit { id }).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"test");
+        assert_eq!(
+            dispatch(
+                &mut slot,
+                Operation::BeginSave {
+                    path: name.clone(),
+                    overwrite: false,
+                    total: 4
+                }
+            )
+            .unwrap_err(),
+            EXISTS
+        );
+        let id = dispatch(
+            &mut slot,
+            Operation::BeginSave {
+                path: name.clone(),
+                overwrite: true,
+                total: 4,
+            },
+        )
+        .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(dispatch(&mut slot, Operation::Commit { id }).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"test");
+        assert!(slot.is_none());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        let r = dispatch(
+            &mut slot,
+            Operation::BeginRead {
+                path: name,
+                base: None,
+            },
+        )
+        .unwrap();
+        let id = r["id"].as_str().unwrap().to_string();
+        assert_eq!(
+            dispatch(&mut slot, Operation::Read { id: id.clone() }).unwrap()["data"],
+            STANDARD.encode(b"test")
+        );
+        dispatch(&mut slot, Operation::FinishRead { id }).unwrap();
+        assert!(slot.is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn concurrent_change_abort_and_bounds_preserve_destination() {
+        let root = std::env::temp_dir().join(format!("tabletop-files-test-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("guard.tabletop");
+        let name = path.to_str().unwrap().to_string();
+        fs::write(&path, b"original").unwrap();
+        let mut slot = None;
+        let begin = |slot: &mut Option<Transfer>| {
+            dispatch(slot, Operation::BeginSave { path: name.clone(), overwrite: true, total: 4 }).unwrap()["id"].as_str().unwrap().to_string()
+        };
+        let id = begin(&mut slot);
+        dispatch(&mut slot, Operation::Write { id: id.clone(), data: STANDARD.encode(b"new!") }).unwrap();
+        fs::write(&path, b"changed elsewhere").unwrap();
+        assert!(dispatch(&mut slot, Operation::Commit { id }).unwrap_err().contains("changed"));
+        assert_eq!(fs::read(&path).unwrap(), b"changed elsewhere");
+        assert!(slot.is_none());
+        let id = begin(&mut slot);
+        dispatch(&mut slot, Operation::Abort { id }).unwrap();
+        assert!(slot.is_none());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        let id = begin(&mut slot);
+        assert!(dispatch(&mut slot, Operation::Write { id, data: STANDARD.encode(b"too long") }).is_err());
+        assert!(slot.is_none());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert_eq!(fs::read(&path).unwrap(), b"changed elsewhere");
+        assert!(dispatch(&mut slot, Operation::BeginSave { path:name, overwrite:true, total:MAX+1 }).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+}

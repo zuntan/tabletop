@@ -454,7 +454,7 @@ const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.sto
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
   createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,onSaved:()=>deskTabs?.refresh()});
 createUiThemeButton($('header'));
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -1706,9 +1706,10 @@ async function closeDesk(id:string){
   const target=sessions.get(id),revision=target.desk.revision,generation=target.desk.documentGeneration;
   if(target.desk.hasUnsavedChanges()){
     const choice=await choiceDialog({title:t('files:unsavedTitle'),message:t('files:closeDeskMessage',{name:target.desk.settingsSnapshot().name||t('controls:untitled')}),cancel:'cancel',choices:[
-      {value:'discard',label:t('files:discardDesk'),danger:true},{value:'cancel',label:t('files:cancel')}
+      {value:'save',label:t('files:saveCloseDesk')},{value:'discard',label:t('files:discardDesk'),danger:true},{value:'cancel',label:t('files:cancel')}
     ]});
-    if(choice!=='discard'||!canSwitchDesk()||target.desk.revision!==revision||target.desk.documentGeneration!==generation)return;
+    if(choice==='cancel'||!canSwitchDesk()||target.desk.revision!==revision||target.desk.documentGeneration!==generation)return;
+    if(choice==='save'&&(await deskFiles.saveForClose(target.desk)===null||target.desk.hasUnsavedChanges()||target.desk.revision!==revision||target.desk.documentGeneration!==generation||!canSwitchDesk()))return;
   }
   if(target===sessions.active){
     const other=sessions.all().find(session=>session!==target)??sessions.add(new Desk(newDeskSettings()));
@@ -1800,9 +1801,12 @@ if(desktopMode)void startDesktopHost({
       notify(t('files:desktopCloseBusy'),true);return false;
     }
     if(!sessions.all().some(session=>session.desk.hasUnsavedChanges()))return true;
+    const pending=sessions.all().map(session=>({session,revision:session.desk.revision,generation:session.desk.documentGeneration}));
     const choice=await choiceDialog({title:t('files:unsavedTitle'),message:t('files:desktopCloseMessage'),cancel:'cancel',choices:[
-      {value:'discard',label:t('files:desktopDiscardClose'),danger:true},{value:'cancel',label:t('files:cancel')}
+      {value:'save',label:t('files:saveCloseApp')},{value:'discard',label:t('files:desktopDiscardClose'),danger:true},{value:'cancel',label:t('files:cancel')}
     ]});
+    if(choice==='cancel'||!canSwitchDesk()||pending.some(p=>p.session.desk.revision!==p.revision||p.session.desk.documentGeneration!==p.generation))return false;
+    if(choice==='save'){for(const p of pending){if(p.session.desk.hasUnsavedChanges()&&await deskFiles.saveForClose(p.session.desk)===null)return false;}return canSwitchDesk()&&pending.every(p=>p.session.desk.revision===p.revision&&p.session.desk.documentGeneration===p.generation&&!p.session.desk.hasUnsavedChanges());}
     return choice==='discard';
   }
 }).catch(error=>notify(uiErrorMessage(error),true));

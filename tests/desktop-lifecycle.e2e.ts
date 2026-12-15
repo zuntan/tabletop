@@ -191,22 +191,22 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
     // Close a background dirty tab; Cancel must retain both documents.
     await js("document.querySelector('[data-session-id=\"'+arguments[0]+'\"] .desk-tab-close').click();return true;",[firstTab]);
-    await until("return !!document.querySelector('#confirm-dialog[open]');");
-    await js("document.querySelector('[data-dialog-choice=cancel]').click();return true;");
+    await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");
+    await js("return window.__TAURI__.core.invoke('desktop_message_box_probe',{action:'cancel'});");
     assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),2);
     // A second click and explicit discard closes only the selected tab.
     await js("document.querySelector('[data-session-id=\"'+arguments[0]+'\"] .desk-tab-close').click();return true;",[firstTab]);
-    await until("return !!document.querySelector('#confirm-dialog[open]');");
-    await js("document.querySelector('[data-dialog-choice=discard]').click();return true;");
+    await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");
+    await js("return window.__TAURI__.core.invoke('desktop_message_box_probe',{action:'discard'});");
     assert.equal(await js("return document.querySelectorAll('.desk-tab').length;"),1);
     assert.equal(await js("return document.querySelector('.desk-tab.active').dataset.sessionId;"),secondTab);
     assert.equal(await js("return document.querySelector('#download-desk').disabled;"),true);
     // A blocked browser-style download must not mark this native document saved.
     await js("document.querySelector('#download-desk').dispatchEvent(new Event('click'));return true;");
     await js("return window.__TAURI__.event.emit('desktop-close-requested').then(()=>true);");
-    await until("return !!document.querySelector('#confirm-dialog[open]');");
-    await js("document.querySelector('[data-dialog-choice=cancel]').click();return true;");
-    assert.equal(await js("return document.querySelector('#confirm-dialog')===null;"),true);
+    await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");
+    await js("return window.__TAURI__.core.invoke('desktop_message_box_probe',{action:'cancel'});");
+    assert.equal(await js("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>!v.open);"),true);
     assert.deepEqual(await js('return window.__nativeErrors;'),[]);
     console.log('Native field Undo/Redo, document Undo/Redo, Japanese/English rendering and screenshot: PASS');
   }finally{

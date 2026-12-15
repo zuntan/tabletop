@@ -1,3 +1,4 @@
+import {pickDesktopFile} from './desktop-files';
 import { uiErrorMessage } from './i18n/errors';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
 import { FILE_EXISTS_MESSAGE, isFileExistsError } from './file-errors';
@@ -13,7 +14,7 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean}={}) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void}={}) {
   const save = document.createElement('button');
   const downloadAllowed=capabilities.download!==false;
   save.disabled=!downloadAllowed;
@@ -52,24 +53,27 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   let saving=false,loading=false,normalBusy=false,picking=false;
   let storage:Storage|null=null;try{storage=localStorage;}catch{}
   const history=new DeskFileHistory(storage);
-  const snapshot=()=>({sessionId:desk.sessionId,revision:desk.revision,generation:desk.documentGeneration,objects:desk.snapshot(),settings:desk.settingsSnapshot()});
-  async function saveNormal(as=false){
+  const snapshot=(target:Desk)=>({sessionId:target.sessionId,revision:target.revision,generation:target.documentGeneration,settings:target.settingsSnapshot()});
+  async function saveNormal(as=false,target=desk){
     if(!remote)throw new Error(t('files:needMcp'));
-    const generation=desk.documentGeneration;
-    const path=as?await askFilePath(t('files:saveAsTitle'),(desk.filePath??desk.fileNameHint)||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled'))):desk.filePath??await askFilePath(t('files:saveLocation'),desk.fileNameHint||downloadDeskFilename(desk.settingsSnapshot().name,t('creation:untitled')));
+    const generation=target.documentGeneration;
+    const suggested=target.filePath??(target.fileNameHint||downloadDeskFilename(target.settingsSnapshot().name,t('creation:untitled')));
+    const selected=capabilities.desktop&&(as||!target.filePath)?await pickDesktopFile('save',suggested,`${t(as?'files:saveAsTitle':'files:saveLocation')} — ${target.settingsSnapshot().name||t('creation:untitled')}`):null;
+    const path=capabilities.desktop?(as||!target.filePath?selected?.path:target.filePath):as?await askFilePath(t('files:saveAsTitle'),suggested):target.filePath??await askFilePath(t('files:saveLocation'),suggested);
     if(!path)return null;
-    if(desk.documentGeneration!==generation)throw new Error(t('files:switchedSaving'));
-    const overwrite=!as&&!!desk.filePath;
-    const saved=snapshot();const bytes=await encodeDeskFile(desk);const archive={sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)};let result;
-    try{result=await remote({action:'save',path,overwrite,snapshot:archive});}
+    if(target.documentGeneration!==generation)throw new Error(t('files:switchedSaving'));
+    const overwrite=!!(selected?.overwriteConfirmed||!as&&target.filePath);
+    const saved=snapshot(target);const bytes=await encodeDeskFile(target);
+    const archive=capabilities.desktop?{bytes}:{snapshot:{sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)}};let result;
+    try{result=await remote({action:'save',path,overwrite,...archive});}
     catch(error){
       if(!overwrite&&isFileExistsError(error)){
         if(!await confirmAction(t('files:overwriteTitle'),t('files:overwriteMessage', { path }),t('files:overwrite')))return null;
-        if(desk.documentGeneration!==generation||desk.revision!==saved.revision)throw new Error(t('files:changedConfirmSaving'));
-        result=await remote({action:'save',path,overwrite:true,snapshot:archive});
+        if(target.documentGeneration!==generation||target.revision!==saved.revision)throw new Error(t('files:changedConfirmSaving'));
+        result=await remote({action:'save',path,overwrite:true,...archive});
       }else throw error;
     }
-    if(desk.documentGeneration===generation){desk.filePath=result.path;desk.markSaved(saved.revision);history.record(result.path,saved.settings.name);}
+    if(target.documentGeneration===generation){target.filePath=result.path;target.markSaved(saved.revision);history.record(result.path,saved.settings.name);capabilities.onSaved?.();}
     report(t('files:saved', { path: result.path }));return saved.revision;
   }
   async function authorizeSwitch(){
@@ -84,8 +88,8 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     }
     return true;
   }
-  async function loadPath(path:string,initial=false){
-    if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return;
+  async function loadPath(path:string,initial=false,owned=false){
+    if((normalBusy&&!owned)||loading||saving||!canLoad()||isConfirmDialogOpen())return;
     normalBusy=true;
     try{
       if(!initial&&!await authorizeSwitch())return;
@@ -93,7 +97,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
       const result=await remote?.({action:'load',path});
       if(!result)throw new Error(t('files:needMcp'));
       if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw new Error(t('files:changedLoading'));
-      if(result.archiveDataUrl){const decoded=await decodeDeskFile(dataBytes(result.archiveDataUrl));if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw Error(t('files:changedLoadingShort'));result.document={objects:decoded.objects,settings:decoded.settings};result.missingAssets=decoded.warnings;}
+      if(result.archiveDataUrl||result.bytes){const decoded=await decodeDeskFile(result.bytes??dataBytes(result.archiveDataUrl));if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw Error(t('files:changedLoadingShort'));result.document={objects:decoded.objects,settings:decoded.settings};result.missingAssets=decoded.warnings;}
       desk.replaceDocument(result.document);desk.filePath=result.path;
       history.record(result.path,desk.settingsSnapshot().name);refresh();
       report(t('files:loaded', { path: result.path, warning: result.missingAssets.length ? t('files:missingAssets') : '' }));
@@ -103,8 +107,13 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   }
   const startSave=(as=false)=>{menu.hidePopover();if(normalBusy||loading||saving||!canLoad())return;normalBusy=true;void saveNormal(as).catch(error=>report(t('files:saveFailed', { error: uiErrorMessage(error) }),true)).finally(()=>{normalBusy=false;});};
   normalSave.onclick=()=>startSave();saveAs.onclick=()=>startSave(true);
-  normalLoad.onclick=()=>{menu.hidePopover();if(normalBusy||loading||!canLoad())return;if(capabilities.desktop){picking=true;input.click();return;}void askFilePath(t('files:askLoad'),desk.filePath??'').then(path=>{if(path)return loadPath(path);}).catch(error=>report(String(error),true));};
-  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addDeskLink?.(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
+  async function startOpen(){menu.hidePopover();if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return;
+    if(capabilities.desktop){normalBusy=true;try{const selected=await pickDesktopFile('open',desk.filePath??'',t('files:loadNormal'));if(selected)await loadPath(selected.path,false,true);}catch(error){report(t('files:loadFailedKept',{error:uiErrorMessage(error)}),true);}finally{normalBusy=false;}return;}
+    void askFilePath(t('files:askLoad'),desk.filePath??'').then(path=>{if(path)return loadPath(path);}).catch(error=>report(String(error),true));
+  }
+  normalLoad.onclick=()=>{void startOpen();};
+  if(capabilities.desktop)document.addEventListener('keydown',event=>{if(!(event.ctrlKey||event.metaKey)||event.altKey||!['s','o'].includes(event.key.toLowerCase()))return;event.preventDefault();event.stopPropagation();if(event.repeat)return;if(event.key.toLowerCase()==='s')startSave(event.shiftKey);else void startOpen();});
+  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;if(capabilities.desktop){normalBusy=true;void pickDesktopFile('open',desk.filePath??'',t('files:linkLocation')).then(selected=>{if(selected&&canLoad())addDeskLink?.(selected.path,selected.path.split(/[\\/]/).pop()??selected.path);}).catch(error=>report(uiErrorMessage(error),true)).finally(()=>{normalBusy=false;});return;}void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addDeskLink?.(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
   recent.onclick=async()=>{
     menu.hidePopover();if(normalBusy||!canLoad())return;
     const entries=history.list();
@@ -175,6 +184,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     finally { loading=false;load.disabled = false; }
   });
   return {
+    async saveForClose(target:Desk){if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return null;normalBusy=true;try{return await saveNormal(false,target);}catch(error){report(t('files:saveFailed',{error:uiErrorMessage(error)}),true);return null;}finally{normalBusy=false;}},
     bindDesk(next: Desk) { desk=next; },
     open:loadPath,
     openInitial:(path:string)=>loadPath(path,true),

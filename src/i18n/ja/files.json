@@ -77,5 +77,7 @@
   "closeDesk": "「{{name}}」を閉じる",
   "closeDeskMessage": "「{{name}}」には未保存の変更があります。",
   "discardDesk": "保存せず閉じる",
-  "desktopSwitchBusy": "編集中や処理中は机を切り替えられません"
+  "desktopSwitchBusy": "編集中や処理中は机を切り替えられません",
+  "saveCloseDesk": "保存して閉じる",
+  "saveCloseApp": "保存して終了"
 }
