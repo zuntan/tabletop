@@ -4,6 +4,8 @@
 )]
 
 mod connection_target;
+#[cfg(all(feature="desktop",target_os="macos"))]
+mod mac_quit;
 #[cfg(feature = "desktop")]
 mod desktop_files;
 #[cfg(feature = "desktop")]

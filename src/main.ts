@@ -1,3 +1,4 @@
+import {textPrefix} from './text-prefix';
 import {readObjectFilter,writeObjectFilter,objectFilterIncludes} from './object-filter';
 import {createPropertyDecorations} from './property-decorations';
 import {createDesktopFloating} from './desktop-floating';
@@ -172,6 +173,7 @@ let desk=sessions.active.desk;
 let deskTabs:ReturnType<typeof createDeskTabs>|undefined;
 let desktopModal=false,desktopModalReady=false,nativeComposition=0;
 let floating:ReturnType<typeof createDesktopFloating>|undefined;
+let floatingActionDepth=0;
 let desktopDocks:ReturnType<typeof createDesktopDocks>|undefined;
 let desktopOverview:ReturnType<typeof createDesktopOverview>|undefined;
 let pendingRequests=0,pendingHumanTasks=0,pendingImagePicker=false,sessionEpoch=0;
@@ -456,9 +458,9 @@ const identityControls = createDeskIdentityControls($('header'), desk,
 const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');partClipboard.clear(); render(); fitView(desk.selected()); },
   () => !floating?.blocked() && !busy && !gesture && !editor.isActive() && !identityControls.isEditing(),
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
-  createFileHost({base:()=>desk.filePath??document.baseURI,browser:request=>recovery.fileRequest(request)}),
+  createFileHost({base:()=>desk.filePath??document.baseURI,validatePath:(path,sessionId)=>{if(sessions.all().some(session=>session.desk.sessionId!==sessionId&&session.desk.filePath===path))throw Error(t('files:alreadyOpenPath'));},browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,prepareDocument:target=>{if(nativeComposition){notify(t('desktop:finishComposition'),true);return false;}if(target!==desk&&propertyEditor.isEditing()){notify(t('files:desktopSwitchBusy'),true);return false;}return propertyEditor.commitPending();},preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
 createUiThemeButton($('header'));
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -499,10 +501,11 @@ if(desktopMode){
 }
 function notify(message: string, error = false) { $('#message').removeAttribute('data-i18n'); $('#message').textContent = message; $('#message').classList.toggle('error', error); }
 function attempt(action: () => void) {
+  if(floating?.blocked()&&!floatingActionDepth){notify(t('files:desktopSwitchBusy'),true);return;}
   try { action(); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count})); }
   catch (error) { notify(uiErrorMessage(error), true); }
 }
-function execute(operations: Operation[], snap: 'desk' | 'exact' = 'exact') { desk.execute({ actor: 'human', operations, snap }); }
+function execute(operations: Operation[], snap: 'desk' | 'exact' = 'exact') { if(floating?.blocked()&&!floatingActionDepth)throw Error(t('files:desktopSwitchBusy'));desk.execute({ actor: 'human', operations, snap }); }
 function screen(event: PointerEvent | WheelEvent) {
   const rect = canvas.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -768,6 +771,7 @@ function renderDecorations(ids:string[]){
   const selected=desk.selected().map(id=>desk.get(id));
   reactionControls.update(selected);stampControls.update(selected);stickerControls.update();
   refreshHistory();
+  floating?.refresh();
 }
 function render(rebuild = true) {
   const families = fontFamilies(desk.settingsSnapshot().fonts);
@@ -985,7 +989,7 @@ $('#card-fit-text').onclick = () => {
   });
 };
 alignmentPanel=createAlignmentPanel($('#panel-alignment'),desk,{
-  visible:()=>!!floating?.has('alignment')||!$('#panel-alignment').closest('[hidden],.desktop-dock-collapsed,[data-tab-hidden="true"]'),
+  visible:()=>floating?.has('alignment')?floating.visible('alignment'):!$('#panel-alignment').closest('[hidden],.desktop-dock-collapsed,[data-tab-hidden="true"]'),
   ready:()=>!busy&&!gesture&&!editor.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive(),
   apply:(operations,revision)=>{desk.execute({actor:'human',snap:'exact',expectedRevision:revision,operations});render();},
   redraw:()=>drawSelection(),report:notify,
@@ -1569,8 +1573,9 @@ async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):
     await fitView(ids, { durationMs: message.request.durationMs });
     result = { ids, scope: ids.length ? 'selection' : 'all', camera: { ...camera } };
   }
-  if (beforeMove && message.request.actor !== 'human' && !document.hidden && !reducedMotion.matches) {
-    const flight = pointedMove(beforeMove, desk.snapshot(), desk.pointed(), message.request.operations, message.request.durationMs);
+  let flight:ReturnType<typeof pointedMove>=null;
+  try { if (beforeMove && message.request.actor !== 'human' && !document.hidden && !reducedMotion.matches) {
+    flight = pointedMove(beforeMove, desk.snapshot(), desk.pointed(), message.request.operations, message.request.durationMs);
     if (flight) {
       cameraAnimator.cancel('Object movement started');
       canvas.dataset.objectMoving = 'true';
@@ -1578,6 +1583,11 @@ async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):
       animatedMove = true;
       result = { ...(result as Record<string, unknown>), animation: { status, durationMs: flight.durationMs, ids: flight.ids } };
     }
+  }
+  }catch(error){
+    delete canvas.dataset.objectMoving;animatedMove=false;
+    if(flight)result={...(result as Record<string,unknown>),animation:{status:'interrupted',durationMs:flight.durationMs,ids:flight.ids}};
+    notify(uiErrorMessage(error),true);
   }
   if(message.request.method==='load_document'&&message.missingAssets)result={...(result as object),missingAssets:message.missingAssets};
   // A view/history refresh failure must not turn an already committed edit
@@ -1737,6 +1747,8 @@ async function closeDesk(id:string){
 if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
 
 if(desktopMode){
+  const guardMain=(event:Event)=>{if(!floating?.blocked()||!event.isTrusted&&floatingActionDepth||!(event.target instanceof Element)||!app.contains(event.target)||event.target.closest('dialog'))return;event.preventDefault();event.stopImmediatePropagation();notify(t('files:desktopSwitchBusy'),true);};
+  for(const type of ['click','pointerdown','beforeinput'])document.addEventListener(type,guardMain,true);
   document.addEventListener('compositionstart',()=>{nativeComposition++;},true);
   document.addEventListener('compositionend',()=>{nativeComposition=Math.max(0,nativeComposition-1);floating?.refresh();},true);
   window.addEventListener('blur',()=>{const active=document.activeElement;if(!nativeComposition&&(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active.closest('#properties,#series-panel,#authoring-tools'))active.blur();});
@@ -1746,15 +1758,17 @@ if(desktopMode){
     ready:()=>canSwitchDesk(true),
     packet:()=>{
       const selectedIds=new Set(desk.selected());
-      const scene=desk.snapshot().map(object=>{const {src,doodle,cutout,...value}=object;return {...value,...(!selectedIds.has(object.id)?{text:object.text.slice(0,300),mermaidSource:undefined,wireloomSource:undefined,qrText:undefined}:{}),...(cutout?{cutout:{enabled:cutout.enabled}}:{})} as DeskObject;});
+      const scene=desk.snapshot().map(object=>{const {src,doodle,cutout,...value}=object;return {...value,...(!selectedIds.has(object.id)?{text:textPrefix(object.text,300),mermaidSource:undefined,wireloomSource:undefined,qrText:undefined}:{}),...(cutout?{cutout:{enabled:cutout.enabled}}:{})} as DeskObject;});
       return {language:document.documentElement.lang==='ja'?'ja':'en',theme:document.documentElement.dataset.theme??'light',scene,selected:desk.selected(),settings:desk.settingsSnapshot(),series:desk.listSettings(),inspectorTab:($('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties') as 'properties'|'objects'|'history',formatMemory:formatControls.memory(),stampMemory:stampControls.memory(),stickerMemory:stickerControls.memory(),chosenSeries:authoring.chosen(),seriesOpen:authoring.isOpen(),filter:objectFilterState,inspectorPresentation:{fitVisible:!$('#card-fit-text').hidden,fitDisabled:$<HTMLButtonElement>('#card-fit-text').disabled,propertiesEmpty:!$('#properties-empty').hidden,url:$('#open-url').hidden?null:$<HTMLAnchorElement>('#open-url').href},point:newPartPoint(),history:[...$('#history').children].map(node=>({text:node.textContent??'',title:(node as HTMLElement).title})),search:textListPanel?.uiSnapshot(),reference:alignmentPanel?.referenceId(),ready:canSwitchDesk(true),grid:gridEnabled,pinVisibility,pointed:desk.pointed().length>0};
     },
-    apply:applyFloatingAction,
+    visibilityChanged:()=>{alignmentPanel?.refresh();drawSelection();},
+    apply:async(action,panel)=>{floatingActionDepth++;try{return await applyFloatingAction(action,panel);}finally{floatingActionDepth--;}},
     floated:panel=>desktopDocks!.floating(panel),
     hidden:panel=>desktopDocks!.hide(panel,true),
     docked:(panel,edge)=>{if(panel==='inspector')sidebarControls.show(($('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties'));desktopDocks!.dock(panel,edge);},edge:panel=>desktopDocks!.edge(panel),
     report:error=>notify(uiErrorMessage(error),true),
   });
+  app.addEventListener('desktop-show-panel',event=>{const id=(event as CustomEvent<DesktopPanel>).detail;if(floating?.has(id)){event.stopImmediatePropagation();const sub=$('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties';void floating.show(id,sub).catch(error=>notify(uiErrorMessage(error),true));}});
   desktopDocks=createDesktopDocks(app,{canMove:()=>canSwitchDesk(),float:panel=>floating!.open(panel),recover:async(panel,edge)=>{if(floating!.working())throw Error(t('files:desktopSwitchBusy'));if(floating!.editing(panel)&&!await confirmAction(t('desktop:discardInputTitle'),t('desktop:discardInputMessage'),t('desktop:discardInput')))return;await floating!.dock(panel,edge);},report:error=>notify(uiErrorMessage(error),true)});
   desktopOverview=createDesktopOverview(deskOverview,{context:overviewContext,pan:panFromOverview,canMove:()=>canSwitchDesk(),report:error=>notify(uiErrorMessage(error),true)});
   void floating.start().catch(error=>notify(uiErrorMessage(error),true));
@@ -1797,7 +1811,7 @@ async function applyFloatingAction(action:PanelAction,panel:DesktopPanel){
  if(action.kind==='tool'){
   if(action.name==='selection-mode'){lineInput.finish();textSelection.exit();stopCamera();render(false);return;}
   if(action.name==='line-continuous'||action.name==='line-free'){lineInput.start(action.name==='line-free'?'free':'continuous');await native().core.invoke('desktop_focus_main');return;}
-  if(action.name==='numbering-settings'){sidebarControls.show('properties');app.dispatchEvent(new CustomEvent('desktop-show-panel',{detail:'inspector'}));authoring.setOpen(!authoring.isOpen());floating?.refresh();return;}
+  if(action.name==='numbering-settings'){authoring.setOpen(!authoring.isOpen());const context=`${desk.sessionId}:${sessionEpoch}`;setTimeout(()=>{if(context!==`${desk.sessionId}:${sessionEpoch}`)return;sidebarControls.show('properties');app.dispatchEvent(new CustomEvent('desktop-show-panel',{detail:'inspector'}));floating?.refresh();},0);return;}
   if(!floatingSimpleTools.includes(action.name as typeof floatingSimpleTools[number]))throw Error('Unknown tool command');
   const button=app.querySelector<HTMLButtonElement>('#'+action.name);if(!button||button.disabled||!button.onclick)throw Error('This command is unavailable');
   await button.onclick.call(button,new PointerEvent('click'));
@@ -1811,6 +1825,7 @@ document.addEventListener(languageChangeEvent, () => { translateUi(app); updateP
 
 // Desktop lifetime belongs to the application, independently of future MCP peers.
 if(desktopMode)void startDesktopHost({
+  context:()=>`${desk.sessionId}:${desk.documentGeneration}:${sessionEpoch}`,
   ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');},
   report:error=>notify(uiErrorMessage(error),true),
   canClose:async()=>{

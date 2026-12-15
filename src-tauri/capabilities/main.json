@@ -21,6 +21,7 @@
     "allow-desktop-file-choose",
     "allow-desktop-file-dialog-probe",
     "allow-desktop-preview-upload",
-    "allow-desktop-open-url"
+    "allow-desktop-open-url",
+    "allow-desktop-panel-focus"
   ]
 }

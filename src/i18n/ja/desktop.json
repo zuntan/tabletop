@@ -38,9 +38,11 @@
   "previewExternal": "外部で開く",
   "previewFit": "全体",
   "previewCopied": "画像をコピーしました。",
-  "previewExternalOpened": "外部ビューアーで開きました。",
+  "previewExternalOpened": "外部アプリに起動を依頼しました。",
   "previewLoading": "プレビューを準備しています…",
   "openBrowser": "ブラウザで開く",
   "previewControls": "プレビュー操作",
-  "previewActual": "実寸表示 (100%)"
+  "previewActual": "実寸表示 (100%)",
+  "previewExternalStarting": "外部アプリに起動を依頼しています…",
+  "externalLaunchFailed": "既定のアプリを起動できませんでした。"
 }

@@ -88,6 +88,20 @@ fn resolve_types(
     if p.symlink_metadata()
         .is_ok_and(|m| m.file_type().is_symlink())
     {
+        if save {
+            return Err("Saving through a symbolic link is not allowed".into());
+        }
+        let real = fs::canonicalize(p).map_err(error)?;
+        if !real
+            .extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| types.contains(&s.to_ascii_lowercase().as_str()))
+        {
+            return Err("Unexpected resolved file extension".into());
+        }
+        return Ok(real);
+    }
+    if p.exists() {
         return fs::canonicalize(p).map_err(error);
     }
     let parent = fs::canonicalize(p.parent().ok_or("Invalid file path")?).map_err(error)?;
@@ -258,7 +272,9 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                     original,
                 }),
             });
-            Ok(json!({"id":id}))
+            Ok(
+                json!({"id":id,"path":slot.as_ref().and_then(|t|match &t.stream {Stream::Write(w)=>Some(w.target.to_string_lossy()),_=>None})}),
+            )
         }
         Operation::BeginRead { path, base } => {
             if slot.is_some() {
@@ -419,6 +435,25 @@ pub(crate) fn save_export(
     {
         return Err("Invalid export".into());
     }
+    let target = prepare_export_target(path, extension)?;
+    if target.original.is_some() && !overwrite {
+        return Err(EXISTS.into());
+    }
+    save_export_target(target, bytes)
+}
+pub(crate) struct ExportTarget {
+    target: PathBuf,
+    original: Option<Fingerprint>,
+}
+impl ExportTarget {
+    pub(crate) fn exists(&self) -> bool {
+        self.original.is_some()
+    }
+    pub(crate) fn path(&self) -> String {
+        self.target.to_string_lossy().into_owned()
+    }
+}
+pub(crate) fn prepare_export_target(path: &str, extension: &str) -> Result<ExportTarget, String> {
     let types = if extension == "jpg" {
         vec!["jpg", "jpeg"]
     } else {
@@ -426,9 +461,6 @@ pub(crate) fn save_export(
     };
     let target = resolve_types(path, None, true, &types)?;
     let original = fingerprint(&target)?;
-    if original.is_some() && !overwrite {
-        return Err(EXISTS.into());
-    }
     if original.is_some()
         && fs::metadata(&target)
             .map_err(error)?
@@ -436,6 +468,14 @@ pub(crate) fn save_export(
             .readonly()
     {
         return Err("The destination is read-only".into());
+    }
+    Ok(ExportTarget { target, original })
+}
+pub(crate) fn save_export_target(selected: ExportTarget, bytes: &[u8]) -> Result<String, String> {
+    let overwrite = selected.exists();
+    let ExportTarget { target, original } = selected;
+    if fingerprint(&target)? != original {
+        return Err("The destination changed after confirmation".into());
     }
     let temp = target
         .parent()
@@ -608,6 +648,37 @@ mod tests {
             }
         )
         .is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn export_grant_rejects_changes_and_symlinks() {
+        let root = std::env::temp_dir().join(format!("tabletop-grant-test-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("image.png");
+        fs::write(&path, b"first").unwrap();
+        let grant = prepare_export_target(path.to_str().unwrap(), "png").unwrap();
+        fs::write(&path, b"changed after approval").unwrap();
+        assert!(save_export_target(grant, b"new").is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"changed after approval");
+        #[cfg(unix)]
+        {
+            let other = root.join("secret.txt");
+            fs::write(&other, b"secret").unwrap();
+            let link = root.join("alias.png");
+            std::os::unix::fs::symlink(&other, &link).unwrap();
+            assert!(prepare_export_target(link.to_str().unwrap(), "png").is_err());
+            assert!(resolve(link.to_str().unwrap(), None, false).is_err());
+            assert_eq!(fs::read(other).unwrap(), b"secret");
+        }
+        #[cfg(unix)]
+        {
+            let path = root.join("new.png");
+            let grant = prepare_export_target(path.to_str().unwrap(), "png").unwrap();
+            assert!(!grant.exists());
+            std::os::unix::fs::symlink(root.join("absent"), &path).unwrap();
+            assert!(save_export_target(grant, b"new").is_err());
+            assert!(path.symlink_metadata().unwrap().file_type().is_symlink());
+        }
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

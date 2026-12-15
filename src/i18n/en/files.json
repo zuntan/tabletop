@@ -79,5 +79,7 @@
   "discardDesk": "Close without saving",
   "desktopSwitchBusy": "Finish editing or the current operation before switching desks",
   "saveCloseDesk": "Save and close",
-  "saveCloseApp": "Save and quit"
+  "saveCloseApp": "Save and quit",
+  "deskLinkFormat": "Desk links require a file with the .tabletop extension.",
+  "alreadyOpenPath": "This file is open in another desk. Choose a different destination."
 }

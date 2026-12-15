@@ -22,6 +22,7 @@ fn main() {
             "desktop_panel_hello",
             "desktop_tools_fit_height",
             "desktop_panel_publish",
+            "desktop_panel_focus",
             "desktop_panel_request",
             "desktop_panel_reply",
             "desktop_panel_close",

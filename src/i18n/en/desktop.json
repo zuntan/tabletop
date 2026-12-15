@@ -38,9 +38,11 @@
   "previewExternal": "Open externally",
   "previewFit": "Fit",
   "previewCopied": "Image copied.",
-  "previewExternalOpened": "Opened in the default viewer.",
+  "previewExternalOpened": "Requested opening in the default application.",
   "previewLoading": "Preparing preview…",
   "openBrowser": "Open in browser",
   "previewControls": "Preview controls",
-  "previewActual": "Actual size (100%)"
+  "previewActual": "Actual size (100%)",
+  "previewExternalStarting": "Requesting the default application…",
+  "externalLaunchFailed": "Could not open the default application."
 }

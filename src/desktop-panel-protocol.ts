@@ -23,13 +23,14 @@ export type PanelAction=
  |{kind:'inspectorTab';tab:'properties'|'objects'|'history'}
  |{kind:'select';id:string;add?:boolean}
  |{kind:'editing';value:boolean}
+ |{kind:'view';tab:string}
  |{kind:'dock';edge:DockEdge}
  |{kind:'group';target:DesktopPanel}
  |{kind:'detach'}
  |{kind:'hide'}
  |{kind:'dockGroup'}
  |{kind:'files';files:{name:string;type:string;data:string}[]};
-export type PanelPacket={members?:DesktopPanel[];groups?:DesktopPanel[][];serial:number;edge:DockEdge;panel:DesktopPanel;instance:string;stamp:PanelStamp;language:'ja'|'en';theme:string;
+export type PanelPacket={activeTab?:string;members?:DesktopPanel[];groups?:DesktopPanel[][];serial:number;edge:DockEdge;panel:DesktopPanel;instance:string;stamp:PanelStamp;language:'ja'|'en';theme:string;
  scene:DeskObject[];selected:string[];settings:Settings;series:ReturnType<import('./model').Desk['listSettings']>;
  formatMemory:FormatMemory;stampMemory:StampMemory;stickerMemory:StickerMemory;chosenSeries:string;seriesOpen:boolean;filter:ObjectFilter;inspectorPresentation:{fitVisible:boolean;fitDisabled:boolean;propertiesEmpty:boolean;url:string|null};inspectorTab:'properties'|'objects'|'history';point:{x:number;y:number};history:{text:string;title:string}[];search:any;reference?:string;ready:boolean;grid:boolean;pinVisibility:string;pointed:boolean};
 export type PanelRequest={panel:DesktopPanel;instance:string;id:string;deadline:number;stamp:PanelStamp;action:PanelAction};

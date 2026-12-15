@@ -8,13 +8,14 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
   packet:()=>Omit<PanelPacket,'panel'|'instance'|'stamp'|'serial'|'edge'|'members'|'groups'>;ready:()=>boolean;
   apply:(action:PanelAction,panel:DesktopPanel)=>unknown|Promise<unknown>;
   floated:(panel:DesktopPanel)=>void;docked:(panel:DesktopPanel,edge:DockEdge)=>void;edge:(panel:DesktopPanel)=>DockEdge;
-  hidden:(panel:DesktopPanel)=>void;report:(error:unknown)=>void}){
- const api=native(),entries=new Map<DesktopPanel,{instance:string;edge:DockEdge;editing:boolean;opening:boolean;ready:boolean;signature:string;closingEdge?:DockEdge}>();
+  hidden:(panel:DesktopPanel)=>void;visibilityChanged?:()=>void;report:(error:unknown)=>void}){
+ const api=native(),entries=new Map<DesktopPanel,{instance:string;edge:DockEdge;editing:boolean;opening:boolean;ready:boolean;signature:string;activeTab:string;closingEdge?:DockEdge}>();
  let initialized=false,serial=0,inflight=false,reconfiguring=false,selectionKey='',selectionEpoch=0,timer:ReturnType<typeof setTimeout>|undefined;
  function stamp(){const value=hooks.stamp();if(value.selection!==selectionKey){selectionKey=value.selection;selectionEpoch++;}return {...value,selection:`${selectionEpoch}:${value.selection}`};}
  function members(panel:DesktopPanel){const entry=entries.get(panel);return entry?[...entries].filter(([,e])=>e.instance===entry.instance).map(([id])=>id):[panel];}
+ function setVisible(panel:DesktopPanel,tab:string){const group=members(panel),allowed=group.flatMap(id=>id==='inspector'?['inspector:properties','inspector:objects','inspector:history']:[id]);if(!allowed.includes(tab))throw Error('Invalid visible panel');for(const id of group)entries.get(id)!.activeTab=tab;hooks.visibilityChanged?.();}
  function groups(){return [...new Set([...entries.values()].map(e=>e.instance))].map(instance=>[...entries].filter(([,e])=>e.instance===instance).map(([id])=>id));}
- function packet(panel:DesktopPanel):PanelPacket{const entry=entries.get(panel)!;return {...hooks.packet(),panel,instance:entry.instance,edge:entry.edge,members:members(panel),groups:groups(),stamp:stamp(),serial:++serial};}
+ function packet(panel:DesktopPanel):PanelPacket{const entry=entries.get(panel)!;return {...hooks.packet(),panel,instance:entry.instance,edge:entry.edge,members:members(panel),groups:groups(),activeTab:entry.activeTab,stamp:stamp(),serial:++serial};}
  async function publish(panel:DesktopPanel,force=false){const entry=entries.get(panel);if(!entry?.ready)return;
   try{const state=packet(panel),signature=JSON.stringify({...state,serial:0});if(!force&&signature===entry.signature)return;
    await api.core.invoke('desktop_panel_publish',{panel,instance:entry.instance,payload:state});entry.signature=signature;
@@ -41,7 +42,7 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
  async function openMembers(group:DesktopPanel[]){
   if(!group.length)return;if(!initialized||!hooks.ready())throw Error('The editor is not ready to move a panel.');
   if(group.some(panel=>entries.has(panel)))throw Error('Panel already open');
-  const instance=randomUuid();for(const panel of group)entries.set(panel,{instance,edge:hooks.edge(panel),editing:false,opening:true,ready:false,signature:''});
+  const instance=randomUuid(),activeTab=group.includes('inspector')?'inspector:'+hooks.packet().inspectorTab:group[0];for(const panel of group)entries.set(panel,{instance,edge:hooks.edge(panel),editing:false,opening:true,ready:false,signature:'',activeTab});
   try{await api.core.invoke('desktop_panel_open',{panel:group[0],instance,members:group,language:document.documentElement.lang});for(const panel of group){const e=entries.get(panel);if(e?.instance===instance){e.opening=false;hooks.floated(panel);}}refresh();}
   catch(error){for(const panel of group)if(entries.get(panel)?.instance===instance)entries.delete(panel);throw error;}
  }
@@ -64,6 +65,12 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
    if(['group','detach','dockGroup','hide'].includes(value.action.kind)&&!samePanelStamp(value.stamp,stamp()))throw Error('The desk or selection changed; no change was made.');
    if(value.deadline<Date.now())throw Error('This panel operation expired; no change was made.');
    if(value.action.kind==='editing'&&!value.action.value){entry.editing=false;result=null;}
+   else if(value.action.kind==='view'){
+    const current=stamp();if(value.stamp.session!==current.session||value.stamp.epoch!==current.epoch||value.stamp.generation!==current.generation)throw Error('The desk changed');
+    setVisible(value.panel,value.action.tab);
+    if(value.action.tab.startsWith('inspector:'))await hooks.apply({kind:'inspectorTab',tab:value.action.tab.split(':')[1] as 'properties'},'inspector');
+    result=null;
+   }
    else if(value.action.kind==='dock') {await dock(value.panel,value.action.edge);return;}
    else if(value.action.kind==='hide'){if(entry.editing)throw Error('Finish editing first.');await dock(value.panel,entry.edge);hooks.hidden(value.panel);return;}
    else if(value.action.kind==='dockGroup'){if([...entries.values()].some(e=>e.editing)||inflight)throw Error('Finish editing first.');reconfiguring=true;try{await retire(members(value.panel));}finally{reconfiguring=false;}return;}
@@ -72,7 +79,7 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
    else{
     const current=stamp();const neutral=value.action.kind==='inspectorTab'||value.action.kind==='inspectorFilter'||value.action.kind==='search'||value.action.kind==='stampDate'||value.action.kind==='seriesChoice';
     if(neutral?value.stamp.session!==current.session||value.stamp.epoch!==current.epoch||value.stamp.generation!==current.generation:!samePanelStamp(value.stamp,current))throw Error('The desk or selection changed; no change was made.');
-    if(value.action.kind==='editing'){if([...entries].some(([id,item])=>id!==value.panel&&item.editing))throw Error('Finish editing the other panel first.');entry.editing=true;result=null;}
+    if(value.action.kind==='editing'){if(!hooks.ready())throw Error('Finish the current operation before editing the panel.');if([...entries].some(([id,item])=>id!==value.panel&&item.editing))throw Error('Finish editing the other panel first.');entry.editing=true;result=null;}
     else{
      if(inflight||reconfiguring||[...entries].some(([id,item])=>id!==value.panel&&item.editing)||(!hooks.ready()&&!(value.action.kind==='tool'&&value.action.name==='selection-mode')))throw Error('Finish the current operation first; no change was made.');
      inflight=true;try{result=await hooks.apply(value.action,value.panel);}finally{inflight=false;}
@@ -86,13 +93,18 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
  }
  function refresh(){stamp();if(timer)return;timer=setTimeout(()=>{timer=undefined;for(const panel of entries.keys())void publish(panel);},50);}
  return{
-  refresh,editing:(panel:DesktopPanel)=>!!entries.get(panel)?.editing,working:()=>inflight||reconfiguring,has:(panel:DesktopPanel)=>entries.has(panel),
+  refresh,editing:(panel:DesktopPanel)=>!!entries.get(panel)?.editing,working:()=>inflight||reconfiguring,has:(panel:DesktopPanel)=>entries.has(panel),visible:(panel:DesktopPanel)=>entries.get(panel)?.activeTab.split(':')[0]===panel,
   blocked:()=>inflight||reconfiguring||[...entries.values()].some(entry=>entry.editing||entry.opening),
   async start(){
    await api.event.listen<{panel:DesktopPanel;instance:string}>('desktop-panel-ready',event=>{const e=entries.get(event.payload.panel);if(e?.instance===event.payload.instance){e.ready=true;void publish(event.payload.panel,true);}});
    await api.event.listen<PanelRequest>('desktop-panel-request',event=>{void request(event.payload);});
    await api.event.listen<{panel:DesktopPanel;instance:string}>('desktop-panel-closed',event=>{const e=entries.get(event.payload.panel);if(e?.instance!==event.payload.instance)return;finishDock(event.payload.panel,e,e.closingEdge??e.edge);});
    initialized=true;
+  },
+  async show(panel:DesktopPanel,sub='properties'){
+   const entry=entries.get(panel);if(!entry)return;
+   const tab=panel==='inspector'?'inspector:'+sub:panel;if(entry.activeTab!==tab){if(inflight||reconfiguring||members(panel).some(id=>entries.get(id)?.editing))throw Error('Finish editing before switching panels');setVisible(panel,tab);refresh();}
+   await api.core.invoke('desktop_panel_focus',{panel,instance:entry.instance});
   },
   async open(panel:DesktopPanel){if(entries.has(panel))return;await openMembers([panel]);},dock,
 

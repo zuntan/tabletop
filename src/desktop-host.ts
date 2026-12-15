@@ -22,7 +22,7 @@ export function native():NativeApi{
   if(!api)throw Error('The desktop host is unavailable');
   return api;
 }
-export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;report:(error:unknown)=>void}){
+export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;report:(error:unknown)=>void;context?:()=>unknown}){
   const api=native();let closing=false;
   await api.event.listen('desktop-close-requested',()=>{
     if(closing)return;closing=true;
@@ -30,7 +30,7 @@ export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Prom
       .catch(options.report).finally(()=>{closing=false;});
   });
   const info=await api.core.invoke<{platform:string}>('desktop_ready');
-  if(info.platform==='linux')installDesktopTextInput(document,options.report);
+  if(info.platform==='linux')installDesktopTextInput(document,options.report,options.context);
   options.ready();
 }
 

@@ -20,12 +20,19 @@ struct Preview {
     bytes: Arc<Vec<u8>>,
     png: Arc<Vec<u8>>,
     ready: bool,
+    language: String,
     touched: Instant,
 }
 #[derive(Default)]
 pub struct Previews {
     entries: Mutex<HashMap<String, Preview>>,
     temporary: Mutex<Vec<std::path::PathBuf>>,
+    grants: Mutex<HashMap<String, SaveGrant>>,
+}
+struct SaveGrant {
+    token: String,
+    target: crate::desktop_files::ExportTarget,
+    touched: Instant,
 }
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
@@ -179,6 +186,7 @@ pub async fn desktop_preview_upload(
                     bytes: Arc::new(Vec::new()),
                     png: Arc::new(Vec::new()),
                     ready: false,
+                    language: "en".into(),
                     touched: Instant::now(),
                 },
             );
@@ -250,6 +258,14 @@ pub async fn desktop_preview_upload(
                 )
             };
             let language = if language == "ja" { "ja" } else { "en" };
+            if let Some(p) = state
+                .entries
+                .lock()
+                .map_err(|_| "Preview state unavailable")?
+                .get_mut(&name)
+            {
+                p.language = language.into();
+            }
             let result = tauri::WebviewWindowBuilder::new(
                 &app,
                 &name,
@@ -319,15 +335,87 @@ fn output(window: &tauri::WebviewWindow) -> Result<(Arc<Vec<u8>>, String), Strin
         .ok_or("Unexpected window")?;
     Ok((p.bytes.clone(), p.format.clone()))
 }
+/// The native chooser owns both destination selection and overwrite approval.
+/// A preview renderer can consume one grant for its own immutable bytes, not nominate a path.
+pub(crate) async fn grant_save(
+    window: &tauri::WebviewWindow,
+    path: &str,
+    native_confirmed: bool,
+) -> Result<Option<Value>, String> {
+    let (_, ext) = output(window)?;
+    let target = crate::desktop_files::prepare_export_target(path, &ext)?;
+    // Only one outstanding selection per window; replacement invalidates the previous grant.
+    window
+        .state::<Previews>()
+        .grants
+        .lock()
+        .map_err(|_| "Preview state unavailable")?
+        .remove(window.label());
+    if target.exists() && !native_confirmed {
+        let ja = window
+            .state::<Previews>()
+            .entries
+            .lock()
+            .map_err(|_| "Preview state unavailable")?
+            .get(window.label())
+            .is_some_and(|p| p.language == "ja");
+        let request=serde_json::from_value(json!({"id":format!("export-{}",window.label()),"title":if ja{"上書きの確認"}else{"Confirm overwrite"},"message":format!("{}\n{}",if ja{"このファイルを上書きしますか？"}else{"Overwrite this file?"},target.path()),"cancel":"cancel","choices":[{"value":"overwrite","label":if ja{"上書き"}else{"Overwrite"},"danger":true},{"value":"cancel","label":if ja{"キャンセル"}else{"Cancel"}}]})).map_err(|e|e.to_string())?;
+        let choice = crate::message_box::desktop_message_box(
+            window.clone(),
+            window.app_handle().clone(),
+            request,
+        )
+        .await?;
+        if choice != "overwrite" {
+            return Ok(None);
+        }
+    }
+    let path = target.path();
+    // A monotonically increasing native sequence is sufficient: the token is owner-bound,
+    // consumed once and never accepted from another window.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let token = format!(
+        "{}-{}",
+        window.label(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    );
+    window
+        .state::<Previews>()
+        .grants
+        .lock()
+        .map_err(|_| "Preview state unavailable")?
+        .insert(
+            window.label().into(),
+            SaveGrant {
+                token: token.clone(),
+                target,
+                touched: Instant::now(),
+            },
+        );
+    Ok(Some(json!({"path":path,"grant":token})))
+}
 #[tauri::command]
 pub async fn desktop_preview_save(
     window: tauri::WebviewWindow,
-    path: String,
-    overwrite: bool,
+    grant: String,
 ) -> Result<String, String> {
-    let (bytes, ext) = output(&window)?;
+    let (bytes, _) = output(&window)?;
+    let selected = {
+        let state = window.state::<Previews>();
+        let mut grants = state
+            .grants
+            .lock()
+            .map_err(|_| "Preview state unavailable")?;
+        if !grants
+            .get(window.label())
+            .is_some_and(|g| g.token == grant && g.touched.elapsed().as_secs() < 300)
+        {
+            return Err("No matching native save approval".into());
+        }
+        grants.remove(window.label()).unwrap()
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        crate::desktop_files::save_export(&path, &ext, overwrite, &bytes)
+        crate::desktop_files::save_export_target(selected.target, &bytes)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -370,13 +458,13 @@ pub async fn desktop_preview_external(window: tauri::WebviewWindow) -> Result<()
             true,
             &bytes,
         )?;
-        open_external(&path)
+        open_external(&window, &path)
     })
     .await
     .map_err(|e| e.to_string())?
 }
-fn open_external(path: &std::path::Path) -> Result<(), String> {
-    crate::external::launch(path.as_os_str())
+fn open_external(window: &tauri::WebviewWindow, path: &std::path::Path) -> Result<(), String> {
+    crate::external::launch(window, path.as_os_str())
 }
 #[tauri::command]
 pub fn desktop_preview_close(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -392,6 +480,9 @@ pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     }
     match event {
         tauri::WindowEvent::Destroyed => {
+            if let Ok(mut m) = window.state::<Previews>().grants.lock() {
+                m.remove(window.label());
+            }
             if let Ok(mut m) = window.state::<Previews>().entries.lock() {
                 m.remove(window.label());
             }

@@ -3,6 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
 struct EditorReady(AtomicBool);
+#[cfg(target_os = "macos")]
+pub(crate) fn editor_ready(app: &tauri::AppHandle) -> bool {
+    app.state::<EditorReady>().0.load(Ordering::SeqCst)
+}
 pub(crate) struct NativeModal(pub AtomicBool);
 
 #[tauri::command]
@@ -121,6 +125,7 @@ pub fn run() {
             crate::panels::desktop_panel_hello,
             crate::panels::desktop_tools_fit_height,
             crate::panels::desktop_panel_publish,
+            crate::panels::desktop_panel_focus,
             crate::panels::desktop_panel_request,
             crate::panels::desktop_panel_reply,
             crate::panels::desktop_panel_close,
@@ -131,12 +136,16 @@ pub fn run() {
             tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
                 .enable_clipboard_access()
                 .build()?;
+            #[cfg(target_os = "macos")]
+            crate::mac_quit::install(app.handle()).map_err(std::io::Error::other)?;
             Ok(())
         })
         .on_window_event(|window, event| {
             crate::panels::window_event(window, event);
-            crate::preview::window_event(window,event);
-            if window.label()=="main"&&matches!(event,tauri::WindowEvent::Destroyed){crate::preview::cleanup(window.app_handle());}
+            crate::preview::window_event(window, event);
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                crate::preview::cleanup(window.app_handle());
+            }
             if window.label() == "ai-management" && matches!(event, tauri::WindowEvent::Destroyed) {
                 restore_modal(window.app_handle());
             }

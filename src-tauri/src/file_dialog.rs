@@ -11,6 +11,8 @@ pub struct Request {
     pub accept: String,
     pub cancel: String,
     pub extension: Option<String>,
+    #[serde(default, rename = "tabletopOnly")]
+    pub tabletop_only: bool,
 }
 #[tauri::command]
 pub async fn desktop_file_choose(
@@ -35,6 +37,11 @@ pub async fn desktop_file_choose(
     {
         return Err("Invalid file chooser request".into());
     }
+    if request.tabletop_only
+        && (window.label() != "main" || request.kind != "open" || extension != "tabletop")
+    {
+        return Err("Invalid desk-link chooser".into());
+    }
     let lease = crate::message_box::ModalLease::acquire(&window, request.id.clone())?;
     lease.announce()?;
     let peer = window.clone();
@@ -48,7 +55,21 @@ pub async fn desktop_file_choose(
         .await
         .map_err(|_| "File chooser closed unexpectedly")??;
     drop(lease);
-    path.map(|path|{let path=if kind=="save"&&path.extension().is_none(){path.with_extension(&extension)}else{path};let path=path.to_str().ok_or("The file path is not valid Unicode")?;Ok(json!({"path":path,"overwriteConfirmed":cfg!(target_os="macos")&&kind=="save"&&std::path::Path::new(path).is_file()}))}).transpose()
+    let Some(path) = path else { return Ok(None) };
+    let path = if kind == "save" && path.extension().is_none() {
+        path.with_extension(&extension)
+    } else {
+        path
+    };
+    let path = path.to_str().ok_or("The file path is not valid Unicode")?;
+    let native_confirmed =
+        cfg!(target_os = "macos") && kind == "save" && std::path::Path::new(path).is_file();
+    if window.label() != "main" {
+        return crate::preview::grant_save(&window, path, native_confirmed).await;
+    }
+    Ok(Some(
+        json!({"path":path,"overwriteConfirmed":native_confirmed}),
+    ))
 }
 #[cfg(target_os = "linux")]
 thread_local! {static GTK_CHOOSER:std::cell::RefCell<Option<gtk::FileChooserDialog>>=const{std::cell::RefCell::new(None)};}
@@ -89,7 +110,7 @@ fn platform_show(
         extension.to_uppercase()
     )));
     filter.add_pattern(&format!("*.{extension}"));
-    if extension == "tabletop" {
+    if extension == "tabletop" && !r.tabletop_only {
         filter.add_pattern("*.zip");
     }
     d.add_filter(filter);
@@ -156,7 +177,7 @@ fn platform_show(
         }
         let title = wide(&r.title);
         let extension = r.extension.as_deref().unwrap_or("tabletop");
-        let patterns = if extension == "tabletop" {
+        let patterns = if extension == "tabletop" && !r.tabletop_only {
             "*.tabletop;*.zip".to_string()
         } else {
             format!("*.{extension}")
@@ -231,14 +252,14 @@ fn platform_show(
         let panel = &holder;
         let extension = r.extension.as_deref().unwrap_or("tabletop");
         let mut allowed = vec![NSString::from_str(extension)];
-        if extension == "tabletop" {
+        if extension == "tabletop" && !r.tabletop_only {
             allowed.push(NSString::from_str("zip"));
         }
         let types = NSArray::from_retained_slice(&allowed);
         #[allow(deprecated)]
         panel.setAllowedFileTypes(Some(&types));
-        panel.setTitle(&NSString::from_str(&r.title));
-        panel.setPrompt(&NSString::from_str(&r.accept));
+        panel.setTitle(Some(&NSString::from_str(&r.title)));
+        panel.setPrompt(Some(&NSString::from_str(&r.accept)));
         let path = std::path::Path::new(&r.suggested);
         if let Some(parent) = path.parent().filter(|p| p.is_absolute()) {
             let url = NSURL::fileURLWithPath(&NSString::from_str(&parent.to_string_lossy()));

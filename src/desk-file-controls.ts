@@ -14,7 +14,7 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void;prepareDocument?:(target:Desk)=>boolean;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
   const save = document.createElement('button');
   const downloadAllowed=capabilities.download!==false;
   save.disabled=!downloadAllowed;
@@ -55,6 +55,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   const history=new DeskFileHistory(storage);
   const snapshot=(target:Desk)=>({sessionId:target.sessionId,revision:target.revision,generation:target.documentGeneration,settings:target.settingsSnapshot()});
   async function saveNormal(as=false,target=desk){
+    if(capabilities.prepareDocument&&!capabilities.prepareDocument(target))return null;
     if(!remote)throw new Error(t('files:needMcp'));
     const generation=target.documentGeneration;
     const suggested=target.filePath??(target.fileNameHint||downloadDeskFilename(target.settingsSnapshot().name,t('creation:untitled')));
@@ -64,7 +65,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(target.documentGeneration!==generation)throw new Error(t('files:switchedSaving'));
     const overwrite=!!(selected?.overwriteConfirmed||!as&&target.filePath);
     const saved=snapshot(target);const bytes=await encodeDeskFile(target);
-    const archive=capabilities.desktop?{bytes}:{snapshot:{sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)}};let result;
+    const archive=capabilities.desktop?{bytes,sessionId:target.sessionId}:{snapshot:{sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)}};let result;
     try{result=await remote({action:'save',path,overwrite,...archive});}
     catch(error){
       if(!overwrite&&isFileExistsError(error)){
@@ -90,11 +91,12 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   }
   async function loadPath(path:string,initial=false,owned=false){
     if((normalBusy&&!owned)||loading||saving||!canLoad()||isConfirmDialogOpen())return;
+    if(capabilities.prepareDocument&&!capabilities.prepareDocument(desk))return;
     normalBusy=true;
     try{
       if(!initial&&!await authorizeSwitch())return;
       const generation=desk.documentGeneration,revision=desk.revision;
-      const result=await remote?.({action:'load',path});
+      const result=await remote?.({action:'load',path,...(capabilities.desktop?{sessionId:desk.sessionId}:{})});
       if(!result)throw new Error(t('files:needMcp'));
       if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw new Error(t('files:changedLoading'));
       if(result.archiveDataUrl||result.bytes){const decoded=await decodeDeskFile(result.bytes??dataBytes(result.archiveDataUrl));if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw Error(t('files:changedLoadingShort'));result.document={objects:decoded.objects,settings:decoded.settings};result.missingAssets=decoded.warnings;}
@@ -108,26 +110,32 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   const startSave=(as=false)=>{menu.hidePopover();if(normalBusy||loading||saving||!canLoad())return;normalBusy=true;void saveNormal(as).catch(error=>report(t('files:saveFailed', { error: uiErrorMessage(error) }),true)).finally(()=>{normalBusy=false;});};
   normalSave.onclick=()=>startSave();saveAs.onclick=()=>startSave(true);
   async function startOpen(){menu.hidePopover();if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return;
+    if(capabilities.prepareDocument&&!capabilities.prepareDocument(desk))return;
     if(capabilities.desktop){normalBusy=true;try{const selected=await pickDesktopFile('open',desk.filePath??'',t('files:loadNormal'));if(selected)await loadPath(selected.path,false,true);}catch(error){report(t('files:loadFailedKept',{error:uiErrorMessage(error)}),true);}finally{normalBusy=false;}return;}
     void askFilePath(t('files:askLoad'),desk.filePath??'').then(path=>{if(path)return loadPath(path);}).catch(error=>report(String(error),true));
   }
   normalLoad.onclick=()=>{void startOpen();};
   if(capabilities.desktop)document.addEventListener('keydown',event=>{if(!(event.ctrlKey||event.metaKey)||event.altKey||!['s','o'].includes(event.key.toLowerCase()))return;event.preventDefault();event.stopPropagation();if(event.repeat)return;if(event.key.toLowerCase()==='s')startSave(event.shiftKey);else void startOpen();});
-  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;if(capabilities.desktop){normalBusy=true;void pickDesktopFile('open',desk.filePath??'',t('files:linkLocation')).then(selected=>{if(selected&&canLoad())addDeskLink?.(selected.path,selected.path.split(/[\\/]/).pop()??selected.path);}).catch(error=>report(uiErrorMessage(error),true)).finally(()=>{normalBusy=false;});return;}void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addDeskLink?.(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
+  function addReference(path:string,name:string){
+    if(!path.endsWith('.tabletop')){report(t('files:deskLinkFormat'),true);return;}
+    try{addDeskLink?.(path,name);}catch(error){report(uiErrorMessage(error),true);}
+  }
+  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;if(capabilities.desktop){normalBusy=true;void pickDesktopFile('open',desk.filePath??'',t('files:linkLocation'),true).then(selected=>{if(selected&&canLoad())addReference(selected.path,selected.path.split(/[\\/]/).pop()??selected.path);}).catch(error=>report(uiErrorMessage(error),true)).finally(()=>{normalBusy=false;});return;}void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addReference(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
   recent.onclick=async()=>{
     menu.hidePopover();if(normalBusy||!canLoad())return;
     const entries=history.list();
     const selected=await choiceDialog({title:t('files:recent'),message:entries.length?t('files:chooseRecent'):t('files:emptyRecent'),cancel:'cancel',choices:[...entries.map((e,i)=>({value:String(i),label:`${e.name||t('files:unnamed')} — ${e.path}`})),{value:'cancel',label:t('files:cancel')}]});
     if(selected==='cancel')return;const entry=entries[Number(selected)];if(!entry)return;
-    const action=await choiceDialog({title:entry.name||t('files:recent'),message:entry.path,cancel:'cancel',choices:[{value:'open',label:t('files:open')},{value:'link',label:t('files:addLink')},{value:'remove',label:t('files:removeRecent')},{value:'cancel',label:t('files:cancel')}]});
+    const action=await choiceDialog({title:entry.name||t('files:recent'),message:entry.path,cancel:'cancel',choices:[{value:'open',label:t('files:open')},...(entry.path.endsWith('.tabletop')?[{value:'link',label:t('files:addLink')}]:[]),{value:'remove',label:t('files:removeRecent')},{value:'cancel',label:t('files:cancel')}]});
     if(action==='open')await loadPath(entry.path);
     if(action==='remove')history.remove(entry.path);
-    if(action==='link'&&canLoad())addDeskLink?.(entry.path,entry.name||entry.path);
+    if(action==='link'&&canLoad())addReference(entry.path,entry.name||entry.path);
   };
   async function saveDownload(forSwitch=false){
     if(!downloadAllowed)throw new Error(t('files:fileAccessUnavailable'));
     if(saving)throw new Error(t('files:savingBusy'));
     if(!forSwitch&&(normalBusy||loading))throw new Error(t('files:fileBusy'));
+    if(capabilities.prepareDocument&&!capabilities.prepareDocument(desk))return null;
     saving=true;save.disabled=true;
     try {
       const revision = desk.revision;

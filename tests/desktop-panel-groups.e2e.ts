@@ -68,7 +68,7 @@ test('panel groups combine as compact tabs and detach without changing the docum
   await until("return document.querySelectorAll('#objects > [data-id]').length===1;");
   await js("const s=document.querySelector('[data-panel=inspector] [data-panel-placement=inspector]');s.value='float';s.dispatchEvent(new Event('change'));return true;");
   async function groupReady(count:number){const deadline=Date.now()+15000;while(Date.now()<deadline){try{await at('inspector');if(await js(`return document.querySelectorAll('.floating-panel-root[data-panel-ready=true]').length===${count};`))return;}catch{}await delay(50);}throw Error('Grouped window not ready');}
-  await groupReady(1);await click('#floating-panel-placement');await click('[data-group-choice=alignment]');await groupReady(2);
+  await groupReady(1);await click('[data-panel-tab=\"inspector:history\"]');await delay(150);assert.equal(await js("return document.querySelector('[data-panel-tab=\"inspector:history\"]').getAttribute('aria-selected');"),'true','History selection remains synchronized with the owner');await click('[data-panel-tab=\"inspector:properties\"]');await delay(150);await click('#floating-panel-placement');await click('[data-group-choice=alignment]');await groupReady(2);
   assert.equal((await wd(`/session/${session}/window/handles`)).length,2);
   assert.equal(await js("return document.querySelectorAll('#app > .desktop-panel-group-heading > .desktop-panel-tabs button').length;"),4);
   await click('#app > .desktop-panel-group-heading > .desktop-panel-tabs [data-panel-tab=alignment]');

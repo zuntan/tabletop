@@ -227,6 +227,19 @@ pub fn desktop_panel_hello(
     )
 }
 #[tauri::command]
+pub fn desktop_panel_focus(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    panel: String,
+    instance: String,
+) -> Result<(), String> {
+    main(&window)?;
+    let name = current(&app, &panel, &instance)?;
+    let peer = app.get_webview_window(&name).ok_or("Panel closed")?;
+    peer.show().map_err(|e| e.to_string())?;
+    peer.set_focus().map_err(|e| e.to_string())
+}
+#[tauri::command]
 pub fn desktop_panel_publish(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,

@@ -5,7 +5,8 @@
     "preview-*"
   ],
   "permissions": [
-    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "allow-desktop-preview-read",
     "allow-desktop-preview-save",
     "allow-desktop-preview-external",

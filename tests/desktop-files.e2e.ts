@@ -33,6 +33,12 @@ test('native file dialogs save, reopen and preserve data on cancellation and fai
   await add('First document');assert.equal(await dirty(),true);
   await menu('#save-desk');await choose();assert.equal(await dirty(),true);
   await menu('#save-desk');await choose(a);await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects.length,1);await titlePath(a);
+  // Save must commit the currently focused raw property draft, not the previous model value.
+  await js("const input=document.querySelector('#properties [name=text]');input.focus();input.value='Saved focused draft';input.dispatchEvent(new Event('input',{bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true}));return true;");
+  await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects[0].text,'Saved focused draft');
+  await click('#desk-tab-new');await menu('#load-desk');await choose(a);await confirm('confirm');await until("return document.querySelector('#message').classList.contains('error');");assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),0,'A file already open in another desk cannot be opened again');
+  await add('Conflicting save');await menu('#save-desk-as');await choose(a);await confirm('confirm');await until("return document.querySelector('#message').classList.contains('error');");assert.equal((await decodeDeskFile(await readFile(a))).objects[0].text,'Saved focused draft','Saving over another open desk must not overwrite its file');
+  await click('.desk-tab.active .desk-tab-close');await confirm('discard');await click('.desk-tab-select');
   await add('Second card');await shortcut('s');await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects.length,2);assert.equal((await chooser()).open,false,'Save to known path does not open a chooser');
   await menu('#save-desk-as');await choose(b);await confirm('cancel');await titlePath(a);assert.equal((await readFile(b)).toString(),'existing file');
   await menu('#save-desk-as');await choose(b);await confirm('confirm');await saved();await titlePath(b);assert.equal((await decodeDeskFile(await readFile(b))).objects.length,2);

@@ -1,19 +1,23 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 /// Pass a literal file path or validated HTTP(S) URL to the OS association handler.
-pub fn launch(target: &std::ffi::OsStr) -> Result<(), String> {
+pub fn launch(window: &tauri::WebviewWindow, target: &std::ffi::OsStr) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let command = "xdg-open";
     #[cfg(target_os = "macos")]
     let command = "open";
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        let status = std::process::Command::new(command)
+        let mut child = std::process::Command::new(command)
             .arg(target)
-            .status()
+            .spawn()
             .map_err(|e| e.to_string())?;
-        if !status.success() {
-            return Err("Could not open the default application".into());
-        }
+        let app = window.app_handle().clone();
+        let owner = window.label().to_string();
+        tauri::async_runtime::spawn_blocking(move || {
+            if !child.wait().is_ok_and(|s| s.success()) {
+                let _ = app.emit_to(&owner, "desktop-external-failed", ());
+            }
+        });
         Ok(())
     }
     #[cfg(target_os = "windows")]
@@ -68,7 +72,7 @@ pub async fn desktop_open_url(window: tauri::WebviewWindow, url: String) -> Resu
         return Err("A modal window is open".into());
     }
     let url = validate_url(&url)?;
-    tauri::async_runtime::spawn_blocking(move || launch(std::ffi::OsStr::new(&url)))
+    tauri::async_runtime::spawn_blocking(move || launch(&window, std::ffi::OsStr::new(&url)))
         .await
         .map_err(|e| e.to_string())?
 }

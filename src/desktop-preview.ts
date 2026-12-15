@@ -1,11 +1,10 @@
+import {previewFilename} from './preview-labels';
 import {native} from './desktop-host';
 import {createIcon} from './icons';
 import {t,isUiLanguage,setUiLanguage} from './i18n';
 import {dataBytes} from './binary-envelope';
 import {randomUuid} from './portable-crypto';
 import {nativeModalReady,clearNativeModal,nativeConfirmationActive} from './native-message-box';
-import {confirmAction} from './confirm-dialog';
-import {isFileExistsError} from './file-errors';
 import type {PreviewFormat} from './desktop-export';
 import './desktop-preview.css';
 const language=new URLSearchParams(location.search).get('language');if(isUiLanguage(language))await setUiLanguage(language);
@@ -35,14 +34,13 @@ async function copyPng(){
 }
 element('preview-copy').onclick=()=>void operation(async()=>{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined')throw Error(t('messages:clipboardUnavailable'));const content=blob.type==='image/png'?Promise.resolve(blob):copyPng();await navigator.clipboard.write([new ClipboardItem({'image/png':content})]);report(t('desktop:previewCopied'),false,true);});
 element('preview-save').onclick=()=>void operation(async()=>{
- const id=randomUuid();await nativeModalReady;let choice:{path:string;overwriteConfirmed:boolean}|null;
- try{choice=await api.core.invoke('desktop_file_choose',{request:{id,kind:'save',title:t('desktop:previewSave'),suggested:name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.'+format,extension:format,accept:t('files:save'),cancel:t('files:cancel')}});}finally{clearNativeModal(id);}
- if(!choice)return;let path:string;
- try{path=await api.core.invoke('desktop_preview_save',{path:choice.path,overwrite:choice.overwriteConfirmed});}
- catch(e){const error=e instanceof Error?e:new Error(String(e));if(!isFileExistsError(error))throw error;if(!await confirmAction(t('files:overwriteTitle'),t('files:overwriteMessage',{path:choice.path}),t('files:overwrite')))return;path=await api.core.invoke('desktop_preview_save',{path:choice.path,overwrite:true});}
+ const id=randomUuid();await nativeModalReady;let choice:{path:string;grant:string}|null;
+ try{choice=await api.core.invoke('desktop_file_choose',{request:{id,kind:'save',title:t('desktop:previewSave'),suggested:previewFilename(name,format),extension:format,accept:t('files:save'),cancel:t('files:cancel')}});}finally{clearNativeModal(id);}
+ if(!choice)return;const path=await api.core.invoke<string>('desktop_preview_save',{grant:choice.grant});
  report(t('files:saved',{path}),false,true);
 });
-element('preview-external').onclick=()=>void operation(async()=>{await api.core.invoke('desktop_preview_external');report(t('desktop:previewExternalOpened'),false,true);});
+void api.event.listen('desktop-external-failed',()=>report(t('desktop:externalLaunchFailed'),true)).catch(error=>report(String(error),true));
+element('preview-external').onclick=()=>void operation(async()=>{report(t('desktop:previewExternalStarting'));await api.core.invoke('desktop_preview_external');if(!status.classList.contains('error'))report(t('desktop:previewExternalOpened'),false,true);});
 async function load(){
  report(t('desktop:previewLoading'));for(const b of root.querySelectorAll<HTMLButtonElement>('button'))b.disabled=true;
  const first=await api.core.invoke<any>('desktop_preview_read',{offset:0});if(!Number.isSafeInteger(first.size)||first.size<1||first.size>128_000_000)throw Error('Invalid preview size');const bytes=new Uint8Array(first.size);let offset=0,part=first;

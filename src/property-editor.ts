@@ -12,13 +12,15 @@ const isControl = (value: unknown): value is Control => value instanceof HTMLInp
 
 /** Drafts are local; commit one field per edit, never an unrelated field's pending text. */
 export function createPropertyEditor(form: HTMLFormElement, desk: ControlDesk,
-  apply: (operations: Operation[]) => void, report: (message: string) => void) {
+  apply: (operations: Operation[]) => void|Promise<unknown>, report: (message: string) => void,
+  options:{retainDraftOnError?:boolean;settled?:()=>void;discarded?:()=>void;accepted?:()=>void}={}) {
   let shownIds: string[] = [];
   const selectionKey = () => JSON.stringify(shownIds.slice().sort());
   const currentObjects = () => shownIds.map(id => desk.get(id));
   const baseValues = (key: string) => JSON.stringify(currentObjects().map(o => [o.id, propertyValue(o,key)]).sort());
   const drafts = new Map<Control, { selection: string; base: string; value: string }>();
   const composing = new Set<Control>();
+  const pending = new Set<Control>();
   let selectionEpoch = 0;
   for (const input of form.elements) {
     if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) || !input.name) continue;
@@ -39,25 +41,40 @@ export function createPropertyEditor(form: HTMLFormElement, desk: ControlDesk,
     drafts.delete(input);
     try { syncPropertySelection(form, currentObjects(), desk.snapshot()); for (const [control,draft] of drafts) if (!control.disabled) control.value=draft.value; } catch { /* Target was removed. */ }
   }
-  function commit(input: Control) {
-    if (input.disabled || !input.name || composing.has(input)) return;
-    const draft = drafts.get(input);
-    if (!shownIds.length || draft && draft.selection !== selectionKey()) { restore(input); return; }
-    if (input.dataset.mixed === 'true' && !input.value && !draft) return;
-    try {
-      const objects = currentObjects(), scene = desk.snapshot();
-      if (JSON.stringify(desk.selected().slice().sort()) !== selectionKey()) throw new Error(t('editing:changedDraft'));
-      if (draft && baseValues(input.name) !== draft.base) throw new Error(t('editing:changedDraft'));
-      if (!propertyTargets(objects,input.name,scene).every(o => propertyEditable(o,input.name,scene,objects.length>1))) throw new Error(t('editing:changedDraft'));
-      if (!input.checkValidity()) throw new Error(t('editing:invalidValue'));
-      const operations: Operation[] = propertyTargets(objects,input.name,scene).flatMap(object => {
-        const patch = propertyFieldPatch(input.name,input.value,object);
-        return Object.keys(patch).length ? [{kind:'update' as const,id:object.id,patch}] : [];
-      });
-      drafts.delete(input);
-      if (operations.length) apply(operations);
-    } catch (error) {
-      restore(input); report(uiErrorMessage(error));
+  function commit(input: Control):boolean {
+    if(input.disabled||!input.name||composing.has(input)||pending.has(input))return false;
+    let draft=drafts.get(input);
+    if(!shownIds.length||draft&&draft.selection!==selectionKey()){if(!options.retainDraftOnError)restore(input);return false;}
+    if(input.dataset.mixed==='true'&&!input.value&&!draft)return true;
+    try{
+      const objects=currentObjects(),scene=desk.snapshot();
+      if(JSON.stringify(desk.selected().slice().sort())!==selectionKey()||draft&&baseValues(input.name)!==draft.base)throw Error(t('editing:changedDraft'));
+      if(!propertyTargets(objects,input.name,scene).every(o=>propertyEditable(o,input.name,scene,objects.length>1)))throw Error(t('editing:changedDraft'));
+      if(!input.checkValidity())throw Error(t('editing:invalidValue'));
+      const operations:Operation[]=propertyTargets(objects,input.name,scene).flatMap(object=>{const patch=propertyFieldPatch(input.name,input.value,object);return Object.keys(patch).length?[{kind:'update' as const,id:object.id,patch}]:[];});
+      if(options.retainDraftOnError){draft??={selection:selectionKey(),base:baseValues(input.name),value:input.value};drafts.set(input,draft);}else drafts.delete(input);
+      const result=operations.length?apply(operations):undefined;
+      if(result&&typeof result.then==='function'){
+        const submitted=draft;pending.add(input);
+        void result.then(()=>{
+          pending.delete(input);const next=drafts.get(input);
+          if(next===submitted){drafts.delete(input);options.accepted?.();}
+          else if(next&&next.selection===selectionKey()){
+            next.base=baseValues(input.name);
+            if(document.activeElement!==input)commit(input);
+          }
+        }).catch(error=>{
+          pending.delete(input);
+          if(!options.retainDraftOnError)restore(input);
+          report(uiErrorMessage(error));
+        }).finally(()=>options.settled?.());
+        return false;
+      }
+      drafts.delete(input);options.accepted?.();options.settled?.();return true;
+    }catch(error){
+      if(!options.retainDraftOnError)restore(input);
+      else if(!drafts.has(input))drafts.set(input,{selection:selectionKey(),base:draft?.base??'',value:input.value});
+      report(uiErrorMessage(error));options.settled?.();return false;
     }
   }
   form.addEventListener('input', event => {
@@ -80,7 +97,7 @@ export function createPropertyEditor(form: HTMLFormElement, desk: ControlDesk,
     if (event.key === 'Enter' && input instanceof HTMLInputElement && input.type === 'number') {
       event.preventDefault(); event.stopPropagation(); commit(input);
     } else if (event.key === 'Escape') {
-      event.preventDefault(); event.stopPropagation(); restore(input);
+      event.preventDefault(); event.stopPropagation(); restore(input);options.discarded?.();options.settled?.();
     }
   });
   // Commit before a canvas pointerdown changes selection and repopulates the form.
@@ -91,7 +108,8 @@ export function createPropertyEditor(form: HTMLFormElement, desk: ControlDesk,
   }, true);
   form.onsubmit = event => event.preventDefault();
   return {
-    isEditing:()=>drafts.size>0||composing.size>0,
+    isEditing:()=>drafts.size>0||composing.size>0||pending.size>0,
+    commitPending(){if(composing.size||pending.size)return false;for(const input of [...drafts.keys()])if(!commit(input))return false;return drafts.size===0;},
     bindDesk(next:ControlDesk){desk=next;selectionEpoch++;shownIds=[];drafts.clear();composing.clear();},
     clear() { selectionEpoch++; shownIds = []; drafts.clear(); composing.clear(); },
     sync(selected: DeskObject | DeskObject[]) {

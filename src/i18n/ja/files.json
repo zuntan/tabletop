@@ -79,5 +79,7 @@
   "discardDesk": "保存せず閉じる",
   "desktopSwitchBusy": "編集中や処理中は机を切り替えられません",
   "saveCloseDesk": "保存して閉じる",
-  "saveCloseApp": "保存して終了"
+  "saveCloseApp": "保存して終了",
+  "deskLinkFormat": "机リンクに使えるのは拡張子が .tabletop のファイルです。",
+  "alreadyOpenPath": "この保存先は別の机で開いています。別の保存先を選んでください。"
 }
