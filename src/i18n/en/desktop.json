@@ -40,5 +40,7 @@
   "previewCopied": "Image copied.",
   "previewExternalOpened": "Opened in the default viewer.",
   "previewLoading": "Preparing preview…",
-  "openBrowser": "Open in browser"
+  "openBrowser": "Open in browser",
+  "previewControls": "Preview controls",
+  "previewActual": "Actual size (100%)"
 }
