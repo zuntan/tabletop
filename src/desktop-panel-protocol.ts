@@ -16,6 +16,7 @@ export type PanelAction=
  |{kind:'seriesChoice';id:string}
  |{kind:'cutoutCopy'}
  |{kind:'create';type:DeskObject['type'];extra?:Partial<DeskObject>}
+ |{kind:'deskLink';path?:string}
  |{kind:'tool';name:string}
  |{kind:'align';action:AlignAction|'fit'|'reset'}
  |{kind:'search';action:'search'|'tab'|'clear'|'choose'|'draft';number?:number;query?:string;listNumber?:number;listId?:string|null}

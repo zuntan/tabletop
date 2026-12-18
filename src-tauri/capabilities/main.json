@@ -22,6 +22,13 @@
     "allow-desktop-file-dialog-probe",
     "allow-desktop-preview-upload",
     "allow-desktop-open-url",
-    "allow-desktop-panel-focus"
+    "allow-desktop-panel-focus",
+    "allow-desktop-popup",
+    "allow-agent-listen",
+    "allow-agent-reply",
+    "allow-agent-disconnect",
+    "allow-agent-list-reply",
+    "allow-agent-expired",
+    "allow-desktop-popup-probe"
   ]
 }

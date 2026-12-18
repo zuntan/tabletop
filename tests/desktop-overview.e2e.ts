@@ -1,3 +1,4 @@
+import {chooseNative} from './native-menu';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
 import {writeFile} from 'node:fs/promises';import {setTimeout as delay} from 'node:timers/promises';
@@ -52,8 +53,7 @@ test('overview switches corners, floats, follows the owner and restores after hi
 
   await at('main');await click('.desk-tab-select');await at('overview');await until("return getComputedStyle(document.querySelector('[data-overview-all]')).display!=='none';");
   await place('hidden');await at('main');await until("return document.querySelector('#overview-panel').hidden;");
-  await click('#desk-menu');await click('#desktop-show-panels');assert.equal(await js("return document.querySelector('[data-show-panel=overview]').disabled;"),false);
-  await click('[data-show-panel=overview]');await at('overview');await until("return document.body.dataset.panelReady==='true';");
+  await chooseNative(js,'#desk-menu',0,4);await at('overview');await until("return document.body.dataset.panelReady==='true';");
   const instance=await js("return new URLSearchParams(location.search).get('instance');");
   await at('main');await js("return window.__TAURI__.core.invoke('desktop_panel_close',{panel:'overview',instance:arguments[0],force:false});",[instance]);
   await until("return !document.querySelector('#overview-panel').hidden;");

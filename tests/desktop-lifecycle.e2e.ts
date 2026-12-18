@@ -1,3 +1,4 @@
+import {chooseNative} from './native-menu';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -91,14 +92,14 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     assert.equal(await js("return document.querySelector('#panel-search').getBoundingClientRect().height>0;"),true);
     const mainHandle=await wd(`/session/${session}/window`);
     for(const method of ['button','escape']){
-      await js("document.querySelector('#desk-menu').click();document.querySelector('#desktop-ai-management').click();return true;");
+      await chooseNative(js,'#desk-menu',4);
       let handles:string[]=[];const deadline=Date.now()+5000;
       while(Date.now()<deadline){handles=await wd(`/session/${session}/window/handles`);if(handles.length===2)break;await delay(25);}
       assert.equal(handles.length,2,'AI management opens a separate native window');
       const modal=handles.find(handle=>handle!==mainHandle)!;
       await wd(`/session/${session}/window`,{handle:modal});
       await until("return !!document.querySelector('#modal button');");
-      assert.match(await js("return document.querySelector('#modal p').textContent;"),/not available|まだ利用できません/);
+      assert.match(await js("return document.querySelector('#modal p').textContent;"),/No connected agents|接続中のAIはありません/);
       await js(method==='escape'?"document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));return true;":"document.querySelector('#modal button').click();return true;");
       await wd(`/session/${session}/window`,{handle:mainHandle});
       await until("return document.querySelector('#desk-menu').getAttribute('aria-expanded')==='false';");

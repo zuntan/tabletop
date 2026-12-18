@@ -18,7 +18,7 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     await client.connect(transport);
     assert.equal(client.getServerVersion()?.name,'tabletop-app');assert.equal(client.getServerVersion()?.version,'0.6.0');
     const tools=(await client.listTools()).tools;
-    assert.deepEqual(tools.map(tool=>tool.name).sort(),['app_connection_set','desk_connection_info','desk_connections']);
+    assert.deepEqual(tools.map(tool=>tool.name).sort(),['app_connect','app_connection_set','desk_connection_info','desk_connections']);
     async function call(name:string,args:Record<string,unknown>={}){
       const result=await client.callTool({name,arguments:args});assert.notEqual(result.isError,true,JSON.stringify(result));
       return JSON.parse((result.content as {text:string}[])[0].text);
@@ -28,7 +28,7 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     assert.equal(denied.isError,true);assert.equal((await call('desk_connection_info')).endpoint,'tcp://127.0.0.1:44318');
     assert.equal((await call('app_connection_set',{uri:'tcp://127.0.0.1:44319'})).endpoint,'tcp://127.0.0.1:44319');
     const info=await call('desk_connection_info');
-    assert.equal(info.endpoint,'tcp://127.0.0.1:44319');assert.equal(info.connected,false);assert.equal(info.connectionSupported,false);
+    assert.equal(info.endpoint,'tcp://127.0.0.1:44319');assert.equal(info.connected,false);assert.equal(info.connectionSupported,true);
     assert.deepEqual((await call('desk_connections')).desks,[]);
     assert.deepEqual(await readdir(home),[],'Connection settings must not create local configuration or authentication files');
     let memoryKb:number|undefined;

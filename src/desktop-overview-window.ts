@@ -1,3 +1,4 @@
+import {watchStyle} from "./desktop-preferences";watchStyle();
 import {installOverviewPan,type OverviewCenter} from './overview-pan';
 import {native} from './desktop-host';
 import {createIcon} from './icons';

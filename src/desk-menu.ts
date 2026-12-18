@@ -69,11 +69,59 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
       finally { select.disabled = false; panel.querySelector<HTMLSelectElement>('#ui-language')?.focus(); }
     };
   }
-  const plainLabelKeys = {"plain-ivory": "menu:plainIvory", "plain-blue": "menu:plainBlue", "plain-green": "menu:plainGreen", "plain-pink": "menu:plainPink", "plain-purple": "menu:plainPurple"} as const;
-  function appearance() {
+  function appearance(){
     heading(t('menu:appearanceTitle'));panel.classList.add('desk-appearance');
+    sync=renderDeskAppearance(panel,desk,change,preview,changeGrid,changeFonts);
+  }
+  function about(){
+    heading(t('menu:aboutTitle'));panel.classList.add('desk-about');
+    renderAbout(panel);
+  }
+  function showPanels(){
+    if(!desktop)return;heading(t('desktop:showPanels'));
+    for(const entry of desktop.panels()){
+      const item=action(entry.label,()=>{item.disabled=true;void entry.show().then(()=>{if(panel.matches(':popover-open'))showPanels();}).catch(error=>{item.disabled=false;desktop.report(error);});});
+      item.dataset.showPanel=entry.id;item.disabled=!entry.hidden;
+    }
+  }
+  function rootMenu() {
+    heading(t('menu:title')); page = 'root';panel.classList.toggle('desktop-menu-root',!!desktop);
+    if(desktop)action(t('desktop:showPanels'),showPanels).id='desktop-show-panels';
+    if(desktop)action(t('desktop:aiManagement'),()=>{panel.hidePopover();desktop.aiManagement();}).id='desktop-ai-management';
+    action(t('menu:appearance'), appearance); action(t('menu:languageAction'), languageSettings); action(t('menu:about'), about);
+    // Keep the experimental entry for internal verification, outside the visible menu.
+    if (bhPreview) action(t('menu:bhPreview'), () => { panel.hidePopover(); bhPreview(); }).hidden = true;
+  }
+  button.onclick = () => {
+    panel.classList.remove('desktop-menu-root');
+    if (panel.matches(':popover-open')) { panel.hidePopover(); return; }
+    rootMenu(); panel.showPopover();
+  };
+  document.addEventListener(languageChangeEvent, () => {
+    button.title = t('menu:title'); button.setAttribute('aria-label', t('menu:title'));
+    if (!panel.matches(':popover-open')) return;
+    if (page === 'language') languageSettings();
+    else if (page === 'root') rootMenu();
+  });
+  panel.addEventListener('beforetoggle', event => {
+    if ((event as ToggleEvent).newState === 'closed') preview();
+  });
+  panel.addEventListener('toggle', () => {
+    const open = panel.matches(':popover-open');
+    button.setAttribute('aria-expanded', String(open));
+    if (!open) preview();
+  });
+  return { bindDesk(next: Desk) { desk=next; }, refresh: () => sync() };
+}
+
+  const plainLabelKeys = {"plain-ivory": "menu:plainIvory", "plain-blue": "menu:plainBlue", "plain-green": "menu:plainGreen", "plain-pink": "menu:plainPink", "plain-purple": "menu:plainPurple"} as const;
+
+export function renderDeskAppearance(panel:HTMLElement,desk:Pick<Desk,'settingsSnapshot'>,
+ change:(patch:Partial<Settings['background']>)=>void,preview:(patch?:Partial<Settings['background']>)=>void,
+ changeGrid?:(patch:Partial<Settings['grid']>)=>void,changeFonts?:(patch:Partial<DeskFonts>)=>void){
+    let group="look";
     const label = (text: string, control: HTMLElement) => {
-      const node = document.createElement('label'); node.className = 'desk-menu-field';
+      const node = document.createElement('label'); node.className = 'desk-menu-field'; node.dataset.group=group;
       const caption = document.createElement('span'); caption.textContent = text; node.append(caption, control); panel.append(node);return node;
     };
     const wallpaper = document.createElement('select'); wallpaper.setAttribute('aria-label', t('menu:wallpaper'));
@@ -103,7 +151,7 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     brightness.oninput = () => { brightnessOutput.value = brightness.value + '%'; preview({ underlayBrightness: Number(brightness.value) / 100 }); };
     brightness.onchange = () => change({ underlayBrightness: Number(brightness.value) / 100 });
     label(t('menu:brightness'), brightnessRow).classList.add('desk-menu-inline-field');
-    const note = document.createElement('p'); note.className = 'desk-menu-note'; note.textContent = t('menu:opacityNote'); panel.append(note);
+    const note = document.createElement('p'); note.className = 'desk-menu-note'; note.textContent = t('menu:opacityNote'); note.dataset.group="look";panel.append(note);
     const colors: { key: 'selectionColor' | 'pointingColor'; input: HTMLInputElement; auto: HTMLInputElement }[] = [];
     for (const [key, title] of [['selectionColor', t('menu:selectionFrame')], ['pointingColor', t('menu:pointingFrame')]] as const) {
       const row = document.createElement('div'); row.className = 'desk-menu-colors';
@@ -114,6 +162,7 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
       const autoLabel = document.createElement('label'); autoLabel.append(auto, t('menu:matchWallpaper'));
       row.append(input, autoLabel); label(title, row).classList.add('desk-menu-frame-color'); colors.push({ key, input, auto });
     }
+    group="grid";
     const axes=document.createElement('input');axes.type='checkbox';axes.setAttribute('aria-label',t('menu:showAxes'));
     axes.onchange=()=>change({originAxes:axes.checked});
     const axesLabel=document.createElement('label');axesLabel.append(axes,t('menu:show'));
@@ -137,6 +186,7 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     const divisionPicker=addPresetPalette(divisions,['1','2','3','4'],t('menu:snapInterval'));divisionPicker.wrapper.classList.add('line-style-picker');panel.append(divisionPicker.popup);
     for(const button of divisionPicker.choices.querySelectorAll<HTMLButtonElement>('button'))button.textContent=button.dataset.value+':1';
     divisions.onchange=()=>changeGrid?.({snapDivisions:Number(divisions.value)});
+    group="fonts";
     const bodyFont = document.createElement('select'); bodyFont.id = 'card-body-font';
     bodyFont.setAttribute('aria-label', t('menu:cardFont'));
     for (const [value, key] of [['sans', 'fontSans'], ['serif', 'fontSerif'], ['monospace', 'fontMono']] as const) {
@@ -161,14 +211,15 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
       };
       label(t(`menu:${title}`), input); fontInputs.set(key, input);
     }
-    const fontNote = document.createElement('p'); fontNote.className = 'desk-menu-note'; fontNote.textContent = t('menu:fontNote'); panel.append(fontNote);
+    const fontNote = document.createElement('p'); fontNote.className = 'desk-menu-note'; fontNote.textContent = t('menu:fontNote'); fontNote.dataset.group="fonts";panel.append(fontNote);
     const fontSample = document.createElement('div'); fontSample.id = 'card-font-sample'; fontSample.className = 'markdown-text';
     const sampleText = document.createElement('p'); sampleText.textContent = t('menu:fontSample');
     const sampleCode = document.createElement('code'); sampleCode.textContent = 'const value = 123;';
-    fontSample.append(sampleText, sampleCode); panel.append(fontSample);
+    fontSample.append(sampleText, sampleCode); fontSample.dataset.group="fonts";panel.append(fontSample);
     const initialFocus=document.createElement('output');initialFocus.id='initial-focus-id';
+    group="look";
     label(t('menu:initialFocus'),initialFocus).classList.add('desk-menu-inline-field');
-    sync = () => {
+    const sync = () => {
       const settings=desk.settingsSnapshot(),bg = settings.background, resolved = frameColors(bg);
       const fonts = settings.fonts ?? deskFontsSchema.parse({});
       bodyFont.value = fonts.body;
@@ -191,11 +242,10 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
       }
     };
     sync();
-    const saved = document.createElement('p'); saved.className = 'desk-menu-note'; saved.textContent = t('menu:savedNote'); panel.append(saved);
-  }
-  function about() {
-    heading(t('menu:aboutTitle'));
-    panel.classList.add('desk-about');
+    const saved = document.createElement('p'); saved.className = 'desk-menu-note'; saved.textContent = t('menu:savedNote'); saved.dataset.group="look";panel.append(saved);
+      return sync;
+}
+export function renderAbout(panel:HTMLElement){
     const artwork=document.createElement('img');artwork.className='about-desk-artwork';artwork.src=`data:image/svg+xml;base64,${btoa(deskArtwork)}`;
     artwork.alt=t('menu:artworkAlt');artwork.width=230;artwork.height=158;
     const text = document.createElement('h3');text.className='about-app-name';
@@ -242,39 +292,3 @@ export function createDeskMenu(header: HTMLElement, desk: Desk, change: (patch: 
     all.append(allLink);links.append(licenseHeading,licenseList,all);
     panel.append(artwork,text,description,credits,projectLinks,projectLicense,links);
   }
-  function showPanels(){
-    if(!desktop)return;heading(t('desktop:showPanels'));
-    for(const entry of desktop.panels()){
-      const item=action(entry.label,()=>{item.disabled=true;void entry.show().then(()=>{if(panel.matches(':popover-open'))showPanels();}).catch(error=>{item.disabled=false;desktop.report(error);});});
-      item.dataset.showPanel=entry.id;item.disabled=!entry.hidden;
-    }
-  }
-  function rootMenu() {
-    heading(t('menu:title')); page = 'root';panel.classList.toggle('desktop-menu-root',!!desktop);
-    if(desktop)action(t('desktop:showPanels'),showPanels).id='desktop-show-panels';
-    if(desktop)action(t('desktop:aiManagement'),()=>{panel.hidePopover();desktop.aiManagement();}).id='desktop-ai-management';
-    action(t('menu:appearance'), appearance); action(t('menu:languageAction'), languageSettings); action(t('menu:about'), about);
-    // Keep the experimental entry for internal verification, outside the visible menu.
-    if (bhPreview) action(t('menu:bhPreview'), () => { panel.hidePopover(); bhPreview(); }).hidden = true;
-  }
-  button.onclick = () => {
-    panel.classList.remove('desktop-menu-root');
-    if (panel.matches(':popover-open')) { panel.hidePopover(); return; }
-    rootMenu(); panel.showPopover();
-  };
-  document.addEventListener(languageChangeEvent, () => {
-    button.title = t('menu:title'); button.setAttribute('aria-label', t('menu:title'));
-    if (!panel.matches(':popover-open')) return;
-    if (page === 'language') languageSettings();
-    else if (page === 'root') rootMenu();
-  });
-  panel.addEventListener('beforetoggle', event => {
-    if ((event as ToggleEvent).newState === 'closed') preview();
-  });
-  panel.addEventListener('toggle', () => {
-    const open = panel.matches(':popover-open');
-    button.setAttribute('aria-expanded', String(open));
-    if (!open) preview();
-  });
-  return { bindDesk(next: Desk) { desk=next; }, refresh: () => sync() };
-}

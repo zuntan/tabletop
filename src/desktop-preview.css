@@ -12,3 +12,6 @@ footer{display:flex;align-items:center;flex:none;gap:8px;padding:2px 6px;min-hei
 #preview-controls{display:flex;align-items:center;flex:none;gap:2px;}
 #preview-zoom{flex:none;width:42px;font-size:11px;font-variant-numeric:tabular-nums;text-align:center;}
 #preview-actual{width:40px;font-size:11px;}
+:root[data-theme=dark]{background:#121922;color:#e2e8f0;color-scheme:dark}
+:root[data-theme=dark] :is(footer,button){background:#202936;border-color:#475569}
+:root[data-theme=dark] button:hover{background:#334155}

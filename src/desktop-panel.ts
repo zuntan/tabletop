@@ -1,3 +1,5 @@
+import {watchStyle} from "./desktop-preferences";watchStyle();
+import {linkOptions} from './desktop-menu';
 import {createPanelTabs} from './panel-tabs';
 import type {DesktopPanel} from './desktop-docks';
 import {objectFilterIncludes,readObjectFilter,writeObjectFilter} from './object-filter';
@@ -138,6 +140,7 @@ function initializeTools(view:ControlDesk){
  createColorControls(element('#property-colors-placeholder'),()=>{});
  const tone=createToneControls(view,element('#authoring-tools'),element('#property-colors-placeholder'),operations);
  for(const button of nav.querySelectorAll<HTMLButtonElement>('[data-add]'))button.onclick=()=>submit({kind:'create',type:(button.dataset.add==='arrow'?'line':button.dataset.add) as DeskObject['type'],...(button.dataset.add==='arrow'?{extra:{endMarker:'arrow' as const}}:{})});
+ linkOptions(element('[data-add=link]'),path=>submit({kind:'deskLink',path}),report);
  createShapePicker(element('[data-add=rect]'),type=>submit({kind:'create',type}));
  element('[data-add=roundedRect]').remove();element('[data-add=ellipse]').remove();
  element<HTMLButtonElement>('#selection-mode').onclick=()=>tool('selection-mode');

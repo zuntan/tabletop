@@ -34,5 +34,5 @@ export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Prom
   options.ready();
 }
 
-export const openDesktopAiManagement=async(language:string)=>native().core.invoke('desktop_modal_open',{language});
-export const onDesktopModalClosed=async(callback:()=>void)=>native().event.listen('desktop-modal-closed',callback);
+export const openDesktopDialog=(title:string,data:unknown)=>native().core.invoke('desktop_modal_open',{language:document.documentElement.lang,title,data});
+export const onDesktopModalClosed=async(callback:(value:unknown)=>void)=>native().event.listen('desktop-modal-closed',event=>callback(event.payload));

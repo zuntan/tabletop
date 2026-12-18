@@ -1,3 +1,9 @@
+import {desktopAgents,type Agent} from './desktop-agents';
+import {preferences,appearanceOperations,visual,watchStyle} from './desktop-preferences';
+import {bindPopup,linkOptions,recentItems,tr,type Item} from './desktop-menu';
+import {pickDesktopFile} from './desktop-files';
+import {isUiLanguage,setUiLanguage} from './i18n';
+import {settingsSchema} from './settings';
 import {textPrefix} from './text-prefix';
 import {readObjectFilter,writeObjectFilter,objectFilterIncludes} from './object-filter';
 import {createPropertyDecorations} from './property-decorations';
@@ -56,7 +62,7 @@ import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './rule
 import {drawRuler} from './ruler-drawing';
 import {pagesMode,desktopMode} from './runtime-mode';
 import {createFileHost} from './file-host';
-import {desktopPasteContent,startDesktopHost,openDesktopAiManagement,onDesktopModalClosed} from './desktop-host';
+import {desktopPasteContent,startDesktopHost,openDesktopDialog,onDesktopModalClosed} from './desktop-host';
 import './desktop-mode.css';
 import './pages-mode.css';
 import {createOriginGuides} from './origin-guides';
@@ -164,7 +170,7 @@ import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
 
 function newDeskSettings(){
-  const settings=initialSettings();settings.fonts=readFontDefaults();settings.series[0].name=t('creation:digits');
+  const settings=initialSettings();if(desktopMode)Object.assign(settings,preferences().defaults);else settings.fonts=readFontDefaults();settings.series[0].name=t('creation:digits');
   try{Object.assign(settings.defaults,formatDefaults(readFormatMemory(localStorage.getItem(formatStorageKey)).current));}catch{/* Local defaults are optional. */}
   return settings;
 }
@@ -461,7 +467,7 @@ const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.sto
   createFileHost({base:()=>desk.filePath??document.baseURI,validatePath:(path,sessionId)=>{if(sessions.all().some(session=>session.desk.sessionId!==sessionId&&session.desk.filePath===path))throw Error(t('files:alreadyOpenPath'));},browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
   () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,prepareDocument:target=>{if(nativeComposition){notify(t('desktop:finishComposition'),true);return false;}if(target!==desk&&propertyEditor.isEditing()){notify(t('files:desktopSwitchBusy'),true);return false;}return propertyEditor.commitPending();},preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
-createUiThemeButton($('header'));
+if(!desktopMode)createUiThemeButton($('header'));else watchStyle();
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
   attempt(() => execute([{ kind: 'background_update', patch }]));
@@ -482,10 +488,8 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
     execute([{ kind: 'fonts_update', patch }]);
     saveFontDefaults(desk.settingsSnapshot().fonts!);
   });
-},desktopMode?{panels:()=>[...(desktopDocks?.visibility().map(({id,hidden})=>({id,hidden,label:t(`desktop:${id}`),show:()=>desktopDocks!.show(id)}))??[]),...(desktopOverview?[{id:'overview',hidden:desktopOverview.hidden(),label:t('desktop:overview'),show:()=>desktopOverview!.show()}]:[])],report:error=>notify(uiErrorMessage(error),true),aiManagement:()=>{
-  if(!desktopModalReady||!canSwitchDesk())return;desktopModal=true;
-  void openDesktopAiManagement(document.documentElement.lang).catch(error=>{desktopModal=false;notify(uiErrorMessage(error),true);});
-}}:undefined);
+});
+let agents:ReturnType<typeof desktopAgents>|undefined;
 let objectFilterState=readObjectFilter(app);
 function objectListIncludes(object:DeskObject){return objectFilterIncludes(object,renderedScene,objectFilterState);}
 
@@ -774,6 +778,7 @@ function renderDecorations(ids:string[]){
   floating?.refresh();
 }
 function render(rebuild = true) {
+  agents?.refresh();
   const families = fontFamilies(desk.settingsSnapshot().fonts);
   app.style.setProperty('--card-font-family', families.body);
   app.style.setProperty('--card-code-font-family', families.code);
@@ -1744,6 +1749,76 @@ async function closeDesk(id:string){
   }
   sessions.remove(id);deskTabs?.refresh();
 }
+function desktopError(error:unknown){notify(uiErrorMessage(error),true);}
+type DialogKind='desk'|'app'|'about'|'ai'|'approval';
+let pendingDialog:{kind:DialogKind;code?:string;id:string}|undefined;
+async function showDialog(kind:DialogKind,agent?:Agent){
+ if(!desktopModalReady||!canSwitchDesk())return false;
+ const title={desk:tr('机の設定','Desk settings'),app:tr('アプリの設定','App settings'),about:t('menu:aboutTitle'),ai:t('desktop:aiManagement'),approval:tr('AIからの接続要求','AI connection request')}[kind];
+ desktopModal=true;pendingDialog={kind,code:agent?.code,id:desk.documentGeneration};
+ try{
+   await openDesktopDialog(title,{kind,...agent,...(kind==='app'&&agents?.offline()?{offline:true}:{}),settings:kind==='desk'?desk.settingsSnapshot():undefined,agents:kind==='ai'?agents?.list():undefined});
+   return true;
+ }catch(error){desktopModal=false;pendingDialog=undefined;desktopError(error);return false;}
+}
+async function dialogClosed(value:unknown){
+ const request=pendingDialog;pendingDialog=undefined;desktopModal=false;
+ if(!request)return;
+ const data=value as {online?:boolean;language?:unknown;settings?:unknown;allow?:boolean;disconnect?:string}|null;
+ if(request.kind==='approval')await native().core.invoke('agent_reply',{code:request.code,decision:data?.allow?'allow':'reject'});
+ if(request.kind==='ai'&&data?.disconnect)await native().core.invoke('agent_disconnect',{code:data.disconnect});
+ if(request.kind==='app'){
+   visual(preferences());if(data?.online)agents?.ready();if(isUiLanguage(data?.language))await setUiLanguage(data.language);
+   agents?.refresh();
+ }
+ if(request.kind==='desk'&&data?.settings&&request.id===desk.documentGeneration){
+   const changes=appearanceOperations(desk.settingsSnapshot(),settingsSchema.parse(data.settings));
+   if(changes.length)execute(changes);
+ }
+ render(false);floating?.refresh();
+}
+async function placeDeskLink(path?:string){
+ const target=desk.documentGeneration;
+ const result=path??(await pickDesktopFile('open',desk.filePath??'',t('files:linkLocation'),true))?.path;
+ if(result&&target===desk.documentGeneration&&canSwitchDesk(true))deskFiles.addReference(result,result.split(/[\\/]/).pop()!);
+}
+function installNativeMenus(ai:HTMLButtonElement){
+ const file=$<HTMLButtonElement>('#file-menu'),menu=$<HTMLButtonElement>('#desk-menu');
+ const action=(id:string,text:string)=>({text,action:()=>document.getElementById(id)!.click()});
+ bindPopup(file,()=>{
+  const recent=recentItems(deskFiles.history,false,path=>{
+    const existing=sessions.all().find(s=>s.desk.filePath===path);
+    if(existing){if(bindSession(existing.desk.sessionId))deskFiles.history.record(path,existing.desk.summary().name);return;}
+    return deskFiles.open(path);
+  });
+  return [{text:t('files:newDesk'),action:addDesk},action('load-desk',t('files:loadNormal')+'…'),
+   {text:t('files:recent'),enabled:!!recent.length,items:recent.length?[...recent,null,{text:tr('履歴を消去','Clear history'),action:()=>deskFiles.history.clear()}]:[]},null,
+   action('save-desk',t('files:saveNormal')),action('save-desk-as',t('files:saveAs')+'…'),null,
+   action('open-desk-pdf',t('files:openPdf')),action('open-desk-png',t('files:openPng'))];
+ },desktopError);
+ bindPopup(menu,()=>{
+  const panels:Item[]=desktopDocks!.visibility().map(({id,hidden})=>({text:t(`desktop:${id}`),checked:!hidden,action:async()=>{
+   if(!canSwitchDesk())return;
+   if(hidden)return desktopDocks!.show(id);
+   const detached=floating!.has(id);
+   if(detached)await floating!.dock(id,desktopDocks!.edge(id));
+   desktopDocks!.hide(id,detached);
+  }}));
+  panels.push({text:t('desktop:overview'),checked:!desktopOverview!.hidden(),action:()=>desktopOverview!.hidden()?desktopOverview!.show():desktopOverview!.hide()});
+  return [{text:tr('パネル','Panels'),items:panels},null,
+   {text:tr('机の設定…','Desk settings…'),action:()=>showDialog('desk')},
+   {text:tr('アプリの設定…','App settings…'),action:()=>showDialog('app')},
+   {text:t('desktop:aiManagement')+'…',action:()=>showDialog('ai')},null,
+   {text:t('menu:aboutTitle')+'…',action:()=>showDialog('about')}];
+ },desktopError);
+ linkOptions($('[data-add=link]'),placeDeskLink,desktopError);
+ agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,desktopError);
+ agents.refresh();bindPopup(ai,agents.items,desktopError);
+ void agents.start(agent=>showDialog('approval',agent),code=>{
+  if(pendingDialog?.code===code)void native().core.invoke('agent_expired',{code}).catch(desktopError);
+ }).catch(desktopError);
+}
+
 if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
 
 if(desktopMode){
@@ -1752,7 +1827,7 @@ if(desktopMode){
   document.addEventListener('compositionstart',()=>{nativeComposition++;},true);
   document.addEventListener('compositionend',()=>{nativeComposition=Math.max(0,nativeComposition-1);floating?.refresh();},true);
   window.addEventListener('blur',()=>{const active=document.activeElement;if(!nativeComposition&&(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active.closest('#properties,#series-panel,#authoring-tools'))active.blur();});
-  void onDesktopModalClosed(()=>{desktopModal=false;floating?.refresh();}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
+  void onDesktopModalClosed(value=>{void dialogClosed(value).catch(desktopError);}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
   floating=createDesktopFloating({
     stamp:()=>({session:desk.sessionId,epoch:sessionEpoch,generation:desk.documentGeneration,revision:desk.revision,selection:JSON.stringify(desk.selected().slice().sort())}),
     ready:()=>canSwitchDesk(true),
@@ -1774,7 +1849,7 @@ if(desktopMode){
   void floating.start().catch(error=>notify(uiErrorMessage(error),true));
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
   const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
-  const ai=document.createElement('span');ai.id='desktop-ai';ai.className='badge';uiText(ai,'desktop:aiDisconnected');$('#connection').before(ai);$('#connection').hidden=true;
+  const ai=document.createElement('button');ai.id='desktop-ai';ai.className='badge';$('#connection').before(ai);$('#connection').hidden=true;installNativeMenus(ai);
   $('#empty small').hidden=true;
   $('#desk-tabs').append($('.toolbar-view'));
 }
@@ -1808,6 +1883,7 @@ async function applyFloatingAction(action:PanelAction,panel:DesktopPanel){
   if(panel!=='tools')throw Error('Unexpected panel action');
   const files=action.files.map(file=>new File([new Uint8Array(dataBytes(file.data)).buffer],file.name,{type:file.type}));await addFiles(files);return;
  }
+ if(action.kind==='deskLink'){if(panel!=='tools')throw Error('Unexpected panel action');return placeDeskLink(action.path);}
  if(action.kind==='tool'){
   if(action.name==='selection-mode'){lineInput.finish();textSelection.exit();stopCamera();render(false);return;}
   if(action.name==='line-continuous'||action.name==='line-free'){lineInput.start(action.name==='line-free'?'free':'continuous');await native().core.invoke('desktop_focus_main');return;}

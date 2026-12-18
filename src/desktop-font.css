@@ -1,0 +1,4 @@
+:root[data-ui-font] :is(#app>header,nav,aside,.desktop-dock-edge,#desk-tabs,footer,.hint,#modal,#floating-panel-body,#preview-controls,#preview-status,dialog,[popover]) {
+ font-family:var(--desktop-ui-font);
+}
+:root[data-ui-font] :is(button,select,input):not(#workspace *) {font-family:var(--desktop-ui-font)}

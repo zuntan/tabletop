@@ -1,10 +1,14 @@
 {
   "identifier": "ai-management-modal",
-  "description": "Local modal close only. No editor lifecycle privileges.",
+  "description": "Settings and connection dialogs. No editor lifecycle privileges.",
   "windows": [
     "ai-management"
   ],
   "permissions": [
-    "allow-desktop-modal-close"
+    "allow-desktop-modal-close",
+    "allow-desktop-modal-data",
+    "allow-agent-listen",
+    "allow-desktop-modal-finish",
+    "allow-desktop-modal-preview", "allow-desktop-open-url", "core:event:allow-listen","core:event:allow-unlisten"
   ]
 }

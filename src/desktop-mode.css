@@ -40,7 +40,7 @@ html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-head
 html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-item { display:flex;align-items:center;min-height:36px;margin:0;padding:7px 9px;font-size:12px;background:transparent;color:inherit;border-color:transparent; }
 html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-item:hover { background:var(--ui-input,#eff6ff);border-color:var(--ui-border,#cbd5e1); }
 html[data-app-mode="desktop"] #app { grid-template-rows:32px minmax(0,1fr) 40px auto; }
-html[data-app-mode="desktop"] #app main { display:grid;grid-template-areas:"top top top" "left workspace right" "bottom bottom bottom";grid-template-columns:var(--desktop-left,0px) minmax(0,1fr) var(--desktop-right,296px);grid-template-rows:auto minmax(0,1fr) auto; }
+html[data-app-mode="desktop"] #app main { height:auto;min-height:0;display:grid;grid-template-areas:"top top top" "left workspace right" "bottom bottom bottom";grid-template-columns:var(--desktop-left,0px) minmax(0,1fr) var(--desktop-right,296px);grid-template-rows:auto minmax(0,1fr) auto; }
 .desktop-dock-edge { display:flex;min-width:0;min-height:0;background:var(--ui-panel,#fff); }
 .desktop-dock-edge[hidden],.desktop-dock-panel[hidden] { display:none; }
 .desktop-dock-top { grid-area:top; }
@@ -148,3 +148,7 @@ html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-ed
 
 /* Keep the active file visible independently of transient operation messages. */
 html[data-app-mode="desktop"] #desk-file-status { flex:0 1 auto;max-width:40%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:10px;border-left:1px solid var(--ui-border,#e2e8f0); }
+.desktop-link-group{display:inline-flex;align-items:stretch;flex:none}
+.desktop-link-group button[data-add=link]{border-radius:6px 0 0 6px!important}
+.desktop-link-group #desk-link-options{width:16px;min-width:16px;padding:0;border-radius:0 6px 6px 0;border-left:0}
+#desktop-ai{max-width:22ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}

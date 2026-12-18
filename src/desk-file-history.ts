@@ -11,5 +11,6 @@ export class DeskFileHistory{
   list(){this.refresh();return structuredClone(this.entries);}
   private persist(){try{this.storage?.setItem(key,JSON.stringify(this.entries));}catch{this.sessionOnly=true;}}
   record(path:string,name:string){this.refresh();this.entries=[{path,name,usedAt:new Date().toISOString()},...this.entries.filter(e=>e.path!==path)].slice(0,30);this.persist();}
+  clear(){this.entries=[];this.persist();}
   remove(path:string){this.refresh();this.entries=this.entries.filter(e=>e.path!==path);this.persist();}
 }

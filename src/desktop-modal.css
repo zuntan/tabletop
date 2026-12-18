@@ -1,5 +1,35 @@
-body { padding:16px;background:var(--ui-panel,#fff); }
-#modal { display:block;min-height:0;height:auto; }
-#modal h1 { margin:0 0 16px;font-size:18px; }
-#modal p { font-size:14px;line-height:1.7; }
-#modal button { float:right; }
+body{margin:0;color:var(--ui-text,#243247);background:var(--ui-panel,white);font-size:14px}
+#modal{height:100dvh;display:flex;flex-direction:column;min-height:0}
+#modal [hidden]{display:none!important}
+#modal #desk-menu-panel{position:static;flex:1;min-height:0;width:auto;max-width:none;max-height:none;margin:0;border:none;border-radius:0;box-shadow:none;padding:14px 24px;overflow:auto}
+#tabs,#actions,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#tabs:not(:empty){padding:12px 18px 0;border-bottom:1px solid var(--ui-border,#dbe3ef)}
+#tabs button{border:none;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:inherit;padding:10px 8px}
+#tabs [aria-pressed=true]{border-color:#4285e8;font-weight:650}
+#actions{justify-content:flex-end;border-top:1px solid var(--ui-border,#dbe3ef);padding:12px 18px}
+#actions button{min-width:84px}
+#actions span{color:#c24128;max-width:80%;overflow-wrap:anywhere}
+#actions #reset,.row strong{margin-right:auto}
+#modal .primary{background:#205fc3;color:white;border-color:#205fc3}
+#modal p{line-height:1.6}
+#modal dialog{border:1px solid var(--ui-border,#dde4ef);border-radius:12px;box-shadow:0 12px 36px #0003;color:inherit;background:var(--ui-panel,white)}
+#modal dialog::backdrop{background:#0f172a44}
+#modal .row{justify-content:flex-end}
+#modal [data-group=general] label{display:grid;gap:8px;font-weight:600;margin:16px 0 8px}
+#modal [data-group=general] input{padding:8px;border-radius:6px;border:1px solid var(--ui-border,#cbd5e1)}
+#modal [data-group=general] p{color:var(--ui-muted,#52657c);font-size:13px}
+#modal .approval,#edition{text-align:center}
+#code{font:bold 38px monospace;letter-spacing:6px;margin:16px auto;color:#4186e0}
+#modal .about-credits{display:grid;grid-template-columns:1fr 2fr;gap:5px 14px;padding:15px}
+#modal .about-credits dt{text-align:right;font-size:13px}
+#modal .about-project-links{display:flex;gap:22px;align-items:center;justify-content:center}
+#modal .about-app-name a{text-decoration:none;color:inherit}
+#edition{font-size:12px;color:var(--ui-muted,#64748b);margin:-4px auto 12px}
+#modal pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#modal #card-font-sample p{font-family:var(--card-font-family)}
+#modal #card-font-sample code{font-family:var(--card-code-font-family)}
+:root[data-theme=dark] #modal :is(input,button:not(.primary)){color:var(--ui-text);background:var(--ui-input);border-color:var(--ui-border)}
+:root[data-theme=dark] #modal #tabs button[aria-pressed=true]{border-bottom-color:#60a5fa}
+#modal #actions span:empty{display:none}
+#modal .desk-menu-inline-field{min-width:0}
+#modal #desk-menu-panel input[type=number]{padding:6px;border-radius:6px;border:1px solid var(--ui-border,#cbd5e1)}

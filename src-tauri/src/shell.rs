@@ -2,6 +2,49 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 
+#[derive(Default)]
+struct Dialog(std::sync::Mutex<(Value, Value)>);
+#[tauri::command]
+fn desktop_modal_data(window: tauri::WebviewWindow) -> Result<Value, String> {
+    if window.label() != "ai-management" {
+        return Err("Invalid dialog".into());
+    }
+    let value = window.state::<Dialog>().0.lock().unwrap().0.clone();
+    Ok(value)
+}
+#[tauri::command]
+fn desktop_modal_preview(window: tauri::WebviewWindow, value: Value) -> Result<(), String> {
+    if window.label() != "ai-management" {
+        return Err("Invalid dialog".into());
+    }
+    window
+        .emit("desktop-preview-style", value)
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn desktop_modal_finish(window: tauri::WebviewWindow, value: Value) -> Result<(), String> {
+    if window.label() != "ai-management" {
+        return Err("Invalid dialog".into());
+    }
+    window.state::<Dialog>().0.lock().unwrap().1 = value;
+    window.close().map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn agent_expired(window: tauri::WebviewWindow, code: String) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Invalid window".into());
+    }
+    let current = window.state::<Dialog>().0.lock().unwrap().0.clone();
+    if current["kind"] == "approval" && current["code"] == code {
+        if let Some(child) = window.get_webview_window("ai-management") {
+            child.close().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+pub fn app_settings(w: &tauri::WebviewWindow) -> bool {
+    w.label() == "ai-management" && w.state::<Dialog>().0.lock().unwrap().0["kind"] == "app"
+}
 struct EditorReady(AtomicBool);
 #[cfg(target_os = "macos")]
 pub(crate) fn editor_ready(app: &tauri::AppHandle) -> bool {
@@ -26,6 +69,8 @@ async fn desktop_modal_open(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
     language: String,
+    data: Value,
+    title: String,
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Unexpected window".into());
@@ -35,6 +80,13 @@ async fn desktop_modal_open(
         return Err("A modal window is already open".into());
     }
     let language = if language == "ja" { "ja" } else { "en" };
+    let size = match data["kind"].as_str() {
+        Some("approval") => (480., 310.),
+        Some("ai") => (540., 440.),
+        Some("about") => (540., 590.),
+        _ => (600., 650.),
+    };
+    *app.state::<Dialog>().0.lock().unwrap() = (data, Value::Null);
     let result = (|| -> Result<(), String> {
         // Parent ownership is not sufficient for modality on every platform.
         for (_, peer) in app.webview_windows() {
@@ -45,16 +97,28 @@ async fn desktop_modal_open(
             "ai-management",
             tauri::WebviewUrl::App(format!("modal.html?language={language}").into()),
         )
-        .title(if language == "ja" {
-            "AI接続管理"
-        } else {
-            "AI connections"
-        })
-        .inner_size(480.0, 240.0)
+        .title(title)
+        .visible(false)
+        .inner_size(size.0, size.1)
         .min_inner_size(360.0, 200.0)
         .parent(&window)
         .map_err(|e| e.to_string())?
         .build()
+        .and_then(|child| {
+            if let (Ok(pos), Ok(outer), Ok(inner)) = (
+                window.outer_position(),
+                window.outer_size(),
+                child.outer_size(),
+            ) {
+                let _ = child.set_position(tauri::PhysicalPosition::new(
+                    pos.x + (outer.width as i32 - inner.width as i32) / 2,
+                    pos.y + (outer.height as i32 - inner.height as i32) / 2,
+                ));
+            }
+            child.show()?;
+            let _ = child.set_focus();
+            Ok(())
+        })
         .map_err(|e| e.to_string())?;
         Ok(())
     })();
@@ -73,7 +137,9 @@ fn restore_modal(app: &tauri::AppHandle) {
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.set_focus();
     }
-    let _ = app.emit_to("main", "desktop-modal-closed", ());
+    let _ = app.emit("desktop-preview-style", Value::Null);
+    let (_, value) = std::mem::take(&mut *app.state::<Dialog>().0.lock().unwrap());
+    let _ = app.emit_to("main", "desktop-modal-closed", value);
 }
 #[tauri::command]
 fn desktop_modal_close(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -100,6 +166,11 @@ pub fn run() {
     tauri::Builder::default()
         .manage(crate::panels::Panels::default())
         .manage(crate::preview::Previews::default())
+        .manage(Dialog::default())
+        .manage(crate::agents::Agents::default())
+        .manage(crate::popup::Popups::default())
+        .manage(crate::popup::Probe::default())
+        .on_menu_event(crate::popup::selected)
         .manage(EditorReady(AtomicBool::new(false)))
         .manage(NativeModal(AtomicBool::new(false)))
         .manage(crate::message_box::MessageBoxes::default())
@@ -111,6 +182,16 @@ pub fn run() {
             crate::preview::desktop_preview_external,
             crate::preview::desktop_preview_close,
             crate::external::desktop_open_url,
+            crate::agents::agent_listen,
+            crate::agents::agent_reply,
+            crate::agents::agent_disconnect,
+            crate::agents::agent_list_reply,
+            agent_expired,
+            crate::popup::desktop_popup,
+            crate::popup::desktop_popup_probe,
+            desktop_modal_data,
+            desktop_modal_finish,
+            desktop_modal_preview,
             desktop_ready,
             desktop_close,
             desktop_modal_open,
@@ -141,6 +222,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                crate::popup::remove(window);
+            }
             crate::panels::window_event(window, event);
             crate::preview::window_event(window, event);
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {

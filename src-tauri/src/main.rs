@@ -23,6 +23,10 @@ mod panels;
 mod preview;
 #[cfg(feature = "desktop")]
 mod shell;
+#[cfg(feature="desktop")]
+mod popup;
+#[cfg(feature="desktop")]
+mod agents;
 
 fn main() {
     if let Err(error) = run() {

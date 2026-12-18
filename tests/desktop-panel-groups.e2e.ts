@@ -1,3 +1,4 @@
+import {chooseNative} from './native-menu';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
 import {writeFile} from 'node:fs/promises';import {setTimeout as delay} from 'node:timers/promises';
@@ -42,12 +43,7 @@ test('panel groups combine as compact tabs and detach without changing the docum
   assert.equal(await js("return document.querySelector('#desktop-panels');"),null,'Standalone panel manager is removed');
   const visibilityRevision=await js("return document.querySelector('#revision').textContent;");
   async function restorePanel(id:string){
-    await click('#desk-menu');await click('#desktop-show-panels');
-    assert.equal(await js("return document.querySelectorAll('[data-show-panel]').length;"),5,'Tools and map are included in Show panels');
-    assert.equal(await js("return document.querySelector('[data-show-panel='+arguments[0]+']').disabled;",[id]),false);
-    await click(`[data-show-panel=${id}]`);
-    await until(`return document.querySelector('[data-show-panel=${id}]').disabled;`);
-    await js("document.querySelector('#desk-menu-panel').hidePopover();return true;");
+    await chooseNative(js,'#desk-menu',0,['tools','inspector','alignment','search'].indexOf(id));
   }
   for(const id of ['tools','inspector','alignment','search']){
     if(id==='tools'){await click('#desktop-tools-placement');await click('[data-tool-placement=hide]');}

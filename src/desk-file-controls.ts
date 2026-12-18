@@ -198,6 +198,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     finally { loading=false;load.disabled = false; }
   });
   return {
+    history,addReference,
     async saveForClose(target:Desk){if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return null;normalBusy=true;try{return await saveNormal(false,target);}catch(error){report(t('files:saveFailed',{error:uiErrorMessage(error)}),true);return null;}finally{normalBusy=false;}},
     bindDesk(next: Desk) { desk=next; },
     open:loadPath,
