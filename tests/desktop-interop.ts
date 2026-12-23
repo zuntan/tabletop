@@ -34,7 +34,13 @@ export async function verifyDesktopInterop(home:string,path:string,client:Client
     let matched=0;
     for(const tool of (await client.listTools()).tools){
       if(!tools.has(tool.name))continue;
-      assert.deepEqual(schema(tool),tools.get(tool.name),tool.name);matched++;
+      const browserSchema=tools.get(tool.name)!;
+      if(tool.name==='desk_pdf'){
+        // Desktop may also return an embedded PDF without touching the app filesystem.
+        assert.ok(browserSchema.required.includes('path'));
+        browserSchema.required=browserSchema.required.filter(field=>field!=='path');
+      }
+      assert.deepEqual(schema(tool),browserSchema,tool.name);matched++;
     }
     assert.equal(matched,39);
     for(const topic of ['wireloom','mermaid-imitation','card-splitting','rulers','wayfinder','colors']){

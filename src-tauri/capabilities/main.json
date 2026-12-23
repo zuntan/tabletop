@@ -33,6 +33,7 @@
     "allow-agent-editor-reply",
     "allow-agent-take",
     "allow-agent-check",
+    "allow-agent-transfer",
     "allow-agent-expired",
     "allow-desktop-popup-probe"
   ]

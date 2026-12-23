@@ -87,7 +87,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
     try{
       const {code,generation,request,lan}=await api.core.invoke<Assignment>('agent_take',{id});
       const {deskId,...operation}=request;
-      const opening=operation.method==='open';
+      const opening=operation.method==='open'||operation.method==='import';
       const target=opening?sessions.active:sessions.all().find(({desk})=>desk.documentGeneration===generation&&desk.deskId===deskId);
       if(!target||!agents.has(code)||(!opening&&owners.get(generation)!==code))throw Error('Desk assignment changed');
       if(fileBusy||!canAssign())throw Error('Tabletop is busy. No change was made.');
@@ -101,7 +101,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
           }else response={result:desktopTheme()};
           break;
         }
-        case 'open':case 'load':case 'save':case 'asset_read':case 'asset_import':case 'pdf':case 'raster':{
+        case 'open':case 'import':case 'export':case 'load':case 'save':case 'asset_read':case 'asset_import':case 'pdf':case 'raster':{
           if(target!==sessions.active)throw Error('Target desk is not active');
           const {revision,documentGeneration,filePath}=target.desk;
           const check=async()=>{
@@ -112,7 +112,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
           };
           fileBusy=true;
           try{
-            response={result:await runFileCommand(operation,sessions,hooks,check,lan)};
+            response={result:await runFileCommand(operation,sessions,hooks,check,lan,id)};
             if((opening||operation.method==='load')&&agents.has(code)){
               if(!opening)owners.delete(generation);
               owners.set(current(),code);

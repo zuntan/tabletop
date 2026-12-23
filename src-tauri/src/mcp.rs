@@ -1,9 +1,14 @@
 #[path = "mcp_help.rs"]
 mod manual;
-use crate::connection_target::{self, Channel};
+use crate::{
+    connection_target::{self, Channel},
+    file_common::CHUNK,
+    mcp_transfer::{Input, Output, Transfer},
+};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use rmcp::{
     handler::server::wrapper::Parameters,
-    model::{CallToolResult, ContentBlock},
+    model::{CallToolResult, ContentBlock, ResourceContents},
     schemars, tool, tool_handler, tool_router, ErrorData, ServerHandler, ServiceExt,
 };
 use serde::{Deserialize, Serialize};
@@ -187,7 +192,37 @@ desk_input!(Load {confirm:bool, expected_session_id:String, expected_revision:u6
 desk_input!(AssetRead {id:String}, export_file:bool);
 desk_input!(AssetImport {id:String,source:Source}, mode:String,x:f64,y:f64,width:f64,height:f64,as_prop:bool,title:String,url:String,snap:String,actor:String,expected_revision:u64);
 desk_input!(Raster {}, scale:f64,ids:Vec<String>,bounds:Bounds,expected_revision:u64);
-desk_input!(Pdf {path:String}, overwrite:bool,expected_revision:u64);
+desk_input!(Pdf {}, path:String, overwrite:bool,expected_revision:u64);
+desk_input!(Export {}, expected_revision:u64);
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Import {
+    byte_length: u64,
+}
+
+// The public MCP arguments and on-wire commands deliberately use different
+// types: the path and overwrite permission never go to the app.
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ImportFile {
+    /// Absolute .tabletop source path on the MCP host.
+    path: String,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ExportFile {
+    desk_id: String,
+    /// Absolute .tabletop destination path on the MCP host.
+    path: String,
+    overwrite: Option<bool>,
+    expected_revision: Option<u64>,
+}
+enum Action {
+    Call(Command),
+    Import(ImportFile),
+    Export(ExportFile),
+}
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 enum Source {
@@ -215,11 +250,11 @@ macro_rules! desk_tools {
     ($($variant:ident($input:ident) => $name:ident, $description:literal;)+) => {
         #[derive(Deserialize, Serialize)]
         #[serde(tag = "method", rename_all = "snake_case")]
-        pub(crate) enum Command { Open(Open), $($variant($input),)+ }
+        pub(crate) enum Command { Open(Open), Import(Import), Export(Export), $($variant($input),)+ }
         #[cfg(feature="desktop")]
         impl Command {
             pub fn desk_id(&self)->Option<&str> {
-                match self { Self::Open(_)=>None, $(Self::$variant(v)=>Some(&v.desk_id),)+ }
+                match self { Self::Open(_) | Self::Import(_)=>None, Self::Export(file)=>Some(&file.desk_id), $(Self::$variant(v)=>Some(&v.desk_id),)+ }
             }
         }
         #[tool_router(router = desk_router)]
@@ -234,12 +269,12 @@ macro_rules! desk_tools {
     }
 }
 desk_tools! {
-    Save(Save) => desk_save, "Save active assigned desk on the application host. Specify one .tabletop path or simple filename. Overwrite requires path and explicit overwrite=true.";
-    Load(Load) => desk_load, "Replace active assigned desk with a .tabletop path or filename on the application host. Requires explicit user confirmation, confirm=true and current expectedSessionId and expectedRevision. Use desk_open for a new tab.";
-    AssetRead(AssetRead) => desk_asset_read, "Read embedded image or SVG, including rendered diagrams and QR. exportFile also saves a local copy on the app host.";
-    AssetImport(AssetImport) => desk_asset_import, "Add or replace an image, max 10 MB. source is exactly one of {path: absolute app-host path under TABLETOP_ASSET_ROOT (default temp)}, {svg: source}, {dataUrl: base64 image}. mode add (default) or replace. asProp requires SVG.";
-    Raster(Raster) => desk_raster, "Return PNG and app-host temp path. Specify ids or world bounds, or point to one text card. scale 0.1 to 3.";
-    Pdf(Pdf) => desk_pdf, "Export the active assigned desk to a PDF path on the application host. Overwrite only with explicit permission.";
+    Save(Save) => desk_save, "Local only. Save active assigned desk on the application host. For an MCP-side copy use desk_export. Specify one .tabletop path or simple filename. Overwrite requires path and explicit overwrite=true.";
+    Load(Load) => desk_load, "Local only. Replace active assigned desk with a .tabletop path or filename on the application host. Requires explicit user confirmation, confirm=true and current expectedSessionId and expectedRevision. Use desk_open for a new tab.";
+    AssetRead(AssetRead) => desk_asset_read, "Read embedded image or SVG, including rendered diagrams and QR. exportFile also saves a local copy on the app host (local connections only).";
+    AssetImport(AssetImport) => desk_asset_import, "Add or replace an image, max 10 MB. source is exactly one of {path: local only, absolute app-host path under TABLETOP_ASSET_ROOT (default temp)}, {svg: source}, {dataUrl: base64 image}. mode add (default) or replace. asProp requires SVG.";
+    Raster(Raster) => desk_raster, "Return PNG. Only loopback listeners also write a temp file on the app host. Specify ids or world bounds, or point to one text card. scale 0.1 to 3.";
+    Pdf(Pdf) => desk_pdf, "Omit path for PDF bytes as an embedded resource without saving. A path writes on the application host (local only). Overwrite only with explicit permission.";
     Summary(Target) => desk_summary, "Read assigned desk summary, revision, object counts and Undo availability.";
     List(Target) => desk_list, "List object metadata from back to front without embedded media.";
     Get(ObjectId) => desk_get, "Read one object by ID, including geometry and applicable source data.";
@@ -268,12 +303,20 @@ desk_tools! {
     TextListGet(ListGet) => desk_text_list_get, "Read one search list (1–3) or all three with statuses and active list.";
     TextListSet(ListSet) => desk_text_list_set, "Prefer an unused list (1–3). set replaces the list with title and up to 200 ranges from desk_text_list_read (UTF-16, end exclusive). clear takes no title or items.";
 }
-#[cfg(feature = "desktop")]
 impl Command {
+    pub fn is_transfer(&self) -> bool {
+        matches!(
+            self,
+            Self::Import(_) | Self::Export(_) | Self::Pdf(Pdf { path: None, .. })
+        )
+    }
+    #[cfg(feature = "desktop")]
     pub fn allowed_on_lan(&self) -> bool {
         use Command::*;
         match self {
-            Save(_) | Load(_) | Pdf(_) => false,
+            Save(_) | Load(_) => false,
+            Pdf(input) => input.path.is_none(),
+            Import(_) | Export(_) => true,
             Open(input) => input.path.is_none(),
             AssetRead(input) => !input.export_file.unwrap_or_default(),
             AssetImport(input) => !matches!(input.source, Source::Path { .. }),
@@ -296,69 +339,157 @@ pub(crate) async fn read_command(stream: &mut Channel) -> io::Result<Command> {
     Ok(serde_json::from_slice(&data)?)
 }
 impl Session {
-    async fn call(&mut self, command: Command) -> Result<Value, String> {
-        // A pending stream only accepts status probes. Do not send an edit
-        // until approval has been observed, or consume the pending session.
+    async fn call(&mut self, action: Action) -> Result<(Value, Option<Vec<u8>>), String> {
         if self.pending && self.info(None).await["state"] != "connected" {
             return Err("Approval required. Check desk_connection_info.".into());
         }
+        if self.stream.is_none() {
+            return Err("Connect to Tabletop and obtain approval first.".into());
+        }
+        let mut path = None;
+        let (command, mut transfer) = match action {
+            Action::Import(file) => {
+                let input = Input::open(&file.path)?;
+                path = Some(file.path);
+                (
+                    Command::Import(Import {
+                        byte_length: input.size(),
+                    }),
+                    Some(Transfer::Import(input)),
+                )
+            }
+            Action::Export(file) => {
+                let output = Output::create(&file.path, file.overwrite.unwrap_or(false))?;
+                path = Some(file.path);
+                (
+                    Command::Export(Export {
+                        desk_id: file.desk_id,
+                        expected_revision: file.expected_revision,
+                    }),
+                    Some(Transfer::Export(output)),
+                )
+            }
+            Action::Call(command) => {
+                let transfer = if matches!(command, Command::Pdf(Pdf { path: None, .. })) {
+                    Some(Transfer::Pdf(vec![]))
+                } else {
+                    None
+                };
+                (command, transfer)
+            }
+        };
         let data = serde_json::to_vec(&command).map_err(|e| e.to_string())?;
         if data.len() > MAX_COMMAND {
             return Err("Request exceeds 16 MiB".into());
         }
         // Never restore a stream after cancellation or a partial response.
-        let mut stream = self
-            .stream
-            .take()
-            .ok_or("Connect to Tabletop and obtain approval first.")?;
+        let mut stream = self.stream.take().ok_or("Connection closed")?;
         let exchange = async {
             stream.write_u8(1).await?;
             stream.write_u32(data.len() as u32).await?;
             stream.write_all(&data).await?;
             stream.flush().await?;
-            let mut line = String::new();
-            BufReader::new((&mut stream).take(MAX_COMMAND as u64))
-                .read_line(&mut line)
-                .await?;
-            if !line.ends_with('\n') {
-                return Err(io::ErrorKind::InvalidData.into());
+            // Keep the same reader across the JSON header and its binary body.
+            // Pulls can only refer to a file the caller explicitly selected.
+            let mut reader = BufReader::new(&mut stream);
+            loop {
+                let mut line = String::new();
+                (&mut reader)
+                    .take(MAX_COMMAND as u64)
+                    .read_line(&mut line)
+                    .await?;
+                if !line.ends_with('\n') {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                let header: Value = serde_json::from_str(&line)?;
+                if let Some(count) = header.get("pull").or_else(|| header.get("push")) {
+                    let n = count
+                        .as_u64()
+                        .filter(|n| (1..=CHUNK as u64).contains(n))
+                        .ok_or(io::ErrorKind::InvalidData)? as usize;
+                    let file = transfer.as_mut().ok_or(io::ErrorKind::InvalidData)?;
+                    if header.get("pull").is_some() {
+                        let bytes = file.pull(n)?;
+                        reader.get_mut().write_all(&bytes).await?;
+                        reader.get_mut().flush().await?;
+                    } else {
+                        let mut bytes = vec![0; n];
+                        reader.read_exact(&mut bytes).await?;
+                        file.push(&bytes)?;
+                    }
+                } else {
+                    return Ok::<Value, io::Error>(header);
+                }
             }
-            Ok::<Value, io::Error>(serde_json::from_str(&line)?)
         };
-        let answer = timeout(Duration::from_secs(140), exchange)
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .ok_or("Connection lost. Outcome unknown. Check the desk before retrying.")?;
+        let mut answer = timeout(
+            Duration::from_secs(if command.is_transfer() { 310 } else { 140 }),
+            exchange,
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("Connection lost. Outcome unknown. Check the desk before retrying.")?;
         self.stream = Some(stream);
         if let Some(e) = answer["error"].as_str() {
             return Err(e.into());
         }
-        answer
-            .get("result")
-            .cloned()
-            .ok_or_else(|| "Invalid response. Check the desk before retrying.".into())
+        let mut result = answer
+            .get_mut("result")
+            .map(Value::take)
+            .ok_or("Invalid response. Check the desk before retrying.")?;
+        if let Some(file) = transfer.as_mut() {
+            file.finish(
+                result["byteLength"]
+                    .as_u64()
+                    .ok_or("Missing transfer length")?,
+            )?;
+        }
+        if let Some(path) = path {
+            result["path"] = Value::String(path);
+        }
+        Ok((
+            result,
+            match transfer {
+                Some(Transfer::Pdf(bytes)) => Some(bytes),
+                _ => None,
+            },
+        ))
     }
 }
 impl DesktopMcp {
     async fn request(&self, command: Command) -> Result<CallToolResult, ErrorData> {
-        let image = matches!(command, Command::Raster(_) | Command::AssetRead(_));
+        self.execute_action(Action::Call(command)).await
+    }
+    async fn execute_action(&self, action: Action) -> Result<CallToolResult, ErrorData> {
+        let image = matches!(
+            action,
+            Action::Call(Command::Raster(_) | Command::AssetRead(_))
+        );
         let result = match self.state.try_lock() {
-            Ok(mut session) => session.call(command).await,
+            Ok(mut session) => session.call(action).await,
             Err(_) => Err("Tabletop connection busy. No request sent.".into()),
         };
         Ok(match result {
-            Ok(mut data) if image => {
-                let content = data.as_object_mut().and_then(|v| v.remove("imageBase64"));
-                let mut blocks = vec![ContentBlock::text(data.to_string())];
-                if let (Some(Value::String(encoded)), Some(mime)) =
-                    (content, data["mimeType"].as_str())
-                {
-                    blocks.push(ContentBlock::image(encoded, mime.to_owned()));
+            Ok((mut data, pdf)) => {
+                let mut blocks = Vec::new();
+                if image {
+                    if let (Some(Value::String(encoded)), Some(mime)) = (
+                        data.as_object_mut().and_then(|v| v.remove("imageBase64")),
+                        data["mimeType"].as_str(),
+                    ) {
+                        blocks.push(ContentBlock::image(encoded, mime.to_owned()));
+                    }
                 }
+                if let Some(bytes) = pdf {
+                    let resource =
+                        ResourceContents::blob(STANDARD.encode(bytes), "tabletop-pdf:///desk.pdf")
+                            .with_mime_type("application/pdf");
+                    blocks.push(ContentBlock::resource(resource));
+                }
+                blocks.insert(0, ContentBlock::text(data.to_string()));
                 CallToolResult::success(blocks)
             }
-            Ok(data) => CallToolResult::success(vec![ContentBlock::text(data.to_string())]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
         })
     }
@@ -444,7 +575,25 @@ impl DesktopMcp {
 #[tool_router(router = connection_router)]
 impl DesktopMcp {
     #[tool(
-        description = "Open a new active tab assigned to this approved connection. Omit path for a blank desk, or supply a .tabletop path on the application host. Never replaces another tab."
+        description = "Send a .tabletop file from the MCP host to a new active, unsaved tab assigned to this approved connection. The application receives only the data. Available locally and via LAN. Never replaces a tab."
+    )]
+    async fn desk_import(
+        &self,
+        Parameters(file): Parameters<ImportFile>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.execute_action(Action::Import(file)).await
+    }
+    #[tool(
+        description = "Save a copy of the active assigned desk as a .tabletop file on the MCP host. Does not change the app's saved state or path. Prefer expectedRevision. Set overwrite=true only with explicit permission."
+    )]
+    async fn desk_export(
+        &self,
+        Parameters(file): Parameters<ExportFile>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.execute_action(Action::Export(file)).await
+    }
+    #[tool(
+        description = "Open a new active tab assigned to this approved connection. Omit path for a blank desk, or supply a .tabletop path on the application host (local only). For a file on the MCP side use desk_import. Never replaces another tab."
     )]
     async fn desk_open(
         &self,
@@ -558,6 +707,8 @@ mod tests {
             json!({"method":"asset_import","deskId":"A","id":"i","source":{"path":"p"}}),
             json!({"method":"asset_import","deskId":"A","id":"i","source":{"dataUrl":"abc","path":"p"}}),
             json!({"method":"open","lan":false}),
+            json!({"method":"export","deskId":"A","path":"bad.tabletop"}),
+            json!({"method":"import","byteLength":1,"path":"bad.tabletop"}),
         ] {
             assert!(!accepts(denied.clone()), "{denied}");
         }
@@ -566,6 +717,9 @@ mod tests {
             json!({"method":"asset_import","deskId":"A","id":"i","source":{"svg":"<svg/>"}}),
             json!({"method":"asset_read","deskId":"A","id":"i"}),
             json!({"method":"raster","deskId":"A"}),
+            json!({"method":"pdf","deskId":"A"}),
+            json!({"method":"import","byteLength":42}),
+            json!({"method":"export","deskId":"A"}),
         ] {
             assert!(accepts(allowed.clone()), "{allowed}");
         }

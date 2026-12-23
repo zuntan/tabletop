@@ -1816,7 +1816,8 @@ async function installNativeMenus(ai:HTMLButtonElement){
      const id=next.sessionId;
      sessions.add(next);
      if(!bindSession(id)){sessions.remove(id);throw Error('Tabletop is busy');}
-     if(next.filePath){deskFiles.record(next.filePath);fitView([]);}
+     if(next.filePath)deskFiles.record(next.filePath);
+     if(next.filePath||next.hasUnsavedChanges())fitView([]);
    },
    saved(){
      deskTabs?.refresh();refreshFileStatus();

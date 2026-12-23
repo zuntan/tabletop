@@ -21,6 +21,7 @@ fn main() {
             "agent_editor_reply",
             "agent_take",
             "agent_check",
+            "agent_transfer",
             "agent_expired",
             "desktop_popup_probe",
             "desktop_config",

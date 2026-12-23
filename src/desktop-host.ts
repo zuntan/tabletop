@@ -14,7 +14,7 @@ export async function desktopPasteContent(eventContent:ClipboardContent):Promise
   }
 }
 type NativeApi={
-  core:{invoke<T>(command:string,args?:Record<string,unknown>):Promise<T>};
+  core:{invoke<T>(command:string,args?:Record<string,unknown>|Uint8Array,options?:{headers:Record<string,string>}):Promise<T>};
   event:{listen<T>(event:string,callback:(event:{payload:T})=>void):Promise<()=>void>};
 };
 export function native():NativeApi{

@@ -1,6 +1,10 @@
 // A live, approved TCP stream is the capability. The display code alone can
 // never recover a session. No approval, agent identity or grant is persisted.
-use crate::{connection_target::Channel, shell::NativeModal};
+use crate::{
+    connection_target::Channel,
+    file_common::{CHUNK, MAX},
+    shell::NativeModal,
+};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -30,6 +34,7 @@ struct State {
     commands: HashMap<u32, (String, Value)>,
     executing: HashMap<u32, String>,
     reads: HashMap<u32, oneshot::Sender<Value>>,
+    transfers: HashMap<u32, mpsc::Sender<Chunk>>,
 }
 fn main_only(w: &WebviewWindow) -> Result<(), String> {
     if w.label() == "main" {
@@ -219,16 +224,106 @@ pub fn agent_check(window: WebviewWindow, id: u32) -> Result<(), String> {
     }
     Ok(())
 }
+// At most one frame in flight per approved operation. No archive is buffered
+// in the app's Rust process and no transfer is addressable after editor() exits.
+enum Part {
+    Pull(usize),
+    Push(Vec<u8>),
+}
+struct Chunk {
+    offset: u64,
+    part: Part,
+    reply: oneshot::Sender<Vec<u8>>,
+}
+
+#[tauri::command]
+pub async fn agent_transfer(
+    window: WebviewWindow,
+    request: tauri::ipc::Request<'_>,
+) -> Result<tauri::ipc::Response, String> {
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|s| s.to_str().ok())
+            .and_then(|s| s.parse::<u32>().ok())
+            .ok_or("Invalid transfer metadata")
+    };
+    let id = header("tabletop-id")?;
+    agent_check(window.clone(), id)?;
+    let offset = u64::from(header("tabletop-offset")?);
+    let part = match request.body() {
+        tauri::ipc::InvokeBody::Raw(data) if (1..=CHUNK).contains(&data.len()) => {
+            Part::Push(data.clone())
+        }
+        tauri::ipc::InvokeBody::Json(_) => {
+            let n = header("tabletop-pull")? as usize;
+            if !(1..=CHUNK).contains(&n) {
+                return Err("Invalid chunk length".into());
+            }
+            Part::Pull(n)
+        }
+        _ => return Err("Invalid binary transfer".into()),
+    };
+    let (reply, rx) = oneshot::channel();
+    {
+        let state = window.state::<Agents>();
+        let s = state.0.lock().unwrap();
+        s.transfers
+            .get(&id)
+            .ok_or("Inactive transfer")?
+            .try_send(Chunk {
+                offset,
+                part,
+                reply,
+            })
+            .map_err(|_| "Transfer busy")?;
+    }
+    let bytes = rx.await.map_err(|_| "File transfer interrupted")?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+async fn relay(stream: &mut Channel, offset: &mut u64, chunk: Chunk) -> io::Result<()> {
+    let n = match &chunk.part {
+        Part::Pull(n) => *n,
+        Part::Push(data) => data.len(),
+    };
+    if chunk.offset != *offset || *offset + n as u64 > MAX {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let reply = match chunk.part {
+        Part::Pull(n) => {
+            send(stream, json!({"pull":n})).await?;
+            let mut bytes = vec![0; n];
+            stream.read_exact(&mut bytes).await?;
+            bytes
+        }
+        Part::Push(data) => {
+            send(stream, json!({"push":n})).await?;
+            stream.write_all(&data).await?;
+            stream.flush().await?;
+            Vec::new()
+        }
+    };
+    *offset += n as u64;
+    chunk
+        .reply
+        .send(reply)
+        .map_err(|_| io::ErrorKind::BrokenPipe.into())
+}
+
 async fn editor(
     app: &AppHandle,
     code: &str,
     body: Option<Value>,
+    transfer: bool,
     stream: &mut Channel,
     stopped: &mut oneshot::Receiver<()>,
 ) -> io::Result<Value> {
     let state = app.state::<Agents>();
-    let (tx, rx) = oneshot::channel();
+    let (tx, mut rx) = oneshot::channel();
     let is_command = body.is_some();
+    let (sender, mut chunks) = mpsc::channel(1);
     let id = {
         let mut s = state.0.lock().unwrap();
         if !s.active.contains_key(code) {
@@ -237,6 +332,9 @@ async fn editor(
         s.serial = s.serial.checked_add(1).ok_or(io::ErrorKind::InvalidData)?;
         let id = s.serial;
         s.reads.insert(id, tx);
+        if transfer {
+            s.transfers.insert(id, sender);
+        }
         if let Some(body) = body {
             s.commands.insert(id, (code.to_owned(), body));
         }
@@ -247,18 +345,38 @@ async fn editor(
     } else {
         "agent-list"
     };
-    let result=async{
-        app.emit_to("main",event,json!({"id":id,"code":code})).map_err(io::Error::other)?;
-        tokio::select!{
-            biased;
-            _=stopped=>Err(io::ErrorKind::NotConnected.into()),
-            _=stream.read_u8()=>Err(io::ErrorKind::InvalidData.into()),
-            response=timeout(Duration::from_secs(if is_command {120}else{3}),rx)=>response?.map_err(io::Error::other),
+    let wait = async {
+        app.emit_to("main", event, json!({"id":id,"code":code}))
+            .map_err(io::Error::other)?;
+        let mut offset = 0;
+        loop {
+            tokio::select! {
+                biased;
+                _=stream.read_u8()=>return Err(io::ErrorKind::InvalidData.into()),
+                chunk=chunks.recv(),if transfer=>{
+                    let part=chunk.ok_or(io::ErrorKind::BrokenPipe)?;
+                    timeout(Duration::from_secs(30),relay(stream,&mut offset,part)).await??;
+                }
+                response=&mut rx=>return response.map_err(io::Error::other),
+            }
         }
-    }.await;
+    };
+    let seconds = if transfer {
+        300
+    } else if is_command {
+        120
+    } else {
+        3
+    };
+    let result = tokio::select! {
+        biased;
+        _=stopped=>Err(io::ErrorKind::NotConnected.into()),
+        response=timeout(Duration::from_secs(seconds),wait)=>response.unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into())),
+    };
     let mut s = state.0.lock().unwrap();
     s.commands.remove(&id);
     s.executing.remove(&id);
+    s.transfers.remove(&id);
     s.reads.remove(&id);
     if !s.active.contains_key(code) {
         return Err(io::ErrorKind::NotConnected.into());
@@ -402,15 +520,15 @@ async fn session(
                 continue;
             }
             // Always obtain a fresh assignment, never reuse a previous list.
-            let mut desks=editor(&app,&code,None,&mut stream,&mut stopped).await?;
+            let mut desks=editor(&app,&code,None,false,&mut stream,&mut stopped).await?;
             let reply=if let Some(command)=command {
                 let generation=match command.desk_id(){
                     Some(id)=>assigned(&desks,id),
-                    None=>Some(String::new()), // desk_open creates a tab, never addresses an existing one.
+                    None=>Some(String::new()), // Open and import always create a new tab.
                 };
                 if let Some(generation)=generation{
                     let body=json!({"code":code,"generation":generation,"lan":lan,"request":command});
-                    editor(&app,&code,Some(body),&mut stream,&mut stopped).await?
+                    editor(&app,&code,Some(body),command.is_transfer(),&mut stream,&mut stopped).await?
                 } else {json!({"error":"Desk not assigned to this connection"})}
             } else {
                 for entry in desks.as_array_mut().ok_or(io::ErrorKind::InvalidData)? {

@@ -20,7 +20,7 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     const tools=(await client.listTools()).tools;
     assert.deepEqual(tools.map(tool=>tool.name).sort(),[
       'app_connect','app_connection_set','desk_connection_info','desk_connections',
-      ...('stamp_patterns prop_list prop_get help ui_get ui_set open save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
+      ...('stamp_patterns prop_list prop_get help ui_get ui_set open import export save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
     ].sort());
     async function call(name:string,args:Record<string,unknown>={}){
       const result=await client.callTool({name,arguments:args});assert.notEqual(result.isError,true,JSON.stringify(result));

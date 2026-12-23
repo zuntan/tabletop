@@ -279,7 +279,7 @@ export class Desk {
     const { src, ...rest } = publishObject(object);
     return { ...rest, ...(src ? { asset: { source: src.startsWith('data:') ? 'embedded' : src, length: src.length } } : {}) };
   }
-  replaceDocument(input: unknown, actor = 'human') {
+  replaceDocument(input: unknown, actor = 'human', {unsaved=false}={}) {
     const document = z.object({ objects: z.array(objectSchema).max(MAX_OBJECTS), settings: settingsSchema }).strict().parse(input);
     if (new Set(document.objects.map(object => object.id)).size !== document.objects.length) throw new Error('Duplicate object ID');
     if (new Set(document.settings.series.map(series => series.id)).size !== document.settings.series.length) throw new Error('Duplicate series ID');
@@ -291,7 +291,7 @@ export class Desk {
     this.commit(after, before, 'batch', actor, targets, document.settings);
     this.documentGeneration=randomUuid();this.filePath=null;this.fileNameHint='';
     this.selection = []; this.aiPointing = []; this.pointer = null;
-    this.markSaved(this.revision);
+    if(unsaved)this.savedRevision=-1;else this.markSaved(this.revision);
     return this.summary();
   }
   /** Internal keyboard-preview commit. Only geometry updates may share immutable snapshots. */

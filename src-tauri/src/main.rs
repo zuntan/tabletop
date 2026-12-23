@@ -20,6 +20,8 @@ mod desktop_files;
 mod file_dialog;
 #[cfg(feature = "desktop")]
 mod external;
+mod file_common;
+mod mcp_transfer;
 mod mcp;
 #[cfg(feature = "desktop")]
 mod message_box;

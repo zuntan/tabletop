@@ -1,6 +1,7 @@
 import {Desk, type Request} from './model';
 import type {DeskSession,DeskSessions} from './desk-sessions';
 import {native} from './desktop-host';
+import {desktopTransfer} from './desktop-transfer';
 import {createDesktopFileHost} from './desktop-files';
 import {decodeDeskFile,encodeDeskFile} from './desk-file';
 import {assetMime} from './asset-format';
@@ -11,13 +12,15 @@ type AssetImport={method:'asset_import';id:string;source:{svg:string}|{dataUrl:s
   mode?:string;x?:number;y?:number;width?:number;height?:number;asProp?:boolean;title?:string;url?:string;
   expectedRevision?:number;actor?:string;snap?:'desk'|'exact'};
 export type FileCommand =
+  | {method:'import';byteLength:number}
+  | {method:'export';expectedRevision?:number}
   | {method:'open';path?:string|null}
   | ({method:'save';overwrite?:boolean}&Reference)
   | ({method:'load';confirm:boolean;expectedRevision:number;expectedSessionId:string;actor?:string}&Reference)
   | {method:'asset_read';id:string;exportFile?:boolean}
   | AssetImport
   | Extract<Request,{method:'raster'}>
-  | {method:'pdf';path:string;overwrite?:boolean;expectedRevision?:number};
+  | {method:'pdf';path?:string;overwrite?:boolean;expectedRevision?:number};
 
 export interface FileHooks {
   create():Desk;
@@ -67,10 +70,11 @@ async function importImage(op:AssetImport,desk:Desk,apply:(request:Request)=>Pro
 
 // Read and validate before creating a tab or replacing the live document.
 // Recheck after asynchronous work, including immediately before atomic rename.
-export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>,lan=false){
-  if(lan&&(op.method==='load'||op.method==='save'||op.method==='pdf'||
+export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>,lan:boolean,requestId:number){
+  if(lan&&(op.method==='load'||op.method==='save'||op.method==='pdf'&&op.path!==undefined||
     op.method==='open'&&op.path!=null||op.method==='asset_read'&&op.exportFile||
     op.method==='asset_import'&&'path' in op.source))throw Error('Application-host files are unavailable over LAN');
+  const transfer=desktopTransfer(requestId,check);
   const target=sessions.active,desk=target.desk,revision=desk.revision,sessionId=desk.sessionId,generation=desk.documentGeneration;
   const assertPath=(path:string)=>{
     if(sessions.all().some(s=>(s!==target||op.method==='open')&&s.desk.filePath===path))throw Error('File already open in another tab');
@@ -78,16 +82,35 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
   const host=createDesktopFileHost(()=>'',assertPath,check);
   const apply=async(request:Request)=>{await check();return hooks.execute(target,request);};
   switch(op.method){
+    case 'import': {
+      hooks.allowed('load_document');
+      const bytes=await transfer.receive(op.byteLength);
+      const {objects,settings,warnings}=await decodeDeskFile(bytes);
+      await check();
+      hooks.allowed('load_document');
+      const next=hooks.create();
+      next.replaceDocument({objects,settings},'agent-01',{unsaved:true});
+      hooks.show(next);
+      return {...next.summary(),byteLength:bytes.length,formatVersion:1,missingAssets:warnings,unsaved:true};
+    }
+    case 'export': {
+      hooks.allowed('file_snapshot');
+      if(op.expectedRevision!==undefined&&op.expectedRevision!==revision)throw Error('Revision conflict: refresh before exporting');
+      const bytes=await encodeDeskFile(desk);
+      await transfer.send(bytes);
+      return {...desk.summary(),byteLength:bytes.length,formatVersion:1};
+    }
     case 'open':
     case 'load': {
+      hooks.allowed('load_document');
       if(op.method==='load'){
         if(!op.confirm||op.expectedRevision!==revision||op.expectedSessionId!==sessionId)throw Error('Confirmation or session/revision mismatch');
-        hooks.allowed('load_document');
       }
       const path=op.method==='open'&&op.path==null?undefined:await reference({path:op.path??undefined,filename:op.method==='load'?op.filename:undefined});
       const file=path?await host({action:'load',path,sessionId}):undefined;
       const decoded=file?await decodeDeskFile(file.bytes):undefined;
       await check();
+      hooks.allowed('load_document');
       if(file)assertPath(file.path);
       const extras={path:file?.path,formatVersion:1,missingAssets:decoded?.warnings??[]};
       const document=decoded&&{objects:decoded.objects,settings:decoded.settings};
@@ -124,9 +147,14 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
       return imageResult(embedded(dataUrl),meta,!lan,check);
     }
     case 'pdf': {
-      const path=await reference({path:op.path},true);
+      if(op.path===undefined&&op.overwrite)throw Error('Overwrite requires an application-host PDF path');
+      const path=op.path===undefined?undefined:await reference({path:op.path},true);
       const {base64,...meta}=await apply({method:'pdf_export',expectedRevision:op.expectedRevision}) as {base64:string};
       const bytes=dataBytes(base64);
+      if(!path){
+        await transfer.send(bytes);
+        return {...meta,mimeType:'application/pdf',byteLength:bytes.length};
+      }
       const saved=await host({action:'save',pdf:true,path,sessionId,bytes,overwrite:op.overwrite??false});
       return {...meta,...saved,mimeType:'application/pdf'};
     }
