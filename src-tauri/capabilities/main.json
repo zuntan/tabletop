@@ -27,7 +27,8 @@
     "allow-agent-listen",
     "allow-agent-reply",
     "allow-agent-disconnect",
-    "allow-agent-list-reply",
+    "allow-agent-editor-reply",
+    "allow-agent-take",
     "allow-agent-expired",
     "allow-desktop-popup-probe"
   ]

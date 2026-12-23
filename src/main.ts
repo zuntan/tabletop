@@ -17,7 +17,8 @@ import {configureMediaViewer} from './media-viewer';
 import {installDesktopLinks} from './desktop-links';
 import {toolMarkup,sidebarMarkup} from './editor-markup';
 import {createDesktopDocks} from './desktop-docks';
-import {DeskSessions} from './desk-sessions';
+import {DeskSessions, type DeskSession} from './desk-sessions';
+import {executeDeskRequest, type RequestEditor} from './desk-request';
 import {createDeskTabs} from './desk-tabs';
 import {formatDefaults,formatStorageKey,readFormatMemory} from './format-style';
 import {createImageTrim} from './image-trim-editor';
@@ -81,7 +82,7 @@ import { BhDeletion, bhDeleteControls, DELETE_MODES, type DeleteMode } from './b
 import { choiceDialog, confirmAction, isConfirmDialogOpen, cancelConfirmDialog } from './confirm-dialog';
 import { openBhPreview } from './bh-preview';
 import { rasterPointedCard } from './part-raster';
-import { pointedMove, ObjectMoveAnimator } from './object-move-animation';
+import { ObjectMoveAnimator } from './object-move-animation';
 import { drawClip } from './clip-drawing';
 import { drawClipMembershipGuides } from './clip-membership';
 import { drawStickers } from './stickers';
@@ -98,7 +99,7 @@ import { calloutPath, drawCalloutLeader } from './text-callouts';
 import { isPinAttachmentTarget,attachmentOffset } from './pin-attachments';
 import { createDeskMenu } from './desk-menu';
 import './style.css';
-import { Desk, dispatch, objectSchema, type DeskObject, type Operation } from './model';
+import { Desk, objectSchema, type Request, type DeskObject, type Operation } from './model';
 import { anchorPoint, bounds, endpoints, isConnector, isShape } from './geometry';
 import { createColorControls } from './color-controls';
 import { buildJunctionRounding } from './junction-rounding';
@@ -1510,40 +1511,21 @@ const recovery = new BrowserConnection({
 });
 const deskToast=createDeskToast();
 const connectionPanel = connectionControls(app, () => recovery.requestHandoff(), message => notify(message, true));
-/** This editor session's request executor, shared by transport adapters.
- * Transport IDs, control events and wire replies stay outside this boundary.
- * View-dependent operations remain bound to this session's editor and canvas.
- */
-async function handleDeskRequest(message:{request:any;missingAssets?:unknown}):Promise<unknown>{
-  pendingRequests++;
-  try{return await executeDeskRequest(message);}finally{pendingRequests--;}
-}
-async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):Promise<unknown>{
-  if(message.request?.method==='file_snapshot'){
-    thinkingMode.assertAllowed('file_snapshot');
-    const revision=desk.revision,generation=desk.documentGeneration,sessionId=desk.sessionId,count=desk.summary().count;
-    const bytes=await encodeDeskFile(desk);
-    return {revision,generation,sessionId,count,archiveDataUrl:bytesDataUrl(bytes)};
-  }
-  if(message.request?.method==='load_document'&&message.request.document?.archiveDataUrl){
-    const decoded=await decodeDeskFile(dataBytes(message.request.document.archiveDataUrl));
-    message.request.document={objects:decoded.objects,settings:decoded.settings};
-    message.missingAssets=decoded.warnings;
-  }
-  if(message.request?.method==='clipboard_read')return partClipboard.export(message.request.token);
-  if (typeof message.request?.method === 'string') activityLed.pulse(message.request.method);
-  thinkingMode.assertAllowed(message.request?.method);
-  if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(message.request?.method))throw new Error('Human file operation in progress. No change was made.');
-  if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(message.request?.method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
-  if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method)) humanScroll.assertIdle();
-  if ((busy && message.request.method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read', 'text_list_get','raster','pdf_export'].includes(message.request.method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(message.request.method))) throw new Error('Human editing in progress. Retry after it completes.');
-  if (['fit', 'camera_move','wayfinder_start'].includes(message.request.method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
-  if (['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'point', 'load_document', 'fit', 'camera_move', 'wayfinder_start', 'ui_set'].includes(message.request.method)) objectAnimator.finish();
-  const beforeMove = message.request.method === 'execute' ? desk.snapshot() : null;
-  let animatedMove = false;
-  if (message.request.method === 'load_document') {cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');}
-  const beforeRevision=desk.revision;
-  let result = dispatch(desk, message.request, cameraControls, ids => measureDeskText(desk, ids, id => drawnNodes.get(id)), { get: () => ({ theme: getUiTheme() }), set: setUiTheme }, renderMermaid, scale => rasterPointedCard(desk, id => drawnNodes.get(id), scale),text=>renderQrCode(text,getUiLanguage()),{
+// This adapter owns the editor controls, shared across tabs in the desktop app.
+const requestEditor: RequestEditor = {
+  active: () => sessions.active,
+  prepare(method) {
+    if (typeof method === 'string') activityLed.pulse(method);
+    thinkingMode.assertAllowed(method);
+    if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(method))throw new Error('Human file operation in progress. No change was made.');
+    if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
+    if (['fit', 'camera_move','wayfinder_start'].includes(method)) humanScroll.assertIdle();
+    if ((busy && method!=='camera_get') || (lineInput.isActive() && !['camera_get','summary','context','list','get','state','selection','settings','changes','file_saved','asset_read','ui_get','text_measure','text_selection_read','text_list_read', 'text_list_get','raster','pdf_export'].includes(method)) || ((editor.isActive() || identityControls.isEditing()) && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document', 'text_select', 'text_list_set'].includes(method))) throw new Error('Human editing in progress. Retry after it completes.');
+    if (['fit', 'camera_move','wayfinder_start'].includes(method) && (gesture || editor.isActive() || identityControls.isEditing() || lineInput.isActive())) throw new Error('Human editing in progress. No camera change was made.');
+    if (['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'point', 'load_document', 'fit', 'camera_move', 'wayfinder_start', 'ui_set'].includes(method)) objectAnimator.finish();
+    if (method === 'load_document') {cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');}
+  },
+  bridges: [cameraControls, ids => measureDeskText(desk, ids, id => drawnNodes.get(id)), { get: () => ({ theme: getUiTheme() }), set: setUiTheme }, renderMermaid, scale => rasterPointedCard(desk, id => drawnNodes.get(id), scale),text=>renderQrCode(text,getUiLanguage()),{
     wireloom: renderWireloom,
     textSelection: aiTextSelection,
     textList: textListPanel,
@@ -1567,44 +1549,51 @@ async function executeDeskRequest(message:{request:any;missingAssets?:unknown}):
       const result=desk.execute({actor:input.actor,expectedRevision:input.expectedRevision,snap:'exact',operations});
       return{...result,frames:operations.map(op=>op.kind==='series_update'?{seriesId:op.id,...op.patch}:null)};
     },
-  });
-  if(desk.revision!==beforeRevision)cancelWayfinding('changed');
-  if (message.request.method === 'execute' && message.request.operations?.some((op: Operation) => op.kind === 'fonts_update')) {
-    saveFontDefaults(desk.settingsSnapshot().fonts!);
-  }
-  if (['camera_move', 'wireloom_render', 'mermaid_render', 'qr_render', 'raster', 'pdf_export'].includes(message.request.method)) result = await result;
-  if (message.request.method === 'fit') {
-    const ids = desk.pointed();
-    await fitView(ids, { durationMs: message.request.durationMs });
-    result = { ids, scope: ids.length ? 'selection' : 'all', camera: { ...camera } };
-  }
-  let flight:ReturnType<typeof pointedMove>=null;
-  try { if (beforeMove && message.request.actor !== 'human' && !document.hidden && !reducedMotion.matches) {
-    flight = pointedMove(beforeMove, desk.snapshot(), desk.pointed(), message.request.operations, message.request.durationMs);
-    if (flight) {
-      cameraAnimator.cancel('Object movement started');
-      canvas.dataset.objectMoving = 'true';
-      const status = await objectAnimator.run(flight, drawMoveFrame, () => { delete canvas.dataset.objectMoving; render(); });
-      animatedMove = true;
-      result = { ...(result as Record<string, unknown>), animation: { status, durationMs: flight.durationMs, ids: flight.ids } };
-    }
-  }
-  }catch(error){
-    delete canvas.dataset.objectMoving;animatedMove=false;
-    if(flight)result={...(result as Record<string,unknown>),animation:{status:'interrupted',durationMs:flight.durationMs,ids:flight.ids}};
-    notify(uiErrorMessage(error),true);
-  }
-  if(message.request.method==='load_document'&&message.missingAssets)result={...(result as object),missingAssets:message.missingAssets};
-  // A view/history refresh failure must not turn an already committed edit
-  // into a protocol failure that the caller might replay.
-  try{
+  }],
+  changed: () => cancelWayfinding('changed'),
+  saveFonts: () => saveFontDefaults(desk.settingsSnapshot().fonts!),
+  fit: (ids, durationMs) => fitView(ids, {durationMs}),
+  canAnimate: () => !document.hidden && !reducedMotion.matches,
+  async animate(flight) {
+    cameraAnimator.cancel('Object movement started');
+    canvas.dataset.objectMoving = 'true';
+    try {
+      return await objectAnimator.run(flight, drawMoveFrame, () => { delete canvas.dataset.objectMoving; render(); });
+    } finally { delete canvas.dataset.objectMoving; }
+  },
+  refresh(request, animatedMove) {
     // Read-only requests must not rebuild iframes or steal form edits.
-    if (message.request.method === 'point') drawSelection();
-    if (!animatedMove && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document'].includes(message.request.method)) render();
-    if (message.request.method === 'load_document') { bhDeletion.stop();partClipboard.clear(); if(desk.filePath)deskFiles.record(desk.filePath);fitView(desk.selected()); }
-    if(message.request.method==='file_saved'&&desk.filePath&&(!message.request.expectedGeneration||message.request.expectedGeneration===desk.documentGeneration))deskFiles.record(desk.filePath);
-  }catch(error){notify(uiErrorMessage(error),true);}
-  return result;
+    if (request.method === 'point') drawSelection();
+    if (!animatedMove && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document'].includes(request.method)) render();
+    if (request.method === 'load_document') { bhDeletion.stop();partClipboard.clear(); if(desk.filePath)deskFiles.record(desk.filePath);fitView(desk.selected()); }
+    if(request.method==='file_saved'&&desk.filePath&&(!request.expectedGeneration||request.expectedGeneration===desk.documentGeneration))deskFiles.record(desk.filePath);
+  },
+  report: error => notify(uiErrorMessage(error), true),
+};
+
+// Keep tab switching blocked while decoding archives or awaiting presentation.
+async function handleDeskRequest(target: DeskSession, request: Request | {method:'clipboard_read'; token:string}): Promise<unknown> {
+  pendingRequests++;
+  try {
+    if (target !== sessions.active) throw Error('Target desk is not active');
+    if (request.method === 'clipboard_read') return target.clipboard.export(request.token);
+    if (request.method === 'file_snapshot') {
+      thinkingMode.assertAllowed('file_snapshot');
+      const {desk} = target;
+      const revision=desk.revision,generation=desk.documentGeneration,sessionId=desk.sessionId,count=desk.summary().count;
+      const bytes=await encodeDeskFile(desk);
+      return {revision,generation,sessionId,count,archiveDataUrl:bytesDataUrl(bytes)};
+    }
+    if (request.method === 'load_document') {
+      const archive = (request.document as {archiveDataUrl?:string} | null)?.archiveDataUrl;
+      if (archive) {
+        const {objects,settings,warnings} = await decodeDeskFile(dataBytes(archive));
+        const result = await executeDeskRequest(target, {...request, document:{objects,settings}}, requestEditor);
+        return {...result as object, missingAssets:warnings};
+      }
+    }
+    return await executeDeskRequest(target, request, requestEditor);
+  } finally { pendingRequests--; }
 }
 async function connect(token: string, port: string, manual = false, host = '127.0.0.1', current=()=>true) {
   if (manual && (recovery.hasPairing() || desk.summary().count > 0) && !await confirmAction(t('messages:switchConnectionTitle'),t('messages:switchConnectionMessage'),t('messages:switchConnection'))) return;
@@ -1622,7 +1611,7 @@ async function connect(token: string, port: string, manual = false, host = '127.
       if(message.type==='ai_activity'){activityLed.pulse('tool');return;}
       id = message.id;
       if (typeof id !== 'string') throw new Error('Invalid request ID');
-      const result=await handleDeskRequest(message);
+      const result=await handleDeskRequest(sessions.active, message.request);
       ws.send(JSON.stringify({id,result}));
     } catch (error) { ws.send(JSON.stringify({ id, error: error instanceof Error ? error.message : String(error) })); }
   }, manual, host);
@@ -1812,7 +1801,7 @@ function installNativeMenus(ai:HTMLButtonElement){
    {text:t('menu:aboutTitle')+'…',action:()=>showDialog('about')}];
  },desktopError);
  linkOptions($('[data-add=link]'),placeDeskLink,desktopError);
- agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,desktopError);
+ agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,handleDeskRequest,desktopError);
  agents.refresh();bindPopup(ai,agents.items,desktopError);
  void agents.start(agent=>showDialog('approval',agent),code=>{
   if(pendingDialog?.code===code)void native().core.invoke('agent_expired',{code}).catch(desktopError);

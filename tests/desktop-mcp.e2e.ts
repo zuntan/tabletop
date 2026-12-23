@@ -18,7 +18,7 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     await client.connect(transport);
     assert.equal(client.getServerVersion()?.name,'tabletop-app');assert.equal(client.getServerVersion()?.version,'0.6.0');
     const tools=(await client.listTools()).tools;
-    assert.deepEqual(tools.map(tool=>tool.name).sort(),['app_connect','app_connection_set','desk_connection_info','desk_connections']);
+    assert.deepEqual(tools.map(tool=>tool.name).sort(),['app_connect','app_connection_set','desk_connection_info','desk_connections','desk_execute','desk_summary']);
     async function call(name:string,args:Record<string,unknown>={}){
       const result=await client.callTool({name,arguments:args});assert.notEqual(result.isError,true,JSON.stringify(result));
       return JSON.parse((result.content as {text:string}[])[0].text);

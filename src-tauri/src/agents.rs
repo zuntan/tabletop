@@ -25,6 +25,7 @@ struct State {
     pending: Option<(String, mpsc::UnboundedSender<String>)>,
     active: HashMap<String, oneshot::Sender<()>>,
     serial: u32,
+    commands: HashMap<u32, (String, Value)>,
     reads: HashMap<u32, oneshot::Sender<Value>>,
 }
 fn main_only(w: &WebviewWindow) -> Result<(), String> {
@@ -122,12 +123,81 @@ pub fn agent_disconnect(window: WebviewWindow, code: String) -> Result<(), Strin
     Ok(())
 }
 #[tauri::command]
-pub fn agent_list_reply(window: WebviewWindow, id: u32, desks: Value) -> Result<(), String> {
+pub fn agent_editor_reply(window: WebviewWindow, id: u32, response: Value) -> Result<(), String> {
     main_only(&window)?;
     if let Some(tx) = window.state::<Agents>().0.lock().unwrap().reads.remove(&id) {
-        let _ = tx.send(desks);
+        let _ = tx.send(response);
     }
     Ok(())
+}
+// Only the main editor can claim the operation, at most once. Events carry
+// a notification ID, never executable data supplied by another window.
+#[tauri::command]
+pub fn agent_take(window: WebviewWindow, id: u32) -> Result<Value, String> {
+    main_only(&window)?;
+    let state = window.state::<Agents>();
+    let mut s = state.0.lock().unwrap();
+    let (code, body) = s.commands.remove(&id).ok_or("Request expired")?;
+    if !s.active.contains_key(&code)
+        || !s.reads.contains_key(&id)
+        || window.state::<NativeModal>().0.load(Ordering::SeqCst)
+    {
+        return Err("Request expired or busy".into());
+    }
+    Ok(body)
+}
+async fn editor(
+    app: &AppHandle,
+    code: &str,
+    body: Option<Value>,
+    stream: &mut TcpStream,
+    stopped: &mut oneshot::Receiver<()>,
+) -> io::Result<Value> {
+    let state = app.state::<Agents>();
+    let (tx, rx) = oneshot::channel();
+    let is_command = body.is_some();
+    let id = {
+        let mut s = state.0.lock().unwrap();
+        if !s.active.contains_key(code) {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        s.serial = s.serial.checked_add(1).ok_or(io::ErrorKind::InvalidData)?;
+        let id = s.serial;
+        s.reads.insert(id, tx);
+        if let Some(body) = body {
+            s.commands.insert(id, (code.to_owned(), body));
+        }
+        id
+    };
+    let event = if is_command {
+        "agent-command"
+    } else {
+        "agent-list"
+    };
+    let result=async{
+        app.emit_to("main",event,json!({"id":id,"code":code})).map_err(io::Error::other)?;
+        tokio::select!{
+            biased;
+            _=stopped=>Err(io::ErrorKind::NotConnected.into()),
+            _=stream.read_u8()=>Err(io::ErrorKind::InvalidData.into()),
+            response=timeout(Duration::from_secs(if is_command {7}else{3}),rx)=>response?.map_err(io::Error::other),
+        }
+    }.await;
+    let mut s = state.0.lock().unwrap();
+    s.commands.remove(&id);
+    s.reads.remove(&id);
+    if !s.active.contains_key(code) {
+        return Err(io::ErrorKind::NotConnected.into());
+    }
+    result
+}
+fn assigned(desks: &Value, desk_id: &str) -> Option<String> {
+    let mut matching = desks.as_array()?.iter().filter(|d| d["deskId"] == desk_id);
+    let generation = matching.next()?["generation"].as_str()?;
+    if matching.next().is_some() || generation.is_empty() {
+        return None;
+    }
+    Some(generation.to_owned())
 }
 async fn send(stream: &mut TcpStream, data: Value) -> io::Result<()> {
     let mut bytes = data.to_string().into_bytes();
@@ -205,33 +275,35 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
         app.emit_to("main", "agent-connected", &agent)
             .map_err(io::Error::other)?;
         loop {
-            tokio::select! {
-             biased;
-             _=&mut stopped=>return Ok(()),
-             byte=stream.read_u8()=>{if byte?!=0{return Ok(());}}
-            }
-            let (tx, rx) = oneshot::channel();
-            let id = {
-                let mut s = state.0.lock().unwrap();
-                s.serial = s.serial.wrapping_add(1);
-                let id = s.serial;
-                s.reads.insert(id, tx);
-                id
+            let command=tokio::select! {
+                biased;
+                _=&mut stopped=>return Ok(()),
+                input=async {
+                    match stream.read_u8().await? {
+                        0=>Ok::<_,io::Error>(None),
+                        1=>Ok(Some(timeout(Duration::from_secs(4),crate::mcp::read_command(&mut stream)).await??)),
+                        _=>Err(io::ErrorKind::InvalidData.into()),
+                    }
+                }=>input?,
             };
-            let _ = app.emit_to("main", "agent-list", json!({"id":id,"code":code}));
-            let desks = timeout(Duration::from_secs(3), rx).await;
-            {
-                let mut s = state.0.lock().unwrap();
-                s.reads.remove(&id);
-                if !s.active.contains_key(&code) {
-                    return Ok(());
-                }
+            if command.is_some() && app.state::<NativeModal>().0.load(Ordering::SeqCst){
+                send(&mut stream,json!({"error":"Tabletop is busy"})).await?;
+                continue;
             }
-            send(
-                &mut stream,
-                json!({"state":"connected","code":code,"desks":desks?.map_err(io::Error::other)?}),
-            )
-            .await?;
+            // Always obtain a fresh assignment, never reuse a previous list.
+            let mut desks=editor(&app,&code,None,&mut stream,&mut stopped).await?;
+            let reply=if let Some(command)=command {
+                if let Some(generation)=assigned(&desks,command.desk_id()){
+                    let body=json!({"code":code,"generation":generation,"request":command});
+                    editor(&app,&code,Some(body),&mut stream,&mut stopped).await?
+                } else {json!({"error":"Desk not assigned to this connection"})}
+            } else {
+                for entry in desks.as_array_mut().ok_or(io::ErrorKind::InvalidData)? {
+                    entry.as_object_mut().ok_or(io::ErrorKind::InvalidData)?.remove("generation");
+                }
+                json!({"state":"connected","code":code,"desks":desks})
+            };
+            send(&mut stream,reply).await?;
         }
     }
     .await;
@@ -249,6 +321,15 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_one_assigned_generation_can_be_targeted() {
+        let item = json!({"deskId":"A","generation":"one"});
+        assert_eq!(assigned(&json!([item]), "A").as_deref(), Some("one"));
+        assert_eq!(assigned(&json!([item]), "B"), None);
+        assert_eq!(assigned(&json!([item, item]), "A"), None);
+        assert_eq!(assigned(&json!([{"deskId":"A"}]), "A"), None);
+    }
+
     #[test]
     fn codes_do_not_repeat() {
         let mut s = State::default();

@@ -1,12 +1,15 @@
 import {preferences} from './desktop-preferences';
 import {native} from './desktop-host';
 import {tr,type Item} from './desktop-menu';
-import type {DeskSessions} from './desk-sessions';
+import type {Request} from './model';
+import type {DeskSession,DeskSessions} from './desk-sessions';
 import {t} from './i18n';
 
 export type Agent={code:string;name:string};
 const caption=(agent:Agent)=>[agent.name,agent.code].filter(Boolean).join('  ');
-export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,report:(e:unknown)=>void){
+type DeskCommand = Extract<Request,{method:'summary'|'execute'}>;
+type Assignment = {code:string;generation:string;request:DeskCommand & {deskId:string}};
+export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,execute:(target:DeskSession,request:DeskCommand)=>Promise<unknown>,report:(e:unknown)=>void){
  const api=native();
  let offline=true;
  const agents=new Map<string,Agent>();
@@ -43,10 +46,28 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
     for(const [id,code] of owners)if(code===payload)owners.delete(id);
     refresh();expired(payload);
    });
+   const reply=(id:number,response:unknown)=>api.core.invoke('agent_editor_reply',{id,response});
    await api.event.listen<{code:string;id:number}>('agent-list',({payload:{code,id}})=>{
-    const assigned=desks().filter(d=>owners.get(d.id)===code).map(({deskId,name})=>({deskId,name}));
-    void api.core.invoke('agent_list_reply',{id,desks:assigned}).catch(report);
+    const assigned=desks().filter(d=>agents.has(code)&&owners.get(d.id)===code)
+      .map(({id:generation,deskId,name})=>({generation,deskId,name}));
+    void reply(id,assigned).catch(report);
    });
+   async function run(id:number){
+    let response;
+    try{
+      const {code,generation,request}=await api.core.invoke<Assignment>('agent_take',{id});
+      const {deskId,...operation}=request;
+      // No await between ownership verification and synchronous dispatch.
+      const target=sessions.active;
+      if(!agents.has(code)||owners.get(generation)!==code||target.desk.documentGeneration!==generation||
+         target.desk.deskId!==deskId)throw Error('Desk is not active or assignment changed');
+      if(!canAssign())throw Error('Tabletop is busy. No change was made.');
+      if(operation.method!=='summary'&&operation.method!=='execute')throw Error('Unsupported desk command');
+      response={result:await execute(target,operation)};
+    }catch(e){response={error:e instanceof Error?e.message:String(e)};}
+    await reply(id,response);
+   }
+   await api.event.listen<{id:number}>('agent-command',({payload})=>{void run(payload.id).catch(report);});
    try{await api.core.invoke('agent_listen',{port:preferences().port});offline=false;}
    catch(e){throw Error(String(e)+tr('　アプリの設定で待受ポートを変更してください。',' Change the listening port in App settings.'));}
  }

@@ -72,12 +72,18 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   async function agent(){
    const c=new Client({name:'test',version:'1'});clients.push(c);
    await c.connect(new StdioClientTransport({command:binary!,args:['--mcp','--connect','tcp://127.0.0.1:'+appPort]}));
-   return async(name:string,args:Record<string,string>={})=>JSON.parse(((await c.callTool({name,arguments:args})).content as {text:string}[])[0].text);
+   return async(name:string,args:Record<string,unknown>={})=>{
+    const result=await c.callTool({name,arguments:args});
+    const text=(result.content as {text:string}[])[0].text;
+    if(result.isError && name!=='app_connect')throw Error(text);
+    return JSON.parse(text);
+   };
   }
   const a=await agent(),b=await agent();
   const first=await a('app_connect',{name:'Test'});assert.equal(first.state,'pending');
   await modal();assert.equal(await js("return document.querySelector('#code').textContent"),first.code);
   assert.equal((await b('app_connect')).state,'BUSY');
+  await assert.rejects(a('desk_summary',{deskId:'not-assigned'}),/approval required/i);
   await back('#actions button:last-child');
   assert.equal((await a('desk_connection_info')).connected,true);
   assert.deepEqual((await a('desk_connections')).desks,[]);
@@ -85,6 +91,32 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   const second=await b('app_connect',{name:'Test'});assert.notEqual(second.code,first.code);
   await modal();await back('#actions button:last-child');
   assert.deepEqual((await b('desk_connections')).desks,[]);
+  const [assigned]=(await a('desk_connections')).desks;
+  assert.deepEqual(Object.keys(assigned).sort(),['deskId','name']);
+  const target={deskId:assigned.deskId};
+  const initial=await a('desk_summary',target);
+  assert.equal(initial.count,0);
+  const edit={...target,expectedRevision:initial.revision,operations:[{kind:'add',object:{type:'text',id:'mcp-note',text:'Assigned desk'}}]};
+  await assert.rejects(b('desk_summary',target),/not assigned/);
+  await assert.rejects(b('desk_execute',edit),/not assigned/);
+  await modal(4);
+  await assert.rejects(a('desk_execute',edit),/busy/i);
+  await back('#actions button');
+  const added=await a('desk_execute',edit);
+  assert.equal(added.count,1);assert.equal(added.revision,initial.revision+1);
+  assert.equal(added.canUndo,true);
+  await assert.rejects(a('desk_execute',edit),/revision conflict/i);
+  await click('.desk-tab-select');
+  await assert.rejects(a('desk_execute',{...edit,expectedRevision:undefined}),/not active/);
+  assert.equal(await js("return document.querySelector('#objects').textContent.includes('Assigned desk')"),false);
+  await click('#desk-tab-'+initial.sessionId);
+  assert.equal((await a('desk_summary',target)).count,1);
+  await click('#undo');
+  const undone=await a('desk_summary',target);
+  assert.equal(undone.count,0);assert.equal(undone.canRedo,true);
+  await chooseNative(js,'#desktop-ai',2);
+  await assert.rejects(a('desk_summary',target),/not assigned/);
+  assert.equal((await b('desk_summary',target)).count,0);
   await modal(4);await click('.row button');await back('dialog button:first-child');
   assert.equal((await a('desk_connection_info')).connected,false);
   assert.equal((await b('desk_connection_info')).connected,true);
