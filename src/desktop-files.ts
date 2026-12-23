@@ -10,15 +10,16 @@ export async function pickDesktopFile(kind:'save'|'open',suggested:string,title:
  try{return await native().core.invoke('desktop_file_choose',{request:{id,kind,suggested,title,tabletopOnly,accept:t(kind==='save'?'files:save':'files:open'),cancel:t('files:cancel')}});}
  finally{clearNativeModal(id);}
 }
-export function createDesktopFileHost(base:()=>string,validatePath:(path:string,sessionId:string)=>void=()=>{}){
+export function createDesktopFileHost(base:()=>string,validatePath:(path:string,sessionId:string)=>void=()=>{},beforeCommit?:()=>Promise<void>){
  const io=<T=any>(operation:unknown)=>native().core.invoke<T>('desktop_file_io',{operation});
  return async(request:any)=>{
   let id:string|undefined;
   try{
    if(request.action==='save'){
     if(!(request.bytes instanceof Uint8Array)||!request.bytes.length||request.bytes.length>MAX_DESK_BYTES)throw Error('Invalid desk archive size');
-    const start=await io({action:'beginSave',path:request.path,overwrite:request.overwrite,total:request.bytes.length});id=start.id;validatePath(start.path,request.sessionId);
+    const start=await io({action:request.pdf?'beginPdf':'beginSave',path:request.path,overwrite:request.overwrite,total:request.bytes.length});id=start.id;validatePath(start.path,request.sessionId);
     for(let offset=0;offset<request.bytes.length;offset+=TRANSFER_CHUNK_BYTES){const data=bytesDataUrl(request.bytes.subarray(offset,offset+TRANSFER_CHUNK_BYTES)).split(',')[1];await io({action:'write',id,data});}
+    if(beforeCommit)await beforeCommit();
     const result=await io({action:'commit',id});id=undefined;return result;
    }
    if(request.action==='load'){

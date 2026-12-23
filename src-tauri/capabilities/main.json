@@ -29,6 +29,7 @@
     "allow-agent-disconnect",
     "allow-agent-editor-reply",
     "allow-agent-take",
+    "allow-agent-check",
     "allow-agent-expired",
     "allow-desktop-popup-probe"
   ]

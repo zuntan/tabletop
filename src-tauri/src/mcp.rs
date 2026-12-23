@@ -81,7 +81,7 @@ impl Session {
         data
     }
 }
-pub(crate) const MAX_COMMAND: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_COMMAND: usize = 16 * 1024 * 1024;
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Target {
@@ -152,15 +152,49 @@ struct TextRange {
     content_token: String,
 }
 
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Open {
+    path: Option<String>,
+}
+desk_input!(Save {}, path:String, filename:String, overwrite:bool);
+desk_input!(Load {confirm:bool, expected_session_id:String, expected_revision:u64}, path:String, filename:String, actor:String);
+desk_input!(AssetRead {id:String}, export_file:bool);
+desk_input!(AssetImport {id:String,source:Source}, mode:String,x:f64,y:f64,width:f64,height:f64,as_prop:bool,title:String,url:String,snap:String,actor:String,expected_revision:u64);
+desk_input!(Raster {}, scale:f64,ids:Vec<String>,bounds:Bounds,expected_revision:u64);
+desk_input!(Pdf {path:String}, overwrite:bool,expected_revision:u64);
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+enum Source {
+    Path {
+        path: String,
+    },
+    Svg {
+        svg: String,
+    },
+    Data {
+        #[serde(rename = "dataUrl")]
+        data_url: String,
+    },
+}
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Bounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
 macro_rules! desk_tools {
     ($($variant:ident($input:ident) => $name:ident, $description:literal;)+) => {
         #[derive(Deserialize, Serialize)]
         #[serde(tag = "method", rename_all = "snake_case")]
-        pub(crate) enum Command { $($variant($input),)+ }
+        pub(crate) enum Command { Open(Open), $($variant($input),)+ }
         #[cfg(feature="desktop")]
         impl Command {
-            pub fn desk_id(&self)->&str {
-                match self { $(Self::$variant(v)=>&v.desk_id,)+ }
+            pub fn desk_id(&self)->Option<&str> {
+                match self { Self::Open(_)=>None, $(Self::$variant(v)=>Some(&v.desk_id),)+ }
             }
         }
         #[tool_router(router = desk_router)]
@@ -175,6 +209,12 @@ macro_rules! desk_tools {
     }
 }
 desk_tools! {
+    Save(Save) => desk_save, "Save active assigned desk on the application host. Specify one .tabletop path or simple filename. Overwrite requires path and explicit overwrite=true.";
+    Load(Load) => desk_load, "Replace active assigned desk with a .tabletop path or filename on the application host. Requires explicit user confirmation, confirm=true and current expectedSessionId and expectedRevision. Use desk_open for a new tab.";
+    AssetRead(AssetRead) => desk_asset_read, "Read embedded image or SVG, including rendered diagrams and QR. exportFile also saves a local copy on the app host.";
+    AssetImport(AssetImport) => desk_asset_import, "Add or replace an image, max 10 MB. source is exactly one of {path: absolute app-host path under TABLETOP_ASSET_ROOT (default temp)}, {svg: source}, {dataUrl: base64 image}. mode add (default) or replace. asProp requires SVG.";
+    Raster(Raster) => desk_raster, "Return PNG and app-host temp path. Specify ids or world bounds, or point to one text card. scale 0.1 to 3.";
+    Pdf(Pdf) => desk_pdf, "Export the active assigned desk to a PDF path on the application host. Overwrite only with explicit permission.";
     Summary(Target) => desk_summary, "Read assigned desk summary, revision, object counts and Undo availability.";
     List(Target) => desk_list, "List object metadata from back to front without embedded media.";
     Get(ObjectId) => desk_get, "Read one object by ID, including geometry and applicable source data.";
@@ -220,7 +260,7 @@ impl Session {
         }
         let data = serde_json::to_vec(&command).map_err(|e| e.to_string())?;
         if data.len() > MAX_COMMAND {
-            return Err("Request exceeds 4 MiB".into());
+            return Err("Request exceeds 16 MiB".into());
         }
         // Never restore a stream after cancellation or a partial response.
         let mut stream = self
@@ -240,7 +280,7 @@ impl Session {
             }
             Ok::<Value, io::Error>(serde_json::from_str(&line)?)
         };
-        let answer = timeout(Duration::from_secs(15), exchange)
+        let answer = timeout(Duration::from_secs(140), exchange)
             .await
             .ok()
             .and_then(Result::ok)
@@ -257,11 +297,22 @@ impl Session {
 }
 impl DesktopMcp {
     async fn request(&self, command: Command) -> Result<CallToolResult, ErrorData> {
+        let image = matches!(command, Command::Raster(_) | Command::AssetRead(_));
         let result = match self.state.try_lock() {
             Ok(mut session) => session.call(command).await,
             Err(_) => Err("Tabletop connection busy. No request sent.".into()),
         };
         Ok(match result {
+            Ok(mut data) if image => {
+                let content = data.as_object_mut().and_then(|v| v.remove("imageBase64"));
+                let mut blocks = vec![ContentBlock::text(data.to_string())];
+                if let (Some(Value::String(encoded)), Some(mime)) =
+                    (content, data["mimeType"].as_str())
+                {
+                    blocks.push(ContentBlock::image(encoded, mime.to_owned()));
+                }
+                CallToolResult::success(blocks)
+            }
             Ok(data) => CallToolResult::success(vec![ContentBlock::text(data.to_string())]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
         })
@@ -274,6 +325,15 @@ impl DesktopMcp {
 }
 #[tool_router(router = connection_router)]
 impl DesktopMcp {
+    #[tool(
+        description = "Open a new active tab assigned to this approved connection. Omit path for a blank desk, or supply a .tabletop path on the application host. Never replaces another tab."
+    )]
+    async fn desk_open(
+        &self,
+        Parameters(input): Parameters<Open>,
+    ) -> Result<CallToolResult, ErrorData> {
+        self.request(Command::Open(input)).await
+    }
     #[tool(
         description = "Request approval in the running Tabletop app. Immediately tell the user the returned four-character code for comparison. Wait for user approval before checking desk_connection_info. On BUSY do not automatically retry."
     )]

@@ -1,0 +1,131 @@
+import {Desk, type Request} from './model';
+import type {DeskSession,DeskSessions} from './desk-sessions';
+import {native} from './desktop-host';
+import {createDesktopFileHost} from './desktop-files';
+import {decodeDeskFile,encodeDeskFile} from './desk-file';
+import {assetMime} from './asset-format';
+import {bytesDataUrl,dataBytes} from './binary-envelope';
+
+type Reference={path?:string;filename?:string};
+type AssetImport={method:'asset_import';id:string;source:{svg:string}|{dataUrl:string}|{path:string};
+  mode?:string;x?:number;y?:number;width?:number;height?:number;asProp?:boolean;title?:string;url?:string;
+  expectedRevision?:number;actor?:string;snap?:'desk'|'exact'};
+export type FileCommand =
+  | {method:'open';path?:string|null}
+  | ({method:'save';overwrite?:boolean}&Reference)
+  | ({method:'load';confirm:boolean;expectedRevision:number;expectedSessionId:string;actor?:string}&Reference)
+  | {method:'asset_read';id:string;exportFile?:boolean}
+  | AssetImport
+  | Extract<Request,{method:'raster'}>
+  | {method:'pdf';path:string;overwrite?:boolean;expectedRevision?:number};
+
+export interface FileHooks {
+  create():Desk;
+  show(desk:Desk):void;
+  saved():void;
+  allowed(method:string):void;
+  execute(target:DeskSession,request:Request):Promise<unknown>;
+}
+function io(operation:unknown){return native().core.invoke<string>('desktop_file_io',{operation});}
+function reference({path,filename}:Reference,pdf=false){
+  if((filename===undefined)===(path===undefined))throw Error('Specify exactly one of filename or path');
+  if(filename!==undefined&&(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\.tabletop$/.test(filename)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i.test(filename)))throw Error('Use a simple .tabletop filename');
+  return io({action:'agentPath',path:path??filename,pdf});
+}
+function embedded(src:string){
+  const match=/^data:(image\/(?:png|jpeg|gif|webp|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/.exec(src);
+  if(!match||match[2].length>13_333_600)throw Error('Expected an embedded image up to 10 MB');
+  const bytes=dataBytes(src);
+  if(assetMime(bytes)!==match[1])throw Error('Image MIME type does not match its content');
+  return bytes;
+}
+async function imageResult(bytes:Uint8Array,metadata:object,exportFile:boolean,check:()=>Promise<void>){
+  const mimeType=assetMime(bytes),data=bytesDataUrl(bytes,mimeType).split(',')[1];
+  const extension=mimeType==='image/svg+xml'?'svg':mimeType==='image/jpeg'?'jpg':mimeType.slice(6);
+  await check();
+  const path=exportFile?await io({action:'exportAsset',extension,data}):undefined;
+  return {...metadata,mimeType,byteLength:bytes.length,path,...(extension==='svg'?{svg:new TextDecoder().decode(bytes)}:{imageBase64:data})};
+}
+async function importImage(op:AssetImport,desk:Desk,apply:(request:Request)=>Promise<unknown>){
+  const {id,source,mode='add',x,y,width,height,title,url,asProp,snap,actor,expectedRevision}=op;
+  if(mode!=='add'&&mode!=='replace')throw Error('Expected add or replace');
+  const bytes='path' in source?dataBytes(await io({action:'readAsset',path:source.path})):
+    'svg' in source?new TextEncoder().encode(source.svg):embedded(source.dataUrl);
+  const mime=assetMime(bytes),svg=mime==='image/svg+xml',src=bytesDataUrl(bytes,mime);
+  if('svg' in source&&!svg)throw Error('Expected SVG');
+  if(asProp&&(!svg||url))throw Error('Props require SVG and cannot have links');
+  if(mode==='replace'){
+    if([x,y,width,height,title,url,asProp].some(v=>v!==undefined))throw Error('Replacement accepts only source');
+    const current=desk.get(id);
+    if(!['image','svg','prop'].includes(current.type)||current.type==='prop'&&!svg)throw Error('Invalid replacement target');
+    return apply({method:'execute',snap,actor,expectedRevision,operations:[{kind:'update',id,patch:{src}}]});
+  }
+  return apply({method:'execute',snap,actor,expectedRevision,operations:[{kind:'add',object:{
+    id,type:asProp?'prop':svg?'svg':'image',src,x:x??0,y:y??0,width:width??480,height:height??354,text:title??id,...(url!==undefined?{url}:{})
+  }}]});
+}
+
+// Read and validate before creating a tab or replacing the live document.
+// Recheck after asynchronous work, including immediately before atomic rename.
+export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>){
+  const target=sessions.active,desk=target.desk,revision=desk.revision,sessionId=desk.sessionId,generation=desk.documentGeneration;
+  const assertPath=(path:string)=>{
+    if(sessions.all().some(s=>(s!==target||op.method==='open')&&s.desk.filePath===path))throw Error('File already open in another tab');
+  };
+  const host=createDesktopFileHost(()=>'',assertPath,check);
+  const apply=async(request:Request)=>{await check();return hooks.execute(target,request);};
+  switch(op.method){
+    case 'open':
+    case 'load': {
+      if(op.method==='load'){
+        if(!op.confirm||op.expectedRevision!==revision||op.expectedSessionId!==sessionId)throw Error('Confirmation or session/revision mismatch');
+        hooks.allowed('load_document');
+      }
+      const path=op.method==='open'&&op.path==null?undefined:await reference({path:op.path??undefined,filename:op.method==='load'?op.filename:undefined});
+      const file=path?await host({action:'load',path,sessionId}):undefined;
+      const decoded=file?await decodeDeskFile(file.bytes):undefined;
+      await check();
+      if(file)assertPath(file.path);
+      const extras={path:file?.path,formatVersion:1,missingAssets:decoded?.warnings??[]};
+      const document=decoded&&{objects:decoded.objects,settings:decoded.settings};
+      if(op.method==='open'){
+        const next=hooks.create();
+        if(document){next.replaceDocument(document,'agent-01');next.filePath=file.path;}
+        hooks.show(next);
+        return {...next.summary(),...extras};
+      }
+      const result=await hooks.execute(target,{method:'load_document',document,confirm:true,expectedSessionId:sessionId,expectedRevision:revision,actor:op.actor,filePath:file.path});
+      return {...result as object,...extras,filename:op.filename};
+    }
+    case 'save': {
+      if(op.filename!==undefined&&op.overwrite)throw Error('Use path for explicit overwrite');
+      hooks.allowed('file_snapshot');
+      const path=await reference(op);
+      await check();
+      const count=desk.summary().count,bytes=await encodeDeskFile(desk);
+      const saved=await host({action:'save',path,overwrite:op.overwrite??false,bytes,sessionId});
+      const updated=desk.documentGeneration===generation&&desk.markSaved(revision);
+      if(updated){desk.filePath=saved.path;hooks.saved();}
+      return {...saved,sessionId,revision,count,formatVersion:1,filename:op.filename,browserSavedState:updated?'updated':'unchanged'};
+    }
+    case 'asset_import':return importImage(op,desk,apply);
+    case 'asset_read': {
+      const obj=desk.get(op.id),id=op.id;
+      if(['image','svg','prop'].includes(obj.type)&&obj.src)return imageResult(embedded(obj.src),{id},!!op.exportFile,check);
+      const method=obj.type==='mermaid'?'mermaid_render':obj.type==='wireloom'?'wireloom_render':'qr_render';
+      const result=await apply({method,id}) as {svg:string};
+      return imageResult(new TextEncoder().encode(result.svg),{id,...result},!!op.exportFile,check);
+    }
+    case 'raster': {
+      const {dataUrl,...meta}=await apply(op) as {dataUrl:string};
+      return imageResult(embedded(dataUrl),meta,true,check);
+    }
+    case 'pdf': {
+      const path=await reference({path:op.path},true);
+      const {base64,...meta}=await apply({method:'pdf_export',expectedRevision:op.expectedRevision}) as {base64:string};
+      const bytes=dataBytes(base64);
+      const saved=await host({action:'save',pdf:true,path,sessionId,bytes,overwrite:op.overwrite??false});
+      return {...meta,...saved,mimeType:'application/pdf'};
+    }
+  }
+}

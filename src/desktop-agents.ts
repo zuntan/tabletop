@@ -1,8 +1,9 @@
+import {runFileCommand,type FileCommand,type FileHooks} from './desktop-agent-files';
 import {preferences} from './desktop-preferences';
 import {native} from './desktop-host';
 import {tr,type Item} from './desktop-menu';
 import type {Request} from './model';
-import type {DeskSession,DeskSessions} from './desk-sessions';
+import type {DeskSessions} from './desk-sessions';
 import {t} from './i18n';
 
 export type Agent={code:string;name:string};
@@ -13,8 +14,8 @@ type DeskCommand = Extract<Request,{method:
   'execute'|'undo'|'redo'|'select'|'point'|'lock'|'fit'|'camera_get'|'camera_move'|
   'pin_fit'|'wayfinder_start'|'text_measure'|'text_selection_read'|'text_select'|
   'text_list_read'|'text_list_get'|'text_list_set'}>;
-type Assignment = {code:string;generation:string;request:DeskCommand & {deskId:string}};
-export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,execute:(target:DeskSession,request:DeskCommand)=>Promise<unknown>,report:(e:unknown)=>void){
+type Assignment = {code:string;generation:string;request:(DeskCommand|FileCommand) & {deskId?:string}};
+export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks,report:(e:unknown)=>void){
  const api=native();
  let offline=true;
  const agents=new Map<string,Agent>();
@@ -57,16 +58,39 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
       .map(({id:generation,deskId,name})=>({generation,deskId,name}));
     void reply(id,assigned).catch(report);
    });
+   let fileBusy=false;
    async function run(id:number){
     let response;
     try{
       const {code,generation,request}=await api.core.invoke<Assignment>('agent_take',{id});
       const {deskId,...operation}=request;
-      // No await between ownership verification and synchronous dispatch.
-      const target=sessions.all().find(({desk})=>desk.documentGeneration===generation&&desk.deskId===deskId);
-      if(!target||!agents.has(code)||owners.get(generation)!==code)throw Error('Desk assignment changed');
-      if(!canAssign())throw Error('Tabletop is busy. No change was made.');
-      response={result:await execute(target,operation)};
+      const opening=operation.method==='open';
+      const target=opening?sessions.active:sessions.all().find(({desk})=>desk.documentGeneration===generation&&desk.deskId===deskId);
+      if(!target||!agents.has(code)||(!opening&&owners.get(generation)!==code))throw Error('Desk assignment changed');
+      if(fileBusy||!canAssign())throw Error('Tabletop is busy. No change was made.');
+      switch(operation.method){
+        case 'open':case 'load':case 'save':case 'asset_read':case 'asset_import':case 'pdf':case 'raster':{
+          if(target!==sessions.active)throw Error('Target desk is not active');
+          const {revision,documentGeneration,filePath}=target.desk;
+          const check=async()=>{
+            await api.core.invoke('agent_check',{id});
+            if(!agents.has(code)||(!opening&&owners.get(generation)!==code)||sessions.active!==target||
+              target.desk.documentGeneration!==documentGeneration||target.desk.revision!==revision||
+              target.desk.filePath!==filePath||!canAssign())throw Error('Desk or assignment changed, or editor busy');
+          };
+          fileBusy=true;
+          try{
+            response={result:await runFileCommand(operation,sessions,hooks,check)};
+            if((opening||operation.method==='load')&&agents.has(code)){
+              if(!opening)owners.delete(generation);
+              owners.set(current(),code);
+              refresh();
+            }
+          }finally{fileBusy=false;}
+          break;
+        }
+        default:response={result:await hooks.execute(target,operation)};
+      }
     }catch(e){response={error:e instanceof Error?e.message:String(e)};}
     await reply(id,response);
    }

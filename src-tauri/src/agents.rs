@@ -26,6 +26,7 @@ struct State {
     active: HashMap<String, oneshot::Sender<()>>,
     serial: u32,
     commands: HashMap<u32, (String, Value)>,
+    executing: HashMap<u32, String>,
     reads: HashMap<u32, oneshot::Sender<Value>>,
 }
 fn main_only(w: &WebviewWindow) -> Result<(), String> {
@@ -144,7 +145,24 @@ pub fn agent_take(window: WebviewWindow, id: u32) -> Result<Value, String> {
     {
         return Err("Request expired or busy".into());
     }
+    s.executing.insert(id, code);
     Ok(body)
+}
+#[tauri::command]
+pub fn agent_check(window: WebviewWindow, id: u32) -> Result<(), String> {
+    main_only(&window)?;
+    let state = window.state::<Agents>();
+    let s = state.0.lock().unwrap();
+    if !s
+        .executing
+        .get(&id)
+        .is_some_and(|code| s.active.contains_key(code))
+        || !s.reads.contains_key(&id)
+        || window.state::<NativeModal>().0.load(Ordering::SeqCst)
+    {
+        return Err("Request expired or busy".into());
+    }
+    Ok(())
 }
 async fn editor(
     app: &AppHandle,
@@ -180,11 +198,12 @@ async fn editor(
             biased;
             _=stopped=>Err(io::ErrorKind::NotConnected.into()),
             _=stream.read_u8()=>Err(io::ErrorKind::InvalidData.into()),
-            response=timeout(Duration::from_secs(if is_command {7}else{3}),rx)=>response?.map_err(io::Error::other),
+            response=timeout(Duration::from_secs(if is_command {120}else{3}),rx)=>response?.map_err(io::Error::other),
         }
     }.await;
     let mut s = state.0.lock().unwrap();
     s.commands.remove(&id);
+    s.executing.remove(&id);
     s.reads.remove(&id);
     if !s.active.contains_key(code) {
         return Err(io::ErrorKind::NotConnected.into());
@@ -203,7 +222,7 @@ async fn send(stream: &mut TcpStream, data: Value) -> io::Result<()> {
     let mut bytes = data.to_string().into_bytes();
     // Keep the next frame aligned even when a full state includes large media.
     if bytes.len() >= crate::mcp::MAX_COMMAND {
-        bytes = json!({"error":"Response exceeds 4 MiB. Use desk_context or smaller requests. Check the desk before retrying edits."}).to_string().into_bytes();
+        bytes = json!({"error":"Response exceeds 16 MiB. Use desk_context or smaller requests. Check the desk before retrying edits."}).to_string().into_bytes();
     }
     bytes.push(b'\n');
     timeout(Duration::from_secs(4), stream.write_all(&bytes)).await?
@@ -297,7 +316,11 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
             // Always obtain a fresh assignment, never reuse a previous list.
             let mut desks=editor(&app,&code,None,&mut stream,&mut stopped).await?;
             let reply=if let Some(command)=command {
-                if let Some(generation)=assigned(&desks,command.desk_id()){
+                let generation=match command.desk_id(){
+                    Some(id)=>assigned(&desks,id),
+                    None=>Some(String::new()), // desk_open creates a tab, never addresses an existing one.
+                };
+                if let Some(generation)=generation{
                     let body=json!({"code":code,"generation":generation,"request":command});
                     editor(&app,&code,Some(body),&mut stream,&mut stopped).await?
                 } else {json!({"error":"Desk not assigned to this connection"})}

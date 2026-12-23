@@ -141,6 +141,22 @@ pub struct Transfers(Mutex<Option<Transfer>>);
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
+    AgentPath {
+        path: String,
+        pdf: bool,
+    },
+    ReadAsset {
+        path: String,
+    },
+    ExportAsset {
+        extension: String,
+        data: String,
+    },
+    BeginPdf {
+        path: String,
+        overwrite: bool,
+        total: u64,
+    },
     BeginSave {
         path: String,
         overwrite: bool,
@@ -210,8 +226,92 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
     {
         slot.take();
     }
+    let pdf = matches!(&op, Operation::BeginPdf { .. });
     match op {
-        Operation::BeginSave {
+        Operation::AgentPath { path, pdf } => {
+            let mut target = PathBuf::from(&path);
+            let extension = if pdf { "pdf" } else { "tabletop" };
+            if path.is_empty()
+                || path.len() > 4096
+                || path.chars().any(char::is_control)
+                || !path.ends_with(&format!(".{extension}"))
+            {
+                return Err("Invalid export or desk path".into());
+            }
+            if !target.is_absolute() {
+                if path.contains(['/', '\\', ':']) || target.file_name().is_none() {
+                    return Err("Use an absolute path or a basename".into());
+                }
+                let root = std::env::var_os("TABLETOP_SAVE_ROOT")
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::home_dir().map(|home| home.join(".tabletop").join("saves"))
+                    })
+                    .ok_or("Missing save root")?;
+                fs::create_dir_all(&root).map_err(error)?;
+                target = root.join(target);
+            }
+            // As with browser saves, refuse symlink destinations even when reading.
+            let resolved = resolve_types(
+                target.to_str().ok_or("Invalid path")?,
+                None,
+                true,
+                &[extension],
+            )?;
+            Ok(json!(resolved))
+        }
+        Operation::ReadAsset { path } => {
+            let root = std::env::var_os("TABLETOP_ASSET_ROOT")
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir);
+            let root = fs::canonicalize(root).map_err(error)?;
+            if !Path::new(&path).is_absolute() {
+                return Err("Asset path must be absolute".into());
+            }
+            let file = fs::canonicalize(path).map_err(error)?;
+            if !file.starts_with(root) || !file.is_file() {
+                return Err("Expected a regular file under the asset root".into());
+            }
+            let mut bytes = Vec::new();
+            File::open(file)
+                .map_err(error)?
+                .take(10_000_001)
+                .read_to_end(&mut bytes)
+                .map_err(error)?;
+            if bytes.is_empty() || bytes.len() > 10_000_000 {
+                return Err("Invalid asset size".into());
+            }
+            Ok(json!(STANDARD.encode(bytes)))
+        }
+        Operation::ExportAsset { extension, data } => {
+            if !matches!(extension.as_str(), "png" | "jpg" | "gif" | "webp" | "svg")
+                || data.len() > 13_333_336
+            {
+                return Err("Invalid asset".into());
+            }
+            let bytes = STANDARD.decode(data).map_err(error)?;
+            if bytes.len() > 10_000_000 {
+                return Err("Asset exceeds 10 MB".into());
+            }
+            let name = format!(
+                "tabletop-{:016x}{:016x}.{extension}",
+                getrandom::u64().map_err(error)?,
+                getrandom::u64().map_err(error)?
+            );
+            let path = std::env::temp_dir().join(name);
+            Ok(json!(save_export(
+                path.to_str().ok_or("Invalid temp path")?,
+                &extension,
+                false,
+                &bytes
+            )?))
+        }
+        Operation::BeginPdf {
+            path,
+            overwrite,
+            total,
+        }
+        | Operation::BeginSave {
             path,
             overwrite,
             total,
@@ -222,7 +322,11 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
             if total == 0 || total > MAX {
                 return Err("Desk exceeds 250MB or is empty".into());
             }
-            let target = resolve(&path, None, true)?;
+            let target = if pdf {
+                resolve_types(&path, None, true, &["pdf"])?
+            } else {
+                resolve(&path, None, true)?
+            };
             let original = fingerprint(&target)?;
             if original.is_some() && !overwrite {
                 return Err(EXISTS.into());
@@ -512,6 +616,65 @@ pub(crate) fn save_export_target(selected: ExportTarget, bytes: &[u8]) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agent_paths_keep_desk_pdf_and_asset_operations_separate() {
+        let mut slot = None;
+        for path in [
+            "../file.tabletop",
+            "folder/file.tabletop",
+            "file.pdf",
+            "file.zip",
+            "file.tabletop\0.tabletop",
+        ] {
+            assert!(dispatch(
+                &mut slot,
+                Operation::AgentPath {
+                    path: path.into(),
+                    pdf: false
+                }
+            )
+            .is_err());
+        }
+        let root = std::env::temp_dir().join(format!("tabletop-agent-test-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let name = root.join("original.tabletop");
+        fs::write(&name, b"keep").unwrap();
+        let path = name.to_str().unwrap().to_owned();
+        assert!(dispatch(
+            &mut slot,
+            Operation::BeginPdf {
+                path: path.clone(),
+                overwrite: true,
+                total: 4
+            }
+        )
+        .is_err());
+        assert!(dispatch(&mut slot, Operation::AgentPath { path, pdf: true }).is_err());
+        assert!(dispatch(
+            &mut slot,
+            Operation::ExportAsset {
+                extension: "tabletop".into(),
+                data: STANDARD.encode("invalid")
+            }
+        )
+        .is_err());
+        #[cfg(unix)]
+        {
+            let link = root.join("alias.tabletop");
+            std::os::unix::fs::symlink(&name, &link).unwrap();
+            assert!(dispatch(
+                &mut slot,
+                Operation::AgentPath {
+                    path: link.to_str().unwrap().into(),
+                    pdf: false
+                }
+            )
+            .is_err());
+        }
+        assert!(slot.is_none());
+        assert_eq!(fs::read(name).unwrap(), b"keep");
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn atomic_file_roundtrip_and_failure() {
         let root = std::env::temp_dir().join(format!("tabletop-files-test-{}", token()));

@@ -1,3 +1,4 @@
+import {assetMime} from './asset-format';
 import {MAX_ASSET_BYTES} from './data-limits';
 import { constants } from 'node:fs';
 import { open, realpath, mkdtemp, writeFile } from 'node:fs/promises';
@@ -8,21 +9,7 @@ import { randomUUID } from 'node:crypto';
 export const assetLimit = MAX_ASSET_BYTES;
 export type Asset = { bytes: Buffer; mimeType: string; src: string };
 export function assetFromBytes(bytes: Buffer): Asset {
-  if (!bytes.length || bytes.length > assetLimit) throw new Error('Asset must be between 1 byte and 10MB');
-  let mimeType: string;
-  if (bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) mimeType = 'image/png';
-  else if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) mimeType = 'image/jpeg';
-  else if (/^GIF8[79]a$/.test(bytes.subarray(0, 6).toString())) mimeType = 'image/gif';
-  else if (bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP') mimeType = 'image/webp';
-  else {
-    const source = bytes.toString('utf8').trim();
-    const root = source.replace(/^<\?xml[^]*?\?>\s*/i, '').split('>')[0];
-    if (/<!DOCTYPE|<!ENTITY/i.test(source) || !/^<svg\s/i.test(root) ||
-      !/\sxmlns\s*=\s*['"]http:\/\/www\.w3\.org\/2000\/svg['"]/.test(root)) {
-      throw new Error('Supported assets: PNG, JPEG, GIF, WebP, standalone SVG without DOCTYPE/ENTITY');
-    }
-    mimeType = 'image/svg+xml';
-  }
+  const mimeType=assetMime(bytes);
   return { bytes, mimeType, src: `data:${mimeType};base64,${bytes.toString('base64')}` };
 }
 

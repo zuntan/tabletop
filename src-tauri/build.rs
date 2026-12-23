@@ -17,6 +17,7 @@ fn main() {
             "agent_disconnect",
             "agent_editor_reply",
             "agent_take",
+            "agent_check",
             "agent_expired",
             "desktop_popup_probe",
             "desktop_ready",

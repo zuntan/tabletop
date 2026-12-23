@@ -1804,7 +1804,21 @@ function installNativeMenus(ai:HTMLButtonElement){
    {text:t('menu:aboutTitle')+'…',action:()=>showDialog('about')}];
  },desktopError);
  linkOptions($('[data-add=link]'),placeDeskLink,desktopError);
- agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,handleDeskRequest,desktopError);
+ agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,{
+   execute:handleDeskRequest,
+   allowed:method=>thinkingMode.assertAllowed(method),
+   create:()=>new Desk(newDeskSettings()),
+   show(next){
+     const id=next.sessionId;
+     sessions.add(next);
+     if(!bindSession(id)){sessions.remove(id);throw Error('Tabletop is busy');}
+     if(next.filePath){deskFiles.record(next.filePath);fitView([]);}
+   },
+   saved(){
+     deskTabs?.refresh();refreshFileStatus();
+     if(desk.filePath)deskFiles.record(desk.filePath);
+   },
+ },desktopError);
  agents.refresh();bindPopup(ai,agents.items,desktopError);
  void agents.start(agent=>showDialog('approval',agent),code=>{
   if(pendingDialog?.code===code)void native().core.invoke('agent_expired',{code}).catch(desktopError);

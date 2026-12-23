@@ -187,6 +187,7 @@ pub fn run() {
             crate::agents::agent_disconnect,
             crate::agents::agent_editor_reply,
             crate::agents::agent_take,
+            crate::agents::agent_check,
             agent_expired,
             crate::popup::desktop_popup,
             crate::popup::desktop_popup_probe,
