@@ -22,7 +22,16 @@ export interface RequestEditor {
  * The caller keeps the editor bound for the entire request, including animation.
  */
 export async function executeDeskRequest(target: DeskSession, request: Request, editor: RequestEditor): Promise<unknown> {
-  if (editor.active() !== target) throw Error('Target desk is not active');
+  if (editor.active() !== target) {
+    // Background reads must not bind shared controls, refresh the foreground
+    // or use its canvas. The UI theme is application-wide.
+    switch (request.method) {
+      case 'summary': case 'list': case 'get': case 'state':
+      case 'settings': case 'changes': case 'selection': case 'context':
+        return dispatch(target.desk, request, undefined, undefined, editor.bridges[2]);
+      default: throw Error('Target desk is not active');
+    }
+  }
   const {desk} = target;
   editor.prepare(request.method);
   const before = request.method === 'execute' ? desk.snapshot() : null;

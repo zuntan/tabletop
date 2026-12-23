@@ -201,6 +201,10 @@ fn assigned(desks: &Value, desk_id: &str) -> Option<String> {
 }
 async fn send(stream: &mut TcpStream, data: Value) -> io::Result<()> {
     let mut bytes = data.to_string().into_bytes();
+    // Keep the next frame aligned even when a full state includes large media.
+    if bytes.len() >= crate::mcp::MAX_COMMAND {
+        bytes = json!({"error":"Response exceeds 4 MiB. Use desk_context or smaller requests. Check the desk before retrying edits."}).to_string().into_bytes();
+    }
     bytes.push(b'\n');
     timeout(Duration::from_secs(4), stream.write_all(&bytes)).await?
 }

@@ -7,7 +7,12 @@ import {t} from './i18n';
 
 export type Agent={code:string;name:string};
 const caption=(agent:Agent)=>[agent.name,agent.code].filter(Boolean).join('  ');
-type DeskCommand = Extract<Request,{method:'summary'|'execute'}>;
+// The native Command enum limits this channel to desk operations.
+type DeskCommand = Extract<Request,{method:
+  'summary'|'list'|'get'|'state'|'settings'|'changes'|'selection'|'context'|
+  'execute'|'undo'|'redo'|'select'|'point'|'lock'|'fit'|'camera_get'|'camera_move'|
+  'pin_fit'|'wayfinder_start'|'text_measure'|'text_selection_read'|'text_select'|
+  'text_list_read'|'text_list_get'|'text_list_set'}>;
 type Assignment = {code:string;generation:string;request:DeskCommand & {deskId:string}};
 export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,execute:(target:DeskSession,request:DeskCommand)=>Promise<unknown>,report:(e:unknown)=>void){
  const api=native();
@@ -58,11 +63,9 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
       const {code,generation,request}=await api.core.invoke<Assignment>('agent_take',{id});
       const {deskId,...operation}=request;
       // No await between ownership verification and synchronous dispatch.
-      const target=sessions.active;
-      if(!agents.has(code)||owners.get(generation)!==code||target.desk.documentGeneration!==generation||
-         target.desk.deskId!==deskId)throw Error('Desk is not active or assignment changed');
+      const target=sessions.all().find(({desk})=>desk.documentGeneration===generation&&desk.deskId===deskId);
+      if(!target||!agents.has(code)||owners.get(generation)!==code)throw Error('Desk assignment changed');
       if(!canAssign())throw Error('Tabletop is busy. No change was made.');
-      if(operation.method!=='summary'&&operation.method!=='execute')throw Error('Unsupported desk command');
       response={result:await execute(target,operation)};
     }catch(e){response={error:e instanceof Error?e.message:String(e)};}
     await reply(id,response);

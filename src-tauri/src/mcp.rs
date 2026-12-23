@@ -81,7 +81,7 @@ impl Session {
         data
     }
 }
-const MAX_COMMAND: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_COMMAND: usize = 4 * 1024 * 1024;
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Target {
@@ -108,20 +108,98 @@ pub(crate) struct Edit {
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_ms: Option<f64>,
 }
-#[derive(Deserialize, Serialize)]
-#[serde(tag = "method", rename_all = "snake_case")]
-pub(crate) enum Command {
-    Summary(Target),
-    Execute(Edit),
-}
-impl Command {
-    #[cfg(feature = "desktop")]
-    pub fn desk_id(&self) -> &str {
-        match self {
-            Self::Summary(t) => &t.desk_id,
-            Self::Execute(e) => &e.desk_id,
+// Keep the public schema and the TCP allowlist in sync. Optional fields
+// must be omitted (not null) so the shared editor can apply its defaults.
+macro_rules! desk_input {
+    ($name:ident { $($key:ident: $ty:ty),* } $(, $opt:ident: $optional:ty)*) => {
+        #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+        #[serde(rename_all="camelCase",deny_unknown_fields)]
+        pub(crate) struct $name {
+            /// Exact deskId from desk_connections.
+            desk_id:String,
+            $($key:$ty,)*
+            $(#[serde(skip_serializing_if="Option::is_none")]
+              $opt:Option<$optional>,)*
         }
     }
+}
+desk_input!(ObjectId { id: String });
+desk_input!(ObjectIds {ids:Vec<String>});
+desk_input!(History {}, actor:String);
+desk_input!(Context {}, since_revision:u64, limit:u32);
+desk_input!(Changes {since_revision:u64}, limit:u32);
+desk_input!(Lock {locked:bool}, actor:String, expected_revision:u64);
+desk_input!(PinFit {series_ids:Vec<String>}, actor:String, expected_revision:u64);
+desk_input!(Fit {}, duration_ms:f64);
+desk_input!(Move {}, center:Position, pan:Position, zoom:f64, zoom_by:f64, duration_ms:f64);
+desk_input!(Wayfinder {}, id:String, line_id:String, from:String, mode:String);
+desk_input!(TextSelect {action:String}, id:String, start:u32, end:u32, content_token:String);
+desk_input!(ListGet {}, list_number:u32);
+desk_input!(ListSet {action:String,list_number:u32}, title:String, items:Vec<TextRange>);
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Position {
+    x: f64,
+    y: f64,
+}
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TextRange {
+    id: String,
+    start: u32,
+    end: u32,
+    content_token: String,
+}
+
+macro_rules! desk_tools {
+    ($($variant:ident($input:ident) => $name:ident, $description:literal;)+) => {
+        #[derive(Deserialize, Serialize)]
+        #[serde(tag = "method", rename_all = "snake_case")]
+        pub(crate) enum Command { $($variant($input),)+ }
+        #[cfg(feature="desktop")]
+        impl Command {
+            pub fn desk_id(&self)->&str {
+                match self { $(Self::$variant(v)=>&v.desk_id,)+ }
+            }
+        }
+        #[tool_router(router = desk_router)]
+        impl DesktopMcp {
+            $(
+                #[tool(description = $description)]
+                async fn $name(&self, Parameters(input):Parameters<$input>)->Result<CallToolResult,ErrorData>{
+                    self.request(Command::$variant(input)).await
+                }
+            )+
+        }
+    }
+}
+desk_tools! {
+    Summary(Target) => desk_summary, "Read assigned desk summary, revision, object counts and Undo availability.";
+    List(Target) => desk_list, "List object metadata from back to front without embedded media.";
+    Get(ObjectId) => desk_get, "Read one object by ID, including geometry and applicable source data.";
+    State(Target) => desk_state, "Read full desk state including embedded assets. Prefer desk_context for large desks.";
+    Context(Context) => desk_context, "Read compact desk context with changes since a revision. Limit 1–200.";
+    Settings(Target) => desk_settings, "Read desk settings including grid and creation defaults.";
+    Changes(Changes) => desk_changes, "Read changes after sinceRevision in the same session. Page using nextRevision. Limit 1–200.";
+    Selection(Target) => desk_selection, "Read human selection, AI pointing and pointer position.";
+    Execute(Edit) => desk_execute, "Apply an atomic batch with shared Undo. Use expectedRevision. Example operations: [{\"kind\":\"update\",\"id\":\"note\",\"patch\":{\"text\":\"Hi\"}}] or [{\"kind\":\"delete\",\"id\":\"note\"}]. Never automatically replay edits.";
+    Undo(History) => desk_undo, "Undo the latest shared edit, including human edits. Use only on request.";
+    Redo(History) => desk_redo, "Redo the latest undone shared edit.";
+    Select(ObjectIds) => desk_select, "Replace human selection. Pass [] to clear. Prefer desk_point for AI indication.";
+    Point(ObjectIds) => desk_point, "Point to objects without changing human selection. Pass [] to clear.";
+    Lock(Lock) => desk_lock, "Set mouse geometry lock on the AI pointing set. This is not an access restriction.";
+    Fit(Fit) => desk_fit, "Fit the camera to AI-pointed objects or the whole desk if none. durationMs 0–2000.";
+    CameraGet(Target) => desk_camera_get, "Read camera center, zoom and visible bounds.";
+    CameraMove(Move) => desk_camera_move, "Pan or set center in world units, and/or set zoom or zoomBy. durationMs 0–2000.";
+    WayfinderStart(Wayfinder) => desk_wayfinder_start, "Start navigation via id or lineId with from=start/end. Optional mode move/tour.";
+    PinFit(PinFit) => desk_pin_fit, "Fit pin frames to current and next labels for the given series IDs.";
+    TextMeasure(ObjectIds) => desk_text_measure, "Measure rendered text heights and overflow without changing cards.";
+    TextSelectionRead(ObjectId) => desk_text_selection_read, "Read displayed text, atoms and contentToken for UTF-16 selection.";
+    TextSelect(TextSelect) => desk_text_select, "Select text on one card. action mode/all/range needs id. For range use [start,end) and contentToken from desk_text_selection_read. clear takes no id.";
+    TextListRead(ObjectIds) => desk_text_list_read, "Read documents and content tokens for building a search list, including diagram source.";
+    TextListGet(ListGet) => desk_text_list_get, "Read one search list (1–3) or all three with statuses and active list.";
+    TextListSet(ListSet) => desk_text_list_set, "Prefer an unused list (1–3). set replaces the list with title and up to 200 ranges from desk_text_list_read (UTF-16, end exclusive). clear takes no title or items.";
 }
 #[cfg(feature = "desktop")]
 pub(crate) async fn read_command(stream: &mut TcpStream) -> io::Result<Command> {
@@ -154,7 +232,7 @@ impl Session {
             stream.write_u32(data.len() as u32).await?;
             stream.write_all(&data).await?;
             let mut line = String::new();
-            BufReader::new((&mut stream).take(4 * 1024 * 1024))
+            BufReader::new((&mut stream).take(MAX_COMMAND as u64))
                 .read_line(&mut line)
                 .await?;
             if !line.ends_with('\n') {
@@ -189,26 +267,13 @@ impl DesktopMcp {
         })
     }
 }
-#[tool_router]
 impl DesktopMcp {
-    #[tool(
-        description = "Read the assigned active desk summary, revision, object counts and undo availability."
-    )]
-    async fn desk_summary(
-        &self,
-        Parameters(input): Parameters<Target>,
-    ) -> Result<CallToolResult, ErrorData> {
-        self.request(Command::Summary(input)).await
+    fn tool_router() -> rmcp::handler::server::router::tool::ToolRouter<Self> {
+        Self::connection_router() + Self::desk_router()
     }
-    #[tool(
-        description = "Apply one atomic batch to the assigned active desk with shared Undo. Use expectedRevision. Never automatically replay an edit after a timeout or disconnection."
-    )]
-    async fn desk_execute(
-        &self,
-        Parameters(input): Parameters<Edit>,
-    ) -> Result<CallToolResult, ErrorData> {
-        self.request(Command::Execute(input)).await
-    }
+}
+#[tool_router(router = connection_router)]
+impl DesktopMcp {
     #[tool(
         description = "Request approval in the running Tabletop app. Immediately tell the user the returned four-character code for comparison. Wait for user approval before checking desk_connection_info. On BUSY do not automatically retry."
     )]
@@ -270,7 +335,7 @@ impl DesktopMcp {
 #[tool_handler(
     name = "tabletop-app",
     version = "0.6.0",
-    instructions = "Tabletop Desktop. Use app_connect only when requested. Display the code to the user, then check approval. Assignment is controlled by the user in the desk header."
+    instructions = "Tabletop Desktop. Use app_connect only when requested. Display the code to the user, then check approval. Assignment is controlled by the user in the desk header. Document reads can target inactive assigned desks. Changes and view tools require the active desk. Never automatically retry an edit."
 )]
 impl ServerHandler for DesktopMcp {}
 pub async fn run(target: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {

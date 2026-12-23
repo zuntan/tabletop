@@ -1575,7 +1575,10 @@ const requestEditor: RequestEditor = {
 async function handleDeskRequest(target: DeskSession, request: Request | {method:'clipboard_read'; token:string}): Promise<unknown> {
   pendingRequests++;
   try {
-    if (target !== sessions.active) throw Error('Target desk is not active');
+    if (target !== sessions.active) {
+      if (request.method === 'clipboard_read') throw Error('Target desk is not active');
+      return await executeDeskRequest(target, request, requestEditor);
+    }
     if (request.method === 'clipboard_read') return target.clipboard.export(request.token);
     if (request.method === 'file_snapshot') {
       thinkingMode.assertAllowed('file_snapshot');

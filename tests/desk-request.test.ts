@@ -58,3 +58,22 @@ test('a stale target cannot operate shared controls or change either desk', asyn
   assert.equal(first.desk.summary().count,0);
   assert.equal(second.desk.get('card').text,'Updated');
 });
+
+test('background reads never touch foreground controls, camera, selection or history',async()=>{
+  const {sessions,editor}=fixture();
+  const foreground=sessions.active;
+  const other=sessions.add(new Desk());
+  other.desk.execute({operations:[{kind:'add',object:{type:'text',id:'only',text:'Background'}}]});
+  other.desk.select(['only']);
+  editor.prepare=editor.refresh=()=>assert.fail('foreground editor used');
+  const reads:Request[]=[{method:'summary'},{method:'list'},{method:'get',id:'only'},{method:'context'},
+    {method:'state'},{method:'settings'},{method:'selection'},{method:'changes',sinceRevision:0}];
+  for(const read of reads)assert.deepEqual(await executeDeskRequest(other,read,editor),dispatch(other.desk,read));
+  const blocked:Request[]=[{method:'select',ids:[]},{method:'point',ids:[]},{method:'undo'},
+    {method:'camera_move',zoom:2},{method:'text_select',action:'clear'},{method:'text_list_get'}];
+  for(const request of blocked)await assert.rejects(executeDeskRequest(other,request,editor),/not active/);
+  assert.equal(sessions.active,foreground);
+  assert.equal(foreground.desk.revision,0);
+  assert.equal(other.desk.revision,1);
+  assert.deepEqual(other.desk.selected(),['only']);
+});
