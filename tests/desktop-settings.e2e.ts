@@ -106,7 +106,7 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   await assert.rejects(theme('dark'),/busy/i);
   await assert.rejects(a('desk_execute',edit),/busy/i);
   await back('#actions button');
-  const savedPrefs=()=>js("return JSON.parse(localStorage.getItem('tabletop.desktop.preferences.v1'))");
+  const savedPrefs=()=>js("return window.__TAURI__.core.invoke('desktop_config').then(data=>data.settings)");
   const beforeTheme=await savedPrefs();
   const original=await a('desk_ui_get',target);
   assert.equal(original.theme,beforeTheme.theme);

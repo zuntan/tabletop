@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { uiText, uiAttribute } from './i18n/dom';
 import { t, languageChangeEvent } from './i18n';
 import {createMarkdownPreview} from './markdown-preview';
@@ -13,7 +14,7 @@ export function createBellNote(anchor:HTMLButtonElement){
  const grip=document.createElement('button');grip.type='button';grip.className='bell-note-resize';uiAttribute(grip,'aria-label','editing:resizeInput');uiAttribute(grip,'title','editing:resizeHint');grip.textContent='↖';
  panel.append(heading,input,actions,grip);document.body.append(panel);createMarkdownPreview(panel,input,actions);
  let width=360,height=240,version=0,submitMode='enter';
- try{submitMode=localStorage.getItem('tabletop.editor.submit-key')==='mod-enter'?'mod-enter':'enter';}catch{}
+ try{submitMode=uiStorage().getItem('tabletop.editor.submit-key')==='mod-enter'?'mod-enter':'enter';}catch{}
  const syncMode=()=>{hint.textContent=submitMode==='enter'?t('editing:bellEnterHint'):t('editing:bellModHint');mode.setAttribute('aria-pressed',String(submitMode==='mod-enter'));};syncMode();document.addEventListener(languageChangeEvent,syncMode);
  const opened=()=>panel.matches(':popover-open');
  const close=(focus=false)=>{if(opened())panel.hidePopover();anchor.setAttribute('aria-expanded','false');if(focus)anchor.focus({preventScroll:true});};
@@ -26,7 +27,7 @@ export function createBellNote(anchor:HTMLButtonElement){
  anchor.onclick=()=>{if(opened()){close();return;}panel.showPopover();place();anchor.setAttribute('aria-expanded','true');input.focus({preventScroll:true});};
  done.onclick=()=>close(true);
  input.oninput=()=>{version++;};
- mode.onclick=()=>{submitMode=submitMode==='enter'?'mod-enter':'enter';try{localStorage.setItem('tabletop.editor.submit-key',submitMode);}catch{}syncMode();input.focus();};
+ mode.onclick=()=>{submitMode=submitMode==='enter'?'mod-enter':'enter';try{uiStorage().setItem('tabletop.editor.submit-key',submitMode);}catch{}syncMode();input.focus();};
  panel.addEventListener('keydown',event=>{
   event.stopPropagation();if(event.key==='Escape'){event.preventDefault();close(true);return;}
   if(event.target===input&&!event.isComposing&&event.key==='Enter'&&!event.shiftKey&&((submitMode==='enter'&&!event.ctrlKey&&!event.metaKey)||(event.ctrlKey||event.metaKey))){event.preventDefault();close(true);}

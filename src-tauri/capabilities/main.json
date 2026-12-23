@@ -5,6 +5,8 @@
     "main"
   ],
   "permissions": [
+    "allow-desktop-config",
+    "allow-desktop-config-change",
     "core:default",
     "allow-desktop-ready",
     "allow-desktop-close",

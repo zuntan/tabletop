@@ -1,10 +1,11 @@
+import {desktopProfile} from './desktop-profile';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
 import {writeFile} from 'node:fs/promises';import {setTimeout as delay} from 'node:timers/promises';
 const binary=process.env.TABLETOP_DESKTOP_BINARY;
 test('floating views share one owner, edit, search, align and return to docks',{timeout:120000,skip:!binary},async()=>{
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=(probe.address() as {port:number}).port;await new Promise<void>(resolve=>probe.close(()=>resolve()));
- const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,TAURI_WEBVIEW_AUTOMATION:'true'},stdio:['ignore','pipe','pipe']});
+ const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,...await desktopProfile()},stdio:['ignore','pipe','pipe']});
  let logs='',session='',main='',formatBackup:string|null=null,haveBackup=false;driver.stdout.on('data',data=>logs+=data);driver.stderr.on('data',data=>logs+=data);
  async function wd(path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<any>{const response=await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));return result.value;}
  const js=(script:string,args:unknown[]=[])=>wd(`/session/${session}/execute/sync`,{script,args});
@@ -87,7 +88,7 @@ test('floating views share one owner, edit, search, align and return to docks',{
   await at('tools');await until("return document.body.dataset.selectedType==='text';");
   await click('#format-open');await click('#format-capture-1');
   await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
-  await at('main');assert.ok(await js("return !!JSON.parse(localStorage.getItem('tabletop.format-styles.v1')).slots[0];"));
+  await at('main');assert.ok(await js("return window.__TAURI__.core.invoke('desktop_config').then(data=>!!JSON.parse(data.settings.controls['tabletop.format-styles.v1']).slots[0]);"));
   const revision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");
   await at('inspector');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(revision)};`);
   const inspectorInstance=await js("return new URLSearchParams(location.search).get('instance');");

@@ -150,9 +150,14 @@ fn desktop_modal_close(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn desktop_close(window: tauri::WebviewWindow) -> Result<(), String> {
+async fn desktop_close(window: tauri::WebviewWindow, layout: Option<Value>) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Unexpected window".into());
+    }
+    if let Some(layout) = layout {
+        if let Err(error) = crate::window_layout::save(&window, layout) {
+            eprintln!("Tabletop layout: {error}");
+        }
     }
     for (label, peer) in window.app_handle().webview_windows() {
         if label != "main" {
@@ -194,6 +199,8 @@ pub fn run() {
             desktop_modal_data,
             desktop_modal_finish,
             desktop_modal_preview,
+            crate::config::desktop_config,
+            crate::config::desktop_config_change,
             desktop_ready,
             desktop_close,
             desktop_modal_open,
@@ -215,10 +222,15 @@ pub fn run() {
             crate::panels::desktop_focus_main
         ])
         .setup(|app| {
+            app.manage(crate::config::Config::open(app.path().app_config_dir()?));
             // Permission is restricted to the local main editor WebView.
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
-                .enable_clipboard_access()
-                .build()?;
+            let main = tauri::WebviewWindowBuilder::from_config(
+                app.handle(),
+                &app.config().app.windows[0],
+            )?
+            .enable_clipboard_access()
+            .build()?;
+            crate::window_layout::restore(&main);
             #[cfg(target_os = "macos")]
             crate::mac_quit::install(app.handle()).map_err(std::io::Error::other)?;
             Ok(())

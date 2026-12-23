@@ -21,6 +21,8 @@ fn main() {
             "agent_check",
             "agent_expired",
             "desktop_popup_probe",
+            "desktop_config",
+            "desktop_config_change",
             "desktop_ready",
             "desktop_close",
             "desktop_modal_open",

@@ -1,3 +1,4 @@
+import {desktopProfile} from './desktop-profile';
 import {chooseNative} from './native-menu';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
@@ -5,7 +6,7 @@ import {writeFile} from 'node:fs/promises';import {setTimeout as delay} from 'no
 const binary=process.env.TABLETOP_DESKTOP_BINARY;
 test('panel groups combine as compact tabs and detach without changing the document',{timeout:120000,skip:!binary},async()=>{
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=(probe.address() as {port:number}).port;await new Promise<void>(resolve=>probe.close(()=>resolve()));
- const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,TAURI_WEBVIEW_AUTOMATION:'true'},stdio:['ignore','pipe','pipe']});
+ const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,...await desktopProfile()},stdio:['ignore','pipe','pipe']});
  let logs='',session='',main='',formatBackup:string|null=null,haveBackup=false;driver.stdout.on('data',data=>logs+=data);driver.stderr.on('data',data=>logs+=data);
  async function wd(path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<any>{const response=await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));return result.value;}
  const js=(script:string,args:unknown[]=[])=>wd(`/session/${session}/execute/sync`,{script,args});

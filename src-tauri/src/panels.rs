@@ -161,6 +161,7 @@ pub async fn desktop_panel_open(
         }
     };
     let configured = async {
+        crate::window_layout::restore(&peer);
         let frame = crate::panel_frame::configure(&peer).await?;
         for value in app
             .state::<Panels>()
@@ -304,6 +305,7 @@ pub fn desktop_panel_close(
     main(&window)?;
     let name = current(&app, &panel, &instance)?;
     if let Some(peer) = app.get_webview_window(&name) {
+        crate::window_layout::remember(&peer);
         if force.unwrap_or(false) {
             peer.destroy().map_err(|e| e.to_string())?;
             // Release before replying: a replacement must not wait on an OS Destroyed event.

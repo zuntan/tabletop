@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import {pickDesktopFile} from './desktop-files';
 import { uiErrorMessage } from './i18n/errors';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
@@ -51,7 +52,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   });
   const report = (text: string,error=false) => { const message=document.querySelector('#message')!;message.removeAttribute('data-i18n');message.textContent = text === FILE_EXISTS_MESSAGE ? t('messages:fileExists') : text;message.classList.toggle('error',error); };
   let saving=false,loading=false,normalBusy=false,picking=false;
-  let storage:Storage|null=null;try{storage=localStorage;}catch{}
+  let storage:ReturnType<typeof uiStorage>|null=null;try{storage=uiStorage();}catch{}
   const history=new DeskFileHistory(storage);
   const snapshot=(target:Desk)=>({sessionId:target.sessionId,revision:target.revision,generation:target.documentGeneration,settings:target.settingsSnapshot()});
   async function saveNormal(as=false,target=desk){

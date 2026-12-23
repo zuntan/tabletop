@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import {native} from './desktop-host';
 import {getUiLanguage,t} from './i18n';
 import {uiAttribute} from './i18n/dom';
@@ -114,7 +115,7 @@ export function linkOptions(link:HTMLButtonElement,place:(path?:string)=>unknown
    back.replaceChildren(createIcon('chevron-down',12),tr('戻る','Back'));
    file.replaceChildren(createIcon('folder-open'),tr('ファイルから選択…','Choose file…'));
    history.replaceChildren();
-   for(const recent of recentItems(new DeskFileHistory(localStorage),true,place)){
+   for(const recent of recentItems(new DeskFileHistory(uiStorage()),true,place)){
      const entry=item('recent',()=>run(recent.action)),label=document.createElement('span');
      entry.title=recent.path;label.textContent=recent.text;entry.append(label);history.append(entry);
    }

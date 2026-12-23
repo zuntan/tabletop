@@ -1,3 +1,4 @@
+import {desktopProfile} from './desktop-profile';
 import {chooseNative} from './native-menu';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,7 +13,7 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
   const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
   const port=(probe.address() as {port:number}).port;await new Promise<void>(done=>probe.close(()=>done()));
   const driver=spawn(process.env.TABLETOP_WEBKIT_DRIVER??'WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{
-    env:{...process.env,TAURI_WEBVIEW_AUTOMATION:'true'},stdio:['ignore','pipe','pipe'],
+    env:{...process.env,...await desktopProfile()},stdio:['ignore','pipe','pipe'],
   });
   let logs='',session='';driver.stdout.on('data',b=>{logs+=String(b);});driver.stderr.on('data',b=>{logs+=String(b);});
   const base=`http://127.0.0.1:${port}`;

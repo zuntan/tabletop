@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
 import {createIcon} from './icons';
@@ -11,7 +12,7 @@ export function createTopbarCollapse(app:HTMLElement, canToggle:()=>boolean, res
   const toggle=document.createElement('button');toggle.type='button';toggle.id='topbar-toggle';
   header.append(toggle);
   let collapsed=false;
-  try{collapsed=localStorage.getItem('tabletop.topbar.collapsed')==='true';}catch{/* In-memory fallback. */}
+  try{collapsed=uiStorage().getItem('tabletop.topbar.collapsed')==='true';}catch{/* In-memory fallback. */}
   const apply=()=>{
     app.classList.toggle('topbar-collapsed',collapsed);
     const icon=createIcon(collapsed?'chevron-down':'chevron-up',16);icon.setAttribute('stroke-width','2');
@@ -23,7 +24,7 @@ export function createTopbarCollapse(app:HTMLElement, canToggle:()=>boolean, res
     }else slot.after(lock);
     requestAnimationFrame(resized);
   };
-  toggle.onclick=()=>{if(!canToggle())return;collapsed=!collapsed;try{localStorage.setItem('tabletop.topbar.collapsed',String(collapsed));}catch{/* In-memory fallback. */}apply();};
+  toggle.onclick=()=>{if(!canToggle())return;collapsed=!collapsed;try{uiStorage().setItem('tabletop.topbar.collapsed',String(collapsed));}catch{/* In-memory fallback. */}apply();};
   document.addEventListener(languageChangeEvent, () => { toggle.title = t(collapsed ? 'controls:expandToolbar' : 'controls:collapseToolbar'); toggle.setAttribute('aria-label', toggle.title); });
   apply();
 }

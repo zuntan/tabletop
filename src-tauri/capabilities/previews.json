@@ -5,6 +5,7 @@
     "preview-*"
   ],
   "permissions": [
+    "allow-desktop-config",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-desktop-preview-read",

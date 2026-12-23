@@ -4,6 +4,10 @@
 )]
 
 mod connection_target;
+#[cfg(feature = "desktop")]
+mod config;
+#[cfg(feature = "desktop")]
+mod window_layout;
 #[cfg(all(feature="desktop",target_os="macos"))]
 mod mac_quit;
 #[cfg(feature = "desktop")]

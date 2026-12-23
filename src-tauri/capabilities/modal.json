@@ -5,6 +5,8 @@
     "ai-management"
   ],
   "permissions": [
+    "allow-desktop-config",
+    "allow-desktop-config-change",
     "allow-desktop-modal-close",
     "allow-desktop-modal-data",
     "allow-agent-listen",

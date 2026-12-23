@@ -1,3 +1,4 @@
+import {desktopProfile} from './desktop-profile';
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
 import {writeFile,readFile,mkdtemp,rm,mkdir,chmod} from 'node:fs/promises';import{tmpdir}from'node:os';import{join}from'node:path';import{Desk}from'../src/model';import{encodeDeskFile}from'../src/desk-file';import {setTimeout as delay} from 'node:timers/promises';
@@ -5,7 +6,7 @@ const binary=process.env.TABLETOP_DESKTOP_BINARY;
 test('card images use inert native previews and HTTP links use the default browser',{timeout:120000,skip:!binary},async()=>{
  const directory=await mkdtemp(join(tmpdir(),'tabletop-preview-test-'));const bin=join(directory,'bin'),opened=join(directory,'opened');await mkdir(bin);await writeFile(join(bin,'xdg-open'),`#!/bin/sh\nprintf '%s' "$1" > "$TABLETOP_PREVIEW_OPEN_LOG"\n`);await chmod(join(bin,'xdg-open'),0o755);
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=(probe.address() as {port:number}).port;await new Promise<void>(resolve=>probe.close(()=>resolve()));
- const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,TAURI_WEBVIEW_AUTOMATION:'true',PATH:bin+':'+process.env.PATH,TABLETOP_PREVIEW_OPEN_LOG:opened},stdio:['ignore','pipe','pipe']});
+ const driver=spawn('WebKitWebDriver',['--host=127.0.0.1',`--port=${port}`],{env:{...process.env,...await desktopProfile(),PATH:bin+':'+process.env.PATH,TABLETOP_PREVIEW_OPEN_LOG:opened},stdio:['ignore','pipe','pipe']});
  let logs='',session='',main='',formatBackup:string|null=null,haveBackup=false;driver.stdout.on('data',data=>logs+=data);driver.stderr.on('data',data=>logs+=data);
  async function wd(path:string,body?:unknown,method=body===undefined?'GET':'POST'):Promise<any>{const response=await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});const result=await response.json();if(!response.ok||result.value?.error)throw Error(JSON.stringify(result.value));return result.value;}
  const js=(script:string,args:unknown[]=[])=>wd(`/session/${session}/execute/sync`,{script,args});

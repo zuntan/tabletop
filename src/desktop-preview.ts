@@ -1,4 +1,5 @@
-import {watchStyle} from "./desktop-preferences";watchStyle();
+import {initializePreferences,watchStyle} from "./desktop-preferences";
+await initializePreferences();watchStyle();
 import {previewFilename} from './preview-labels';
 import {native} from './desktop-host';
 import {createIcon} from './icons';

@@ -1,3 +1,4 @@
+import {desktopMode} from '../runtime-mode';
 import { createInstance } from 'i18next';
 import { resources, type UiLanguage } from './resources';
 
@@ -25,7 +26,7 @@ export function createUiI18n(language: UiLanguage) {
 }
 
 function storedLanguage(): string | null {
-  try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(languageStorageKey); }
+  try { return desktopMode || typeof localStorage === 'undefined' ? null : localStorage.getItem(languageStorageKey); }
   catch { return null; }
 }
 
@@ -42,7 +43,7 @@ updateDocumentLanguage();
 export async function setUiLanguage(language: UiLanguage) {
   if (!isUiLanguage(language)) throw new Error('Unsupported UI language');
   await uiI18n.changeLanguage(language);
-  try { localStorage.setItem(languageStorageKey, language); } catch { /* Keep the preference in memory. */ }
+  try { if(!desktopMode)localStorage.setItem(languageStorageKey, language); } catch { /* Keep the preference in memory. */ }
   updateDocumentLanguage();
   if (typeof document !== 'undefined') document.dispatchEvent(new Event(languageChangeEvent));
 }

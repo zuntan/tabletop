@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute } from './i18n/dom';
 import {cameraView,type Camera} from './camera-control';
@@ -19,7 +20,7 @@ export function createDeskOverview(workspace:HTMLElement,canvas:SVGSVGElement,me
   for(const [x,y,w,h] of [[3,4,18,16],[7,8,9,7]]){const rect=document.createElementNS(ns,'rect');for(const [key,value] of Object.entries({x,y,width:w,height:h,rx:1}))rect.setAttribute(key,String(value));icon.append(rect);}toggle.append(icon);
   const drawing=createOverviewMap(),panel=drawing.panel;toggle.setAttribute('aria-controls',panel.id);control.append(toggle,panel);workspace.append(control);
   const listeners=new Set<(snapshot:OverviewSnapshot)=>void>();let snapshot:OverviewSnapshot|null=null;
-  let open=false;try{open=localStorage.getItem('tabletop.overview.open')==='true';}catch{/* In-memory fallback. */}
+  let open=false;try{open=uiStorage().getItem('tabletop.overview.open')==='true';}catch{/* In-memory fallback. */}
   let all:OverviewRect|null=null,frame=0;
   function update(){
     frame=0;if(canvas.clientWidth<=0||canvas.clientHeight<=0)return;
@@ -34,7 +35,7 @@ export function createDeskOverview(workspace:HTMLElement,canvas:SVGSVGElement,me
   if(pan)installOverviewPan(drawing.map,{state:()=>snapshot?{snapshot,context:pan.context()}:null,canStart:pan.canStart,move:pan.move});
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
   document.addEventListener(languageChangeEvent,schedule);
-  toggle.onclick=()=>{open=!open;try{localStorage.setItem('tabletop.overview.open',String(open));}catch{/* In-memory fallback. */}schedule();};
+  toggle.onclick=()=>{open=!open;try{uiStorage().setItem('tabletop.overview.open',String(open));}catch{/* In-memory fallback. */}schedule();};
   toggle.onkeydown=event=>{if(event.key===' '||event.key==='Enter')event.stopPropagation();};
   control.addEventListener('pointerdown',event=>event.stopPropagation());control.addEventListener('wheel',event=>event.stopPropagation());
   new ResizeObserver(schedule).observe(canvas);

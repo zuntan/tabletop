@@ -1,3 +1,4 @@
+import type {DesktopLayout} from './desktop-layout';
 import {native} from './desktop-host';
 import {randomUuid} from './portable-crypto';
 import {samePanelStamp,type PanelAction,type PanelPacket,type PanelRequest,type PanelStamp} from './desktop-panel-protocol';
@@ -93,6 +94,19 @@ export function createDesktopFloating(hooks:{stamp:()=>Omit<PanelStamp,'selectio
  }
  function refresh(){stamp();if(timer)return;timer=setTimeout(()=>{timer=undefined;for(const panel of entries.keys())void publish(panel);},50);}
  return{
+  snapshot:()=>groups().map(members=>({members,activeTab:entries.get(members[0])!.activeTab})),
+  async restore(saved:DesktopLayout['groups']){
+    for(const {members,activeTab} of saved){
+      try{
+        await openMembers(members);
+        if(activeTab&&members.includes(activeTab.split(':')[0] as DesktopPanel)){
+          setVisible(members[0],activeTab);
+          if(activeTab.startsWith('inspector:'))await hooks.apply({kind:'inspectorTab',tab:activeTab.split(':')[1] as 'properties'},'inspector');
+          refresh();
+        }
+      }catch(error){hooks.report(error);}
+    }
+  },
   refresh,editing:(panel:DesktopPanel)=>!!entries.get(panel)?.editing,working:()=>inflight||reconfiguring,has:(panel:DesktopPanel)=>entries.has(panel),visible:(panel:DesktopPanel)=>entries.get(panel)?.activeTab.split(':')[0]===panel,
   blocked:()=>inflight||reconfiguring||[...entries.values()].some(entry=>entry.editing||entry.opening),
   async start(){

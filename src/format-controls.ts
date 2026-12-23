@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import {createIcon} from './icons';
 import type {ControlDesk} from './control-desk';
 import { uiErrorMessage } from './i18n/errors';
@@ -9,9 +10,9 @@ import type {FormatMemory} from './format-style';
 import type { Appearance } from './settings';
 
 export function createFormatControls(desk: ControlDesk & {execute?:Desk['execute']}, toolbar: HTMLElement, apply: (operations: Operation[]) => void, report: (message: string, error?: boolean) => void, remote?:{memory:()=>FormatMemory;action:(index:number,capture:boolean)=>void}) {
-  let stored: string | null = null; try { stored = localStorage.getItem(formatStorageKey); } catch { /* Session-only memory still works. */ }
+  let stored: string | null = null; try { stored = uiStorage().getItem(formatStorageKey); } catch { /* Session-only memory still works. */ }
   const memory = remote?structuredClone(remote.memory()):readFormatMemory(stored);
-  const persist = () => { if(remote)return;try { localStorage.setItem(formatStorageKey, JSON.stringify(memory)); } catch { report(t('paint:localOnly'), true); } };
+  const persist = () => { if(remote)return;try { uiStorage().setItem(formatStorageKey, JSON.stringify(memory)); } catch { report(t('paint:localOnly'), true); } };
   // Common creation settings remain shared desk defaults; extras and the three snapshots are browser-local.
   const initial = formatDefaults(memory.current);
   if (desk.execute && Object.entries(initial).some(([key,value])=>JSON.stringify(desk.settingsSnapshot().defaults[key as keyof Appearance])!==JSON.stringify(value))) desk.execute({ actor: 'human', operations: [{ kind: 'defaults_update', patch: initial }] });

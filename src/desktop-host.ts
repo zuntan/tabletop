@@ -22,11 +22,11 @@ export function native():NativeApi{
   if(!api)throw Error('The desktop host is unavailable');
   return api;
 }
-export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;report:(error:unknown)=>void;context?:()=>unknown}){
+export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;beforeClose?:()=>Promise<unknown>;report:(error:unknown)=>void;context?:()=>unknown}){
   const api=native();let closing=false;
   await api.event.listen('desktop-close-requested',()=>{
     if(closing)return;closing=true;
-    void options.canClose().then(approved=>approved&&api.core.invoke('desktop_close'))
+    void options.canClose().then(async approved=>{if(approved){const layout=await options.beforeClose?.();await api.core.invoke('desktop_close',{layout});}})
       .catch(options.report).finally(()=>{closing=false;});
   });
   const info=await api.core.invoke<{platform:string}>('desktop_ready');

@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { uiErrorMessage } from './i18n/errors';
 import { t } from './i18n';
 import { createMarkdownPreview } from './markdown-preview';
@@ -15,7 +16,7 @@ export function createInlineEditor(workspace: HTMLElement, viewport: SVGGElement
   let composing = false;
   const textFrameTypes = new Set(['text', ...shapeTypes]);
   let submitMode: 'enter' | 'mod-enter' = 'enter';
-  try { if (localStorage.getItem('tabletop.editor.submit-key') === 'mod-enter') submitMode = 'mod-enter'; }
+  try { if (uiStorage().getItem('tabletop.editor.submit-key') === 'mod-enter') submitMode = 'mod-enter'; }
   catch { /* Keep the in-memory preference when browser storage is unavailable. */ }
   function close() { const wasActive = !!active; active?.disposePreview?.(); active?.resizeObserver?.disconnect(); active?.panel.remove(); active = null; composing = false; if (wasActive) onActiveChange(); }
   function reposition() {
@@ -96,7 +97,7 @@ export function createInlineEditor(workspace: HTMLElement, viewport: SVGGElement
       mode.onclick = () => {
         if (composing) return;
         submitMode = submitMode === 'enter' ? 'mod-enter' : 'enter'; updateHint();
-        try { localStorage.setItem('tabletop.editor.submit-key', submitMode); } catch { /* Session-only fallback. */ }
+        try { uiStorage().setItem('tabletop.editor.submit-key', submitMode); } catch { /* Session-only fallback. */ }
         text.focus();
       };
       mode.setAttribute('aria-describedby', hint.id);

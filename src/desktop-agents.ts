@@ -97,7 +97,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
           if(target!==sessions.active)throw Error('Target desk is not active');
           hooks.allowed(operation.method);
           if(operation.method==='ui_set'){
-            response={result:setDesktopTheme(operation.theme)};
+            response={result:await setDesktopTheme(operation.theme)};
             hooks.refreshPanels();
           }else response={result:desktopTheme()};
           break;

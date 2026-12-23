@@ -1,8 +1,9 @@
+import {uiStorage} from './ui-storage';
 import {desktopAgents,type Agent} from './desktop-agents';
-import {preferences,appearanceOperations,visual,watchStyle} from './desktop-preferences';
+import {preferences,appearanceOperations,initializePreferences,reloadPreferences,flushPreferences,watchStyle} from './desktop-preferences';
 import {bindPopup,linkOptions,recentItems,tr,type Item} from './desktop-menu';
 import {pickDesktopFile} from './desktop-files';
-import {isUiLanguage,setUiLanguage} from './i18n';
+import {readDesktopLayout} from './desktop-layout';
 import {settingsSchema} from './settings';
 import {textPrefix} from './text-prefix';
 import {readObjectFilter,writeObjectFilter,objectFilterIncludes} from './object-filter';
@@ -170,9 +171,10 @@ import { lockOperations, lockSelectionState } from './object-lock';
 import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
 
+const desktopConfig=desktopMode?await initializePreferences(true):undefined;
 function newDeskSettings(){
   const settings=initialSettings();if(desktopMode)Object.assign(settings,preferences().defaults);else settings.fonts=readFontDefaults();settings.series[0].name=t('creation:digits');
-  try{Object.assign(settings.defaults,formatDefaults(readFormatMemory(localStorage.getItem(formatStorageKey)).current));}catch{/* Local defaults are optional. */}
+  try{Object.assign(settings.defaults,formatDefaults(readFormatMemory(uiStorage().getItem(formatStorageKey)).current));}catch{/* Local defaults are optional. */}
   return settings;
 }
 const sessions=new DeskSessions(new Desk(newDeskSettings()));
@@ -1760,7 +1762,7 @@ async function dialogClosed(value:unknown){
  if(request.kind==='approval')await native().core.invoke('agent_reply',{code:request.code,decision:data?.allow?'allow':'reject'});
  if(request.kind==='ai'&&data?.disconnect)await native().core.invoke('agent_disconnect',{code:data.disconnect});
  if(request.kind==='app'){
-   visual(preferences());if(data?.online)agents?.ready();if(isUiLanguage(data?.language))await setUiLanguage(data.language);
+   await reloadPreferences();if(data?.online)agents?.ready();
    agents?.refresh();
  }
  if(request.kind==='desk'&&data?.settings&&request.id===desk.documentGeneration){
@@ -1853,7 +1855,15 @@ if(desktopMode){
   app.addEventListener('desktop-show-panel',event=>{const id=(event as CustomEvent<DesktopPanel>).detail;if(floating?.has(id)){event.stopImmediatePropagation();const sub=$('#sidebar .sidebar-tabs [aria-selected=true]')?.id.slice(4)??'properties';void floating.show(id,sub).catch(error=>notify(uiErrorMessage(error),true));}});
   desktopDocks=createDesktopDocks(app,{canMove:()=>canSwitchDesk(),float:panel=>floating!.open(panel),recover:async(panel,edge)=>{if(floating!.working())throw Error(t('files:desktopSwitchBusy'));if(floating!.editing(panel)&&!await confirmAction(t('desktop:discardInputTitle'),t('desktop:discardInputMessage'),t('desktop:discardInput')))return;await floating!.dock(panel,edge);},report:error=>notify(uiErrorMessage(error),true)});
   desktopOverview=createDesktopOverview(deskOverview,{context:overviewContext,pan:panFromOverview,canMove:()=>canSwitchDesk(),report:error=>notify(uiErrorMessage(error),true)});
-  void floating.start().catch(error=>notify(uiErrorMessage(error),true));
+  try{
+    await floating.start();
+    const saved=readDesktopLayout(desktopConfig?.layout);
+    if(saved){
+      desktopDocks.restore(saved.docks);
+      await floating.restore(saved.groups);
+      await desktopOverview.restore(saved.overview);
+    }
+  }catch(error){desktopError(error);}
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
   const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
   const ai=document.createElement('button');ai.id='desktop-ai';ai.className='badge';$('#connection').before(ai);$('#connection').hidden=true;installNativeMenus(ai);
@@ -1909,7 +1919,14 @@ document.addEventListener(languageChangeEvent, () => { translateUi(app); updateP
 // Desktop lifetime belongs to the application, independently of future MCP peers.
 if(desktopMode)void startDesktopHost({
   context:()=>`${desk.sessionId}:${desk.documentGeneration}:${sessionEpoch}`,
-  ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');},
+  ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');
+    document.addEventListener('desktop-config-error',e=>desktopError((e as CustomEvent).detail));
+    if(desktopConfig?.warnings.length)desktopError(desktopConfig.warnings.join(' '));
+  },
+  beforeClose:async()=>{
+    await flushPreferences();
+    return {docks:desktopDocks!.snapshot(),groups:floating!.snapshot(),overview:desktopOverview!.snapshot()};
+  },
   report:error=>notify(uiErrorMessage(error),true),
   canClose:async()=>{
     if(!canSwitchDesk()){

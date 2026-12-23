@@ -3,7 +3,7 @@ import {native} from './desktop-host';
 import {tr} from './desktop-menu';
 import {renderDeskAppearance,renderAbout} from './desk-menu';
 import {initialSettings,type Settings} from './settings';
-import {preferences,preferencesKey,prefsSchema,restoreGroup,factory,visual,type Group} from './desktop-preferences';
+import {preferences,initializePreferences,savePreferences,prefsSchema,restoreGroup,factory,visual,type Group} from './desktop-preferences';
 import {installDesktopTextInput} from './desktop-text-input';
 import './style.css';
 import './ui-theme.css';
@@ -11,6 +11,7 @@ import './authoring.css';
 import './desktop-modal.css';
 
 const api=native().core;
+await initializePreferences();
 const data=await api.invoke<{kind:'app'|'desk'|'about'|'approval'|'ai';settings?:Settings;offline?:boolean;name?:string;code?:string;previousCode?:string;restoreDesks?:string[];agents?:{name:string;code:string;desks:string[]}[]}>('desktop_modal_data');
 const language=new URLSearchParams(location.search).get('language');
 if(isUiLanguage(language)&&language!==getUiLanguage())await setUiLanguage(language);
@@ -111,13 +112,13 @@ function settings(){
    if(!valid())return;
    if(app){
      const defaults={background:draft.background,grid:draft.grid,fonts:draft.fonts};
-     const next=prefsSchema.parse({...prefs,defaults,port:port.valueAsNumber});
+     const next=prefsSchema.parse({...prefs,defaults,language:lang.value,port:port.valueAsNumber});
      let online=!data.offline;
      if(next.port!==prefs.port||!online){
        try{await api.invoke('agent_listen',{port:next.port});online=true;}
        catch(error){if(next.port!==prefs.port)throw error;}
      }
-     localStorage.setItem(preferencesKey,JSON.stringify(next));
+     await savePreferences(next);
      await finish({language:lang.value,online});
    }else await finish({settings:draft});
  },true);

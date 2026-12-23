@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { z } from 'zod';
 
 // Font-family names only. CSS declarations, functions and control characters are not accepted.
@@ -24,7 +25,7 @@ export function fontFamilies(fonts?: DeskFonts) {
 
 export function readFontDefaults(): DeskFonts | undefined {
   try {
-    const value = localStorage.getItem(fontDefaultsKey);
+    const value = uiStorage().getItem(fontDefaultsKey);
     if (!value) return undefined;
     const parsed = deskFontsSchema.safeParse(JSON.parse(value));
     return parsed.success ? parsed.data : undefined;
@@ -32,6 +33,6 @@ export function readFontDefaults(): DeskFonts | undefined {
 }
 
 export function saveFontDefaults(fonts: DeskFonts) {
-  try { localStorage.setItem(fontDefaultsKey, JSON.stringify(deskFontsSchema.parse(fonts))); }
+  try { uiStorage().setItem(fontDefaultsKey, JSON.stringify(deskFontsSchema.parse(fonts))); }
   catch { /* The current desk still retains its settings when browser storage is unavailable. */ }
 }

@@ -1,3 +1,4 @@
+import {uiStorage} from './ui-storage';
 import { propertyEditable } from './property-selection';
 import { t, languageChangeEvent } from './i18n';
 import { uiText, uiAttribute, type UiKey } from './i18n/dom';
@@ -94,7 +95,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       let mode='recommended';
       const switches=document.createElement('div');switches.className='palette-modes';switches.setAttribute('role','group');uiAttribute(switches,'aria-label','paint:paletteMode');
       const updateMode=()=>{
-        try{mode=localStorage.getItem(modeKey)==='all'?'all':'recommended';}catch{/* In-memory fallback. */}
+        try{mode=uiStorage().getItem(modeKey)==='all'?'all':'recommended';}catch{/* In-memory fallback. */}
         for(const tab of switches.querySelectorAll<HTMLButtonElement>('button'))tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
         const colors=paletteColors(paletteRole,mode==='all'?'all':'recommended');
         popup.querySelectorAll<HTMLButtonElement>('.pcr-swatches button').forEach((swatch,i)=>{
@@ -111,7 +112,7 @@ export function createColorControls(container: HTMLElement, apply: (operations: 
       };
       for(const [value,label] of [['recommended','paint:recommended'],['all','paint:all']] as const){
         const tab=document.createElement('button');tab.type='button';tab.dataset.mode=value;uiText(tab,label);
-        tab.onclick=()=>{mode=value;try{localStorage.setItem(modeKey,mode);}catch{/* In-memory fallback. */}updateMode();};switches.append(tab);
+        tab.onclick=()=>{mode=value;try{uiStorage().setItem(modeKey,mode);}catch{/* In-memory fallback. */}updateMode();};switches.append(tab);
       }
       popup.prepend(switches);pickr.on('show',updateMode);updateMode();
       sync();

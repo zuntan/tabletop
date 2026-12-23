@@ -1,3 +1,4 @@
+import type {DesktopLayout} from './desktop-layout';
 import {createPlacementMenu,createPlacementList} from './panel-placement-menu';
 import './panel-placement-menu.css';
 import {createPanelTabs} from './panel-tabs';
@@ -89,7 +90,28 @@ export function createDesktopDocks(app:HTMLElement, hooks:{canMove:()=>boolean;f
     if(entry.restoreFloating&&hooks.float){await hooks.float(id);entry.concealed=false;entry.restoreFloating=false;}
     else{if(id==='inspector')entry.body.hidden=false;dock(id,entry.edge);}
   }
-  return{dock,hide,show,visibility:()=>[...frames].map(([id,e])=>({id,hidden:e.concealed})),body:(id:DesktopPanel)=>frames.get(id)!.body,
+  function snapshot(){
+    const panels:DesktopLayout['docks']['panels']={};
+    for(const [id,e] of frames)panels[id]={
+      edge:e.edge,hidden:e.concealed,restoreFloating:e.restoreFloating,collapsed:e.frame.classList.contains('desktop-dock-collapsed')
+    };
+    return {panels,left:stacks.get('left')!.active,right:stacks.get('right')!.active};
+  }
+  function restore(saved:DesktopLayout['docks']){
+    for(const [id,e] of frames){
+      const panel=saved.panels[id];
+      if(!panel||id!=='tools'&&panel.edge!=='left'&&panel.edge!=='right')continue;
+      dock(id,panel.edge);
+      if(panel.hidden)hide(id,panel.restoreFloating);
+      if(id==='tools'&&panel.collapsed&&(panel.edge==='top'||panel.edge==='bottom')){
+        e.frame.classList.add('desktop-dock-collapsed');
+        e.frame.querySelector('.desktop-dock-title')?.setAttribute('aria-expanded','false');
+      }
+    }
+    for(const edge of ['left','right'] as const)if(saved[edge])choose(edge,saved[edge]);
+    update();
+  }
+  return{snapshot,restore,dock,hide,show,visibility:()=>[...frames].map(([id,e])=>({id,hidden:e.concealed})),body:(id:DesktopPanel)=>frames.get(id)!.body,
     floating(id:DesktopPanel){const entry=frames.get(id)!;entry.floating=true;entry.concealed=false;entry.frame.hidden=true;update();},
     edge:(id:DesktopPanel)=>frames.get(id)!.edge};
 }

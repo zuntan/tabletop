@@ -1,4 +1,5 @@
-import {watchStyle} from "./desktop-preferences";watchStyle();
+import {initializePreferences,watchStyle} from "./desktop-preferences";
+await initializePreferences();watchStyle();
 import {linkOptions} from './desktop-menu';
 import {createPanelTabs} from './panel-tabs';
 import type {DesktopPanel} from './desktop-docks';

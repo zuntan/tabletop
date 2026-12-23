@@ -1,3 +1,4 @@
+import type {DesktopLayout} from './desktop-layout';
 import {native} from './desktop-host';
 import {randomUuid} from './portable-crypto';
 import {createIcon} from './icons';
@@ -39,5 +40,10 @@ export function createDesktopOverview(overview:ReturnType<typeof createDeskOverv
  })();
  // Subscribe before the first native window can be opened.
  button.disabled=true;overview.toggle.disabled=true;void connected.then(()=>{button.disabled=false;overview.toggle.disabled=false;}).catch(hooks.report);display();
- return {hide:()=>change("hidden"),hidden:()=>placement==='hidden',show:async()=>{await connected;await change(last);}};
+ return {
+   snapshot:()=>({placement,corner,last}),
+   async restore(saved:DesktopLayout['overview']){
+     await connected;corner=saved.corner;last=saved.last;await change(saved.placement);
+   },
+   hide:()=>change("hidden"),hidden:()=>placement==='hidden',show:async()=>{await connected;await change(last);}};
 }

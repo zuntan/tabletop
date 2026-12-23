@@ -9,6 +9,8 @@
     "panel-overview-*"
   ],
   "permissions": [
+    "allow-desktop-config",
+    "allow-desktop-config-change",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-desktop-panel-hello",
