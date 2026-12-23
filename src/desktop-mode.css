@@ -151,4 +151,14 @@ html[data-app-mode="desktop"] #desk-file-status { flex:0 1 auto;max-width:40%;mi
 .desktop-link-group{display:inline-flex;align-items:stretch;flex:none}
 .desktop-link-group button[data-add=link]{border-radius:6px 0 0 6px!important}
 .desktop-link-group #desk-link-options{width:16px;min-width:16px;padding:0;border-radius:0 6px 6px 0;border-left:0}
+#desk-link-menu { inset:auto; overflow:visible; height:auto; width:max-content; max-width:calc(100vw - 8px); }
+#desk-link-files:not([hidden]) { inset:auto; display:flex; flex-direction:column; gap:4px; width:max-content; max-height:calc(100dvh - 8px); box-shadow:0 4px 12px #0002; }
+#desk-link-files > button { flex:none; }
+#desk-link-history:not(:empty) { display:grid; gap:4px; overflow:auto; overscroll-behavior:contain; padding:4px; margin:-4px -4px 0; }
+#desk-link-history:empty { display:none; }
+#desk-link-menu button { min-width:0; background:var(--ui-input,#fff); color:var(--ui-text,#334155); border-color:var(--ui-border,#cbd5e1); }
+#desk-link-menu button:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--ui-hover,#eff6ff); border-color:#60a5fa; }
+#desk-link-menu svg { flex:none; }
+#desk-link-menu [data-link-choice=back] svg { transform:rotate(90deg); }
+#desk-link-files span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #desktop-ai{max-width:22ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}

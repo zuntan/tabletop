@@ -117,9 +117,9 @@ nav { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding-top: 6px;
 .line-input-tools #line-input-open { min-width: 20px; width: 20px; padding: 0; height: 46px; color: #64748b; }
 #line-input-open[data-active] { background: #dbeafe; border-color: #2563eb; }
 #canvas[data-line-input] { cursor: crosshair; }
-#line-input-menu { margin: 0; position: fixed; padding: 6px; border: 1px solid var(--ui-border,#cbd5e1); border-radius: 8px; background: var(--ui-panel,#fff); color: var(--ui-text,#334155); }
-#line-input-menu:popover-open { display: grid; gap: 4px; }
-#line-input-menu button { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 12px; }
+:is(#line-input-menu,#desk-link-menu,#desk-link-files) { margin: 0; position: fixed; padding: 6px; border: 1px solid var(--ui-border,#cbd5e1); border-radius: 8px; background: var(--ui-panel,#fff); color: var(--ui-text,#334155); }
+:is(#line-input-menu,#desk-link-menu):popover-open { display: grid; gap: 4px; }
+:is(#line-input-menu,#desk-link-menu) button:not([hidden]) { display: flex; align-items: center; gap: 8px; text-align: left; font-size: 12px; }
 
 .wayfinder-mode { display:flex; gap:4px; }
 .wayfinder-mode button { flex:1; }

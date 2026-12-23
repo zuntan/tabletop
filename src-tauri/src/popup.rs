@@ -58,7 +58,7 @@ pub async fn desktop_popup(
     y: f64,
     items: Vec<Entry>,
 ) -> Result<(), String> {
-    if window.label() != "main" && !window.label().starts_with("panel-tools-") {
+    if window.label() != "main" {
         return Err("Invalid menu owner".into());
     }
     let probe = window

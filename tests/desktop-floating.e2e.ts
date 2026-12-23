@@ -50,6 +50,12 @@ test('floating views share one owner, edit, search, align and return to docks',{
 
      await delay(650);
      fittedHeights.push(await js('return innerHeight;'));
+     await click('#desk-link-options');await until("return document.querySelector('#desk-link-menu').matches(':popover-open');");
+     assert.ok(await js("const menu=document.querySelector('#desk-link-menu');return menu.offsetHeight < menu.firstElementChild.offsetHeight * 3;"),'The two menu rows should not stretch to the window height');
+     await click('#desk-link-menu [data-link-choice=desk]');
+     assert.ok(await js("const r=document.querySelector('#desk-link-files').getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;"),'Desk links must fit in the floating tools window');
+     if(width===300)await click('#desk-link-menu [data-link-choice=back]');
+     await js("document.querySelector('#desk-link-menu').hidePopover();return true;");
     }
     assert.ok(fittedHeights[0]>fittedHeights[1]+60,'Wide Tools must shrink to its shorter content');
     assert.ok(fittedHeights[2]>fittedHeights[1]+60,'Narrow Tools must grow for wrapped controls');

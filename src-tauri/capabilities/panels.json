@@ -16,8 +16,6 @@
     "allow-desktop-panel-request",
     "allow-desktop-message-box",
     "allow-desktop-message-box-cancel",
-    "allow-desktop-open-url",
-    "allow-desktop-popup",
-    "allow-desktop-popup-probe"
+    "allow-desktop-open-url"
   ]
 }

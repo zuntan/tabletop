@@ -31,9 +31,25 @@ test('native file dialogs save, reopen and preserve data on cancellation and fai
   model.replaceDocument({settings:model.settingsSnapshot(),objects:[{id:'fixture-text',type:'text',x:0,y:0,width:300,height:200,text:'Fixture text'},{id:'fixture-image',type:'image',x:400,y:0,width:200,height:200,src:'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64')},{id:'fixture-mermaid',type:'mermaid',x:0,y:300,width:300,height:200,text:'Diagram',mermaidSource:'flowchart LR\n A --> B'},{id:'fixture-wireloom',type:'wireloom',x:400,y:300,width:300,height:200,text:'Wireframe',wireloomSource:'window "Test":\n  button "OK"'}]});
   const archive=await encodeDeskFile(model);assert.ok(archive.length>1_000_000,'Exercise multiple file chunks');await writeFile(fixture,archive);await writeFile(b,'existing file');await writeFile(broken,'not a zip');
   assert.match(await js("return document.querySelector('#desk-file-status').textContent;"),/^\((未保存|Unsaved)\)$/);
+  const linkChoice=(value:string)=>click(`#desk-link-menu [data-link-choice="${value}"]`);
+  const cancelLink=()=>js("document.querySelector('[data-inline-url]').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));return true;");
+  await click('#desk-link-options');await until("return document.querySelector('#desk-link-menu').matches(':popover-open');");
+  await linkChoice('url');await until("return !!document.querySelector('[data-inline-url][type=url]');");await cancelLink();
+  await click('#desk-link-options');await linkChoice('desk');await linkChoice('file');await choose();
+  assert.equal(await dirty(),false,'Cancelling a link or the file picker leaves the desk clean');
   await add('First document');assert.equal(await dirty(),true);
   await menu('#save-desk');await choose();assert.equal(await dirty(),true);
   await menu('#save-desk');await choose(a);await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects.length,1);await titlePath(a);
+  const menuKey=(key:string)=>js("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true,cancelable:true}));return true;",[key]);
+  await click('#desk-link-options');await until("return document.activeElement.id==='desk-link-options';");
+  await menuKey('Escape');
+  assert.ok(await js("return !document.querySelector('#desk-link-menu').matches(':popover-open') && !!document.querySelector('#properties [name=text]');"),'Escape closes only the link menu');
+  await menuKey('ArrowUp');await menuKey('ArrowRight');
+  assert.equal(await js("return document.activeElement.dataset.linkChoice;"),'recent');
+  assert.equal(await js("return document.querySelector('#desk-link-files [data-link-choice=recent]').title;"),a);
+  await linkChoice('recent');await until("return !!document.querySelector('[data-inline-url][type=text]');");
+  assert.equal(await js("return document.querySelector('[data-inline-url]').value;"),a);
+  await cancelLink();
   // Save must commit the currently focused raw property draft, not the previous model value.
   await js("const input=document.querySelector('#properties [name=text]');input.focus();input.value='Saved focused draft';input.dispatchEvent(new Event('input',{bubbles:true}));document.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true}));return true;");
   await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects[0].text,'Saved focused draft');
