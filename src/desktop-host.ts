@@ -1,6 +1,6 @@
 /** Native lifecycle and OS compatibility only. Editing and drawing stay shared. */
 import {installDesktopTextInput} from './desktop-text-input';
-import {readClipboardContent,type ClipboardContent} from './clipboard';
+import {clipboardEventContent,readClipboardContent,type ClipboardContent} from './clipboard';
 import {partClipboardToken} from './clipboard-transfer';
 
 export async function desktopPasteContent(eventContent:ClipboardContent):Promise<ClipboardContent>{
@@ -12,6 +12,21 @@ export async function desktopPasteContent(eventContent:ClipboardContent):Promise
     if(eventContent.text||eventContent.html)return eventContent;
     throw error;
   }
+}
+
+// WebKitGTK can return an empty ClipboardItem for a shape whose only content
+// is our HTML marker. Capture the native paste synchronously on a toolbar click.
+export async function desktopToolbarClipboard():Promise<ClipboardContent>{
+  let content:ClipboardContent|undefined;
+  const capture=(event:ClipboardEvent)=>{
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(event.clipboardData)content=clipboardEventContent(event.clipboardData);
+  };
+  window.addEventListener('paste',capture,true);
+  try{document.execCommand('paste');}catch{/* Other WebViews can restrict this command. */}
+  finally{window.removeEventListener('paste',capture,true);}
+  return content?desktopPasteContent(content):readClipboardContent();
 }
 type NativeApi={
   core:{invoke<T>(command:string,args?:Record<string,unknown>|Uint8Array,options?:{headers:Record<string,string>}):Promise<T>};

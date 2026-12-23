@@ -21,6 +21,14 @@ export class DeskSessions {
     const session=new DeskSession(desk);this.entries.set(desk.sessionId,session);return session;
   }
   all(){return [...this.entries.values()];}
+  /** Human paste in this window only. Agent reads remain scoped to their assigned session. */
+  copiedParts(token:string){
+    for(const session of this.entries.values()){
+      const data=session.clipboard.export(token);
+      if(data)return data;
+    }
+    return null;
+  }
   get(id:string){const value=this.entries.get(id);if(!value)throw Error('Desk session is not open');return value;}
   activate(id:string){this.active=this.get(id);return this.active;}
   remove(id:string){

@@ -65,7 +65,7 @@ import {rulerCreateOperations,rulerFor,rulerDropTarget,rulerTarget} from './rule
 import {drawRuler} from './ruler-drawing';
 import {pagesMode,desktopMode} from './runtime-mode';
 import {createFileHost} from './file-host';
-import {desktopPasteContent,startDesktopHost,openDesktopDialog,onDesktopModalClosed} from './desktop-host';
+import {desktopPasteContent,desktopToolbarClipboard,startDesktopHost,openDesktopDialog,onDesktopModalClosed} from './desktop-host';
 import './desktop-mode.css';
 import './pages-mode.css';
 import {createOriginGuides} from './origin-guides';
@@ -123,8 +123,8 @@ import { drawLabelDescription, labelVisualBounds } from './label-description';
 import { gridPoint, gridOrigin } from './grid';
 import { pinPath } from './pin-shape';
 import { drawOpenLink, drawDeskLinkIcon } from './link-card';
-import { readClipboardContent, svgClipboardFile, type ClipboardContent } from './clipboard';
-import { partClipboardType, singleClipboardUrl } from './part-clipboard';
+import { clipboardEventContent, readClipboardContent, svgClipboardFile, type ClipboardContent } from './clipboard';
+import { singleClipboardUrl } from './part-clipboard';
 import { effectivePinVisibility, pinTransform, pinScreenObject, pinThreadMembers, pinVisibilityNames, type PinVisibility } from './pin-series';
 import { drawMarkdown, toggleMarkdownTask } from './markdown';
 import { configureMarkdownImages } from './markdown-images';
@@ -1418,7 +1418,8 @@ async function pasteClipboard(content: ClipboardContent) {
   if(token){
     const revision=desk.revision,generation=desk.documentGeneration;
     let remote:unknown=null;
-    try{remote=await recovery.clipboardRequest(token);}catch{/* Best effort: ordinary paste remains available. */}
+    if(desktopMode)remote=sessions.copiedParts(token);
+    else try{remote=await recovery.clipboardRequest(token);}catch{/* Best effort: ordinary paste remains available. */}
     if(desk.revision!==revision||desk.documentGeneration!==generation||(isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())||editor.isActive()||identityControls.isEditing()||gesture)throw new Error(t('messages:pasteChanged'));
     const parsed=clipboardTransferSchema.safeParse(remote);
     if(parsed.success&&parsed.data.token===token){
@@ -1450,7 +1451,7 @@ $('#clipboard').onclick = async () => {
   const revision=desk.revision,generation=desk.documentGeneration,target=sessions.active,epoch=sessionEpoch;
   pendingHumanTasks++;busy=true;
   try {
-    const content = await readClipboardContent();
+    const content = await (desktopMode?desktopToolbarClipboard():readClipboardContent());
     if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision) throw new Error(t('messages:pasteReadChanged'));
     await pasteClipboard(content);
   } catch (error) {
@@ -1476,9 +1477,7 @@ window.addEventListener('paste', event => {
   if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())){event.preventDefault();return;}
   if (middleCanvasPaste) { event.preventDefault(); return; }
   if (clipboardTextTarget(event.target) || busy || gesture || !event.clipboardData) return;
-  const data = event.clipboardData;
-  const content: ClipboardContent = { text: data.getData('text/plain'), html: data.getData('text/html'),
-    token: data.getData(partClipboardType), files: [...data.files] };
+  const content = clipboardEventContent(event.clipboardData);
   if (!desktopMode&&!content.text&&!content.files.length&&!partClipboardToken(content.token,content.html))return;
   event.preventDefault();
   pendingHumanTasks++;busy=true;

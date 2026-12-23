@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import {checkAssetBytes} from './data-limits';
+import {partClipboardType} from './part-clipboard';
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
 
 /** Validate standalone SVG without inserting any nodes into the page. */
@@ -18,6 +19,11 @@ export function svgClipboardFile(text: string): File | null {
 
 export type ClipboardContent = { text: string; html: string; token: string; files: File[] };
 
+export function clipboardEventContent(data:DataTransfer):ClipboardContent{
+  return {text:data.getData('text/plain'),html:data.getData('text/html'),
+    token:data.getData(partClipboardType),files:[...data.files]};
+}
+
 /** Read once so the toolbar sees the same clipboard item for text, files and markers. */
 export async function readClipboardContent(): Promise<ClipboardContent> {
   if (!navigator.clipboard) throw new Error(t('messages:clipboardUnavailable'));
@@ -28,7 +34,7 @@ export async function readClipboardContent(): Promise<ClipboardContent> {
   }
   const items = await navigator.clipboard.read();
   for (const item of items) {
-    for (const [type, key] of [['text/plain', 'text'], ['text/html', 'html'], ['application/x-tabletop-copy', 'token']] as const) {
+    for (const [type, key] of [['text/plain', 'text'], ['text/html', 'html'], [partClipboardType, 'token']] as const) {
       if (item.types.includes(type)) result[key] += await (await item.getType(type)).text();
     }
     const type = imageTypes.find(type => item.types.includes(type));
