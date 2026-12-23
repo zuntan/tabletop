@@ -13,6 +13,7 @@ pub struct Choice {
     value: String,
     label: String,
     #[serde(default)]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK destructive-action styling
     danger: bool,
 }
 #[derive(Clone, Deserialize)]

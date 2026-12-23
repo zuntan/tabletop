@@ -125,30 +125,26 @@ pub async fn desktop_panel_open(
     } else {
         (360.0, 720.0)
     };
-    let result =
-        (|| -> Result<tauri::WebviewWindow, String> {
-            Ok(
-                crate::panel_frame::prepare(tauri::WebviewWindowBuilder::new(
-                    &app,
-                    &name,
-                    tauri::WebviewUrl::App(
-                        format!(
-                    "{}.html?panel={panel}&members={}&instance={instance}&language={language}",
-                    if panel == "overview" { "overview" } else { "panel" }, members.join(",")
-                )
-                        .into(),
-                    ),
-                ))
-                .title(title)
-                .inner_size(width, height)
-                .min_inner_size(220.0, 160.0)
-                .parent(&window)
-                .map_err(|e| e.to_string())?
-                .enable_clipboard_access()
-                .build()
-                .map_err(|e| e.to_string())?,
-            )
-        })();
+    let page = if panel == "overview" {
+        "overview"
+    } else {
+        "panel"
+    };
+    let url = format!(
+        "{page}.html?panel={panel}&members={}&instance={instance}&language={language}",
+        members.join(",")
+    );
+    let result = crate::panel_frame::prepare(tauri::WebviewWindowBuilder::new(
+        &app,
+        &name,
+        tauri::WebviewUrl::App(url.into()),
+    ))
+    .title(title)
+    .inner_size(width, height)
+    .min_inner_size(220.0, 160.0)
+    .parent(&window)
+    .and_then(|builder| builder.enable_clipboard_access().build())
+    .map_err(|e| e.to_string());
     let peer = match result {
         Ok(peer) => peer,
         Err(error) => {
@@ -429,9 +425,9 @@ pub async fn desktop_tools_fit_height(
                 let _ = send.send(result);
             })
             .map_err(|e| e.to_string())?;
-        return receive
+        receive
             .await
-            .map_err(|_| "Tools window closed".to_string())?;
+            .map_err(|_| "Tools window closed".to_string())?
     }
     #[cfg(not(target_os = "linux"))]
     {

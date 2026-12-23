@@ -315,7 +315,7 @@ pub fn desktop_preview_read(window: tauri::WebviewWindow, offset: usize) -> Resu
         .filter(|p| p.ready)
         .ok_or("Unexpected window")?;
     let png = if p.format != "pdf" { &p.bytes } else { &p.png };
-    if offset >= png.len() || offset % CHUNK != 0 {
+    if offset >= png.len() || !offset.is_multiple_of(CHUNK) {
         return Err("Invalid preview offset".into());
     }
     Ok(
@@ -487,14 +487,13 @@ pub fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 m.remove(window.label());
             }
         }
-        tauri::WindowEvent::CloseRequested { api, .. } => {
+        tauri::WindowEvent::CloseRequested { api, .. }
             if window
                 .state::<crate::shell::NativeModal>()
                 .0
-                .load(std::sync::atomic::Ordering::SeqCst)
-            {
-                api.prevent_close();
-            }
+                .load(std::sync::atomic::Ordering::SeqCst) =>
+        {
+            api.prevent_close();
         }
         _ => {}
     }

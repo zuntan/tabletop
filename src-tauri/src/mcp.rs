@@ -219,7 +219,7 @@ struct ExportFile {
     expected_revision: Option<u64>,
 }
 enum Action {
-    Call(Command),
+    Call(Box<Command>),
     Import(ImportFile),
     Export(ExportFile),
 }
@@ -370,6 +370,7 @@ impl Session {
                 )
             }
             Action::Call(command) => {
+                let command = *command;
                 let transfer = if matches!(command, Command::Pdf(Pdf { path: None, .. })) {
                     Some(Transfer::Pdf(vec![]))
                 } else {
@@ -459,12 +460,12 @@ impl Session {
 }
 impl DesktopMcp {
     async fn request(&self, command: Command) -> Result<CallToolResult, ErrorData> {
-        self.execute_action(Action::Call(command)).await
+        self.execute_action(Action::Call(Box::new(command))).await
     }
     async fn execute_action(&self, action: Action) -> Result<CallToolResult, ErrorData> {
         let image = matches!(
-            action,
-            Action::Call(Command::Raster(_) | Command::AssetRead(_))
+            &action,
+            Action::Call(cmd) if matches!(cmd.as_ref(), Command::Raster(_) | Command::AssetRead(_))
         );
         let result = match self.state.try_lock() {
             Ok(mut session) => session.call(action).await,

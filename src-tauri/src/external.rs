@@ -1,18 +1,19 @@
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 /// Pass a literal file path or validated HTTP(S) URL to the OS association handler.
-pub fn launch(window: &tauri::WebviewWindow, target: &std::ffi::OsStr) -> Result<(), String> {
+pub fn launch(_window: &tauri::WebviewWindow, target: &std::ffi::OsStr) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let command = "xdg-open";
     #[cfg(target_os = "macos")]
     let command = "open";
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
+        use tauri::Emitter;
         let mut child = std::process::Command::new(command)
             .arg(target)
             .spawn()
             .map_err(|e| e.to_string())?;
-        let app = window.app_handle().clone();
-        let owner = window.label().to_string();
+        let app = _window.app_handle().clone();
+        let owner = _window.label().to_string();
         tauri::async_runtime::spawn_blocking(move || {
             if !child.wait().is_ok_and(|s| s.success()) {
                 let _ = app.emit_to(&owner, "desktop-external-failed", ());
