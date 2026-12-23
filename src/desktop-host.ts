@@ -37,11 +37,23 @@ export function native():NativeApi{
   if(!api)throw Error('The desktop host is unavailable');
   return api;
 }
-export async function startDesktopHost(options:{ready:()=>void;canClose:()=>Promise<boolean>;beforeClose?:()=>Promise<unknown>;report:(error:unknown)=>void;context?:()=>unknown}){
+export async function startDesktopHost(options:{
+  ready:()=>void;canClose:()=>Promise<boolean>;setClosing:(closing:boolean)=>void;
+  beforeClose?:()=>Promise<unknown>;report:(error:unknown)=>void;context?:()=>unknown
+}){
   const api=native();let closing=false;
   await api.event.listen('desktop-close-requested',()=>{
     if(closing)return;closing=true;
-    void options.canClose().then(async approved=>{if(approved){const layout=await options.beforeClose?.();await api.core.invoke('desktop_close',{layout});}})
+    void options.canClose().then(async approved=>{
+      if(!approved)return;
+      // No edits may land after the last unsaved-change check, even when
+      // flushing preferences or writing the window layout takes time.
+      options.setClosing(true);
+      try{
+        const layout=await options.beforeClose?.();
+        await api.core.invoke('desktop_close',{layout});
+      }catch(error){options.setClosing(false);throw error;}
+    })
       .catch(options.report).finally(()=>{closing=false;});
   });
   const info=await api.core.invoke<{platform:string}>('desktop_ready');

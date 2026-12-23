@@ -1925,13 +1925,14 @@ if(desktopMode)void startDesktopHost({
     document.addEventListener('desktop-config-error',e=>desktopError((e as CustomEvent).detail));
     if(desktopConfig?.warnings.length)desktopError(desktopConfig.warnings.join(' '));
   },
+  setClosing:closing=>{desktopModal=closing;document.body.inert=closing;},
   beforeClose:async()=>{
     await flushPreferences();
     return {docks:desktopDocks!.snapshot(),groups:floating!.snapshot(),overview:desktopOverview!.snapshot()};
   },
   report:error=>notify(uiErrorMessage(error),true),
   canClose:async()=>{
-    if(!canSwitchDesk()){
+    if(!canSwitchDesk()||agents?.working()){
       notify(t('files:desktopCloseBusy'),true);return false;
     }
     if(!sessions.all().some(session=>session.desk.hasUnsavedChanges()))return true;

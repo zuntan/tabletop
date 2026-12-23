@@ -18,6 +18,7 @@ type ThemeCommand = {method:'ui_get'} | {method:'ui_set';theme:Visual['theme']};
 type Assignment = {lan:boolean;code:string;generation:string;request:(DeskCommand|FileCommand|ThemeCommand) & {deskId?:string}};
 export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks & {refreshPanels():void},report:(e:unknown)=>void){
  const api=native();
+ let pending=0;
  const agents=new Map<string,Agent>();
  const owners=new Map<string,string>();
  // Retain only the generation of each still-open tab. A reassignment, explicit
@@ -126,7 +127,10 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
     }catch(e){response={error:e instanceof Error?e.message:String(e)};}
     await reply(id,response);
    }
-   await api.event.listen<{id:number}>('agent-command',({payload})=>{void run(payload.id).catch(report);});
+   await api.event.listen<{id:number}>('agent-command',({payload})=>{
+     pending++;
+     void run(payload.id).catch(report).finally(()=>{pending--;});
+   });
  }
- return {refresh,items,list,start};
+ return {refresh,items,list,start,working:()=>pending>0};
 }

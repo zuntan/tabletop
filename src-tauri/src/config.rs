@@ -218,6 +218,19 @@ impl Config {
         save(&dest, &doc)
     }
     fn settings(&self, changes: Value, initialize: bool) -> Result<Value, String> {
+        // Validate changed fields with the same parser as the real listener.
+        // A hand-edited bad value in another field must still be repairable.
+        if let Some(address) = changes.get("address") {
+            crate::network::address(address.as_str().ok_or("Invalid listening address")?, 1)?;
+        }
+        if let Some(port) = changes.get("port") {
+            if !matches!(port.as_u64(), Some(1..=65535)) {
+                return Err("Invalid listening port".into());
+            }
+        }
+        if changes.get("tls").is_some_and(|tls| !tls.is_boolean()) {
+            return Err("Invalid TLS setting".into());
+        }
         let mut state = self.snapshot.lock().unwrap();
         let _guard = lock(&self.root).map_err(|e| e.to_string())?;
         let dest = self.root.join(SETTINGS);
@@ -470,6 +483,26 @@ mod tests {
             .unwrap()
             .recent
             .is_empty());
+    }
+    #[test]
+    fn invalid_listener_patch_leaves_settings_unchanged() {
+        let root = TestRoot::new();
+        let path = root.0.join(SETTINGS);
+        let app = Config::open(root.0.clone());
+        let prefs = json!({"address":"127.0.0.1","tls":false,"port":4318});
+        app.settings(prefs.clone(), false).unwrap();
+        for invalid in [
+            json!({"address":"0:0:0:0:0:ffff:7f00:0001"}),
+            json!({"address":"ff02::1"}),
+            json!({"address":"example.local"}),
+            json!({"port":0}),
+            json!({"port":65536}),
+            json!({"tls":"yes"}),
+        ] {
+            assert!(app.settings(invalid, false).is_err());
+            assert_eq!(read_value(&path).unwrap(), prefs);
+            assert_eq!(app.snapshot.lock().unwrap().settings, prefs);
+        }
     }
     #[test]
     fn invalid_toml_is_preserved() {
