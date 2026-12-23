@@ -1,5 +1,5 @@
 import {runFileCommand,type FileCommand,type FileHooks} from './desktop-agent-files';
-import {preferences} from './desktop-preferences';
+import {preferences,desktopTheme,setDesktopTheme,type Visual} from './desktop-preferences';
 import {native} from './desktop-host';
 import {tr,type Item} from './desktop-menu';
 import type {Request} from './model';
@@ -14,8 +14,9 @@ type DeskCommand = Extract<Request,{method:
   'execute'|'undo'|'redo'|'select'|'point'|'lock'|'fit'|'camera_get'|'camera_move'|
   'pin_fit'|'wayfinder_start'|'text_measure'|'text_selection_read'|'text_select'|
   'text_list_read'|'text_list_get'|'text_list_set'}>;
-type Assignment = {code:string;generation:string;request:(DeskCommand|FileCommand) & {deskId?:string}};
-export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks,report:(e:unknown)=>void){
+type ThemeCommand = {method:'ui_get'} | {method:'ui_set';theme:Visual['theme']};
+type Assignment = {code:string;generation:string;request:(DeskCommand|FileCommand|ThemeCommand) & {deskId?:string}};
+export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks & {refreshPanels():void},report:(e:unknown)=>void){
  const api=native();
  let offline=true;
  const agents=new Map<string,Agent>();
@@ -69,6 +70,15 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
       if(!target||!agents.has(code)||(!opening&&owners.get(generation)!==code))throw Error('Desk assignment changed');
       if(fileBusy||!canAssign())throw Error('Tabletop is busy. No change was made.');
       switch(operation.method){
+        case 'ui_get':case 'ui_set':{
+          if(target!==sessions.active)throw Error('Target desk is not active');
+          hooks.allowed(operation.method);
+          if(operation.method==='ui_set'){
+            response={result:setDesktopTheme(operation.theme)};
+            hooks.refreshPanels();
+          }else response={result:desktopTheme()};
+          break;
+        }
         case 'open':case 'load':case 'save':case 'asset_read':case 'asset_import':case 'pdf':case 'raster':{
           if(target!==sessions.active)throw Error('Target desk is not active');
           const {revision,documentGeneration,filePath}=target.desk;

@@ -1806,6 +1806,7 @@ function installNativeMenus(ai:HTMLButtonElement){
  linkOptions($('[data-add=link]'),placeDeskLink,desktopError);
  agents=desktopAgents(sessions,ai,()=>void showDialog('ai'),canSwitchDesk,{
    execute:handleDeskRequest,
+   refreshPanels:()=>floating?.refresh(),
    allowed:method=>thinkingMode.assertAllowed(method),
    create:()=>new Desk(newDeskSettings()),
    show(next){

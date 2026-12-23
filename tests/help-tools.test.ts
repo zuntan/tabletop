@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {paletteColors,swatches} from '../src/color-palettes';
 import {callTestTool} from './mcp-call';
 import assert from 'node:assert/strict';
@@ -31,6 +32,8 @@ test('desk_help returns discoverable plain-text manuals without any browser; rej
     assert.notEqual(colors.isError,true);
     const body=(colors.content as any)[0].text;
     assert.match(body,/User color choices/);assert.match(body,/existing desk colors/);
+    // Regenerate with node --import tsx --input-type=module -e "import {colorPaletteHelp} from './src/color-palette-help.ts'; process.stdout.write(colorPaletteHelp())" > src-tauri/help/colors.md
+    assert.equal(await readFile(new URL('../src-tauri/help/colors.md',import.meta.url),'utf8'),body);
     const palettes=JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
     for(const role of ['fill','stroke','text','sticker'] as const){
       assert.deepEqual(palettes.recommended[role],paletteColors(role));

@@ -20,13 +20,36 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     const tools=(await client.listTools()).tools;
     assert.deepEqual(tools.map(tool=>tool.name).sort(),[
       'app_connect','app_connection_set','desk_connection_info','desk_connections',
-      ...('stamp_patterns prop_list prop_get open save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
+      ...('stamp_patterns prop_list prop_get help ui_get ui_set open save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
     ].sort());
     async function call(name:string,args:Record<string,unknown>={}){
       const result=await client.callTool({name,arguments:args});assert.notEqual(result.isError,true,JSON.stringify(result));
       return JSON.parse((result.content as {text:string}[])[0].text);
     }
     assert.equal((await call('desk_connection_info')).endpoint,'tcp://127.0.0.1:44318');
+    const help=async(topic?:string)=>{
+      const r=await client.callTool({name:'desk_help',arguments:topic===undefined?{}:{topic}});
+      assert.notEqual(r.isError,true,topic);
+      return (r.content as {text:string}[])[0].text;
+    };
+    const index=await help();
+    assert.equal(await help('index'),index);
+    assert.equal(tools.find(t=>t.name==='desk_help')?.annotations?.readOnlyHint,true);
+    const topics=Array.from(index.matchAll(/^- ([a-z-]+):/gm),m=>m[1]);
+    assert.deepEqual(topics.sort(),['card-splitting','colors','desk-connections','desk-files','mermaid-imitation','rulers','wayfinder','wireloom']);
+    for(const topic of topics){
+      const manual=await help(topic);
+      assert.match(manual,/^# /);
+      assert.doesNotMatch(manual,/desk_(?:bell_wait|message|pairing_open|port_set)/);
+      if(topic==='desk-connections')assert.match(manual,/app_connect/);
+      if(topic==='desk-files')assert.match(manual,/expectedSessionId/);
+    }
+    for(const topic of ['bell-conversation','../server.ts']){
+      const result=await client.callTool({name:'desk_help',arguments:{topic}}).catch((error:unknown)=>{
+        assert.equal((error as {code:number}).code,-32602);return null;
+      });
+      assert.ok(result===null||result.isError);
+    }
     const {patterns}=await call('desk_stamp_patterns');
     assert.equal(patterns.find((p:{id:string})=>p.id==='done_ja').caption,'済');
     const {presets}=await call('desk_prop_list');

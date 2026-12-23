@@ -36,7 +36,15 @@ export async function verifyDesktopInterop(home:string,path:string,client:Client
       if(!tools.has(tool.name))continue;
       assert.deepEqual(schema(tool),tools.get(tool.name),tool.name);matched++;
     }
-    assert.equal(matched,36);
+    assert.equal(matched,39);
+    for(const topic of ['wireloom','mermaid-imitation','card-splitting','rulers','wayfinder','colors']){
+      const manual=async(c:Client)=>{
+        const r=await c.callTool({name:'desk_help',arguments:{topic}});
+        assert.notEqual(r.isError,true,topic);
+        return (r.content as {text:string}[])[0].text;
+      };
+      assert.equal(await manual(client),await manual(browser.client),topic);
+    }
     assert.deepEqual(await a('desk_stamp_patterns'),await web('desk_stamp_patterns'));
     const {presets}=await web('desk_prop_list');
     assert.deepEqual(await a('desk_prop_list'),{presets});

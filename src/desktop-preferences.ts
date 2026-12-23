@@ -24,22 +24,36 @@ export function preferences():Preferences{
   return {port:4318,theme:localStorage.getItem('tabletop-ui-theme')==='dark'?'dark':'light',font:'',defaults:{...factory(),fonts:readFontDefaults()??factory().fonts}};
  }catch{return {port:4318,theme:'light',font:'',defaults:factory()};}
 }
+let current:Visual;
 export function visual(v:Visual){
+ current=v;
  const root=document.documentElement;
  root.dataset.theme=v.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):v.theme;
  if(v.font)root.style.setProperty('--desktop-ui-font',v.font+', system-ui, sans-serif');
  else root.style.removeProperty('--desktop-ui-font');
  root.toggleAttribute('data-ui-font',!!v.font);
 }
+export function desktopTheme(){
+ return {theme:current.theme,effectiveTheme:document.documentElement.dataset.theme};
+}
+export function setDesktopTheme(theme:Visual['theme']){
+ // Do not overwrite unrelated preferences with fallback defaults on a read error.
+ const raw=localStorage.getItem(preferencesKey);
+ const previous=raw===null?preferences():JSON.parse(raw);
+ const next=prefsSchema.parse({...previous,theme});
+ localStorage.setItem(preferencesKey,JSON.stringify({...previous,theme}));
+ // Other windows receive the storage event. The writer needs an immediate update.
+ visual(next);
+ return desktopTheme();
+}
 export function watchStyle(){
  const media=matchMedia('(prefers-color-scheme: dark)');
- let current:Visual=preferences();
- visual(current);
+ visual(preferences());
  media.addEventListener('change',()=>visual(current));
- window.addEventListener('storage',e=>{if(e.key===preferencesKey)visual(current=preferences());});
+ window.addEventListener('storage',e=>{if(e.key===preferencesKey)visual(preferences());});
  void native().event.listen('desktop-preview-style',event=>{
   const parsed=styleSchema.safeParse(event.payload);
-  visual(current=parsed.success?parsed.data:preferences());
+  visual(parsed.success?parsed.data:preferences());
  });
 }
 export type Group='look'|'grid'|'fonts';

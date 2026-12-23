@@ -100,9 +100,39 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   const edit={...target,expectedRevision:initial.revision,operations:[{kind:'add',object:{type:'text',id:'mcp-note',text:'Assigned desk'}}]};
   await assert.rejects(b('desk_summary',target),/not assigned/);
   await assert.rejects(b('desk_execute',edit),/not assigned/);
+  const theme=(value:string)=>a('desk_ui_set',{...target,theme:value});
+  await assert.rejects(b('desk_ui_set',{...target,theme:'dark'}),/not assigned/);
   await modal(4);
+  await assert.rejects(theme('dark'),/busy/i);
   await assert.rejects(a('desk_execute',edit),/busy/i);
   await back('#actions button');
+  const savedPrefs=()=>js("return JSON.parse(localStorage.getItem('tabletop.desktop.preferences.v1'))");
+  const beforeTheme=await savedPrefs();
+  const original=await a('desk_ui_get',target);
+  assert.equal(original.theme,beforeTheme.theme);
+  await click('#thinking-mode');
+  await assert.rejects(theme('dark'),/thinking alone/i);
+  assert.deepEqual(await a('desk_ui_get',target),original);
+  await click('#thinking-mode');
+  const system=await js("return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'");
+  assert.deepEqual(await theme('system'),{theme:'system',effectiveTheme:system});
+  await modal(3);
+  assert.equal(await js("return document.querySelector('option[value=system]').parentElement.value"),'system');
+  await back('#actions button:not(.primary):not(#reset)');
+  await click('#desktop-tools-placement');await click('[data-tool-placement=float]');
+  await until(async()=> (await wd('/window/handles')).length===2);
+  await wd('/window',{handle:(await wd('/window/handles')).find((h:string)=>h!==main)});
+  await until(()=>js("return document.body.dataset.panelReady==='true'"));
+  for(const value of ['dark','light']){
+    const result=await theme(value);
+    assert.deepEqual(result,{theme:value,effectiveTheme:value});
+    await until(()=>js("return document.documentElement.dataset.theme===arguments[0]",[value]));
+    assert.deepEqual(await a('desk_ui_get',target),result);
+  }
+  await click('#floating-panel-placement');await back('[data-dock-edge=top]');
+  await theme(original.theme);
+  assert.deepEqual(await savedPrefs(),beforeTheme);
+  assert.deepEqual(await a('desk_summary',target),initial);
   const added=await a('desk_execute',edit);
   assert.equal(added.count,1);assert.equal(added.revision,initial.revision+1);
   assert.equal(added.canUndo,true);
@@ -168,7 +198,11 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   await assert.rejects(a('desk_summary',target),/not assigned/);
   assert.equal((await b('desk_summary',target)).count,0);
   // Create tabs via the approved connection, never by overwriting the human's tab.
+  await b('desk_ui_set',{...target,theme:'dark'});
   const blank=await a('desk_open');
+  await assert.rejects(b('desk_ui_set',{...target,theme:'light'}),/not active/i);
+  assert.deepEqual(await a('desk_ui_get',{deskId:blank.deskId}),{theme:'dark',effectiveTheme:'dark'});
+  await a('desk_ui_set',{deskId:blank.deskId,theme:original.theme});
   const fileTarget={deskId:blank.deskId};
   const file=(name:string,input:Record<string,unknown>={})=>a('desk_'+name,{...fileTarget,...input});
   assert.equal(blank.count,0);

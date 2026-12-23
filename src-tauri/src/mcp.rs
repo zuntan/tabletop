@@ -1,3 +1,5 @@
+#[path = "mcp_help.rs"]
+mod manual;
 use crate::connection_target;
 use rmcp::{
     handler::server::wrapper::Parameters,
@@ -123,6 +125,14 @@ macro_rules! desk_input {
         }
     }
 }
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Theme {
+    Light,
+    Dark,
+    System,
+}
+desk_input!(ThemeInput { theme: Theme });
 desk_input!(ObjectId { id: String });
 desk_input!(ObjectIds {ids:Vec<String>});
 desk_input!(History {}, actor:String);
@@ -220,6 +230,8 @@ desk_tools! {
     Get(ObjectId) => desk_get, "Read one object by ID, including geometry and applicable source data.";
     State(Target) => desk_state, "Read full desk state including embedded assets. Prefer desk_context for large desks.";
     Context(Context) => desk_context, "Read compact desk context with changes since a revision. Limit 1–200.";
+    UiGet(Target) => desk_ui_get, "Read the app-wide theme (light/dark/system) and effectiveTheme (light/dark) through the active assigned desk. Independent of desk wallpaper and revision.";
+    UiSet(ThemeInput) => desk_ui_set, "Only when explicitly requested by the human, persist light, dark or system for ALL desk tabs and floating windows, including other agents’ desks. Requires the active assigned desk. Returns theme and effectiveTheme. Does not change the desk file or Undo.";
     Settings(Target) => desk_settings, "Read desk settings including grid and creation defaults.";
     Changes(Changes) => desk_changes, "Read changes after sinceRevision in the same session. Page using nextRevision. Limit 1–200.";
     Selection(Target) => desk_selection, "Read human selection, AI pointing and pointer position.";
@@ -332,6 +344,19 @@ struct PropId {
 
 #[tool_router(router = catalog_router)]
 impl DesktopMcp {
+    #[tool(
+        description = "Read the Tabletop Desktop manual as plain text without an app connection. Omit topic for the index. See desk-connections for approval and assignment, desk-files for opening and saving. Reading help grants no permissions.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn desk_help(&self, Parameters(input): Parameters<manual::Help>) -> String {
+        input.topic.text().to_owned()
+    }
+
     #[tool(
         description = "List bundled stamp patterns, artwork text and English descriptions. Use desk_execute to set stamp:{designId,text,angle} on text or file objects. A stamp is a visual mark, not a workflow status update. No connection required.",
         annotations(
