@@ -13,7 +13,6 @@ mod file_dialog;
 #[cfg(feature = "desktop")]
 mod external;
 mod mcp;
-mod resume;
 #[cfg(feature = "desktop")]
 mod message_box;
 #[cfg(feature = "desktop")]

@@ -268,10 +268,32 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   assert.equal((await b('desk_connection_info')).connected,true);
   assert.equal((await b('desk_summary',target)).count,0);
   await assert.rejects(a('desk_summary',fileTarget),/approval|connect/i);
+  // An explicit disconnect revokes the old code. A live code is never claimable.
+  assert.equal((await a('app_connect',{previousCode:first.code})).state,'disconnected');
+  assert.equal((await a('app_connect',{previousCode:second.code})).state,'disconnected');
+  const extra=await b('desk_open');
   await modal(4);
   await clients.pop()!.close();
   await until(()=>js("return !document.querySelector('.row')"));
   await back('#actions button');
+  const c=await agent();
+  assert.equal((await c('desk_connection_info')).state,'disconnected');
+  assert.deepEqual((await c('desk_connections')).desks,[]);
+  await chooseNative(js,'#desktop-ai',0); // Explicitly clear one suspended assignment.
+  const retry={name:'Test',previousCode:second.code};
+  const declined=await c('app_connect',retry);
+  await modal();
+  const body=await js('return document.body.innerText');
+  assert.ok(body.includes(second.code)&&body.includes(declined.code));
+  assert.ok(body.includes(target.deskId)&&!body.includes(extra.deskId));
+  await back('#actions button.primary');
+  assert.equal((await c('desk_connection_info')).state,'disconnected');
+  const restored=await c('app_connect',retry);
+  assert.equal(new Set([first.code,second.code,declined.code,restored.code]).size,4);
+  await modal();await back('#actions button:last-child');
+  assert.deepEqual((await c('desk_connections')).desks.map((d:{deskId:string})=>d.deskId),[target.deskId]);
+  assert.equal((await a('app_connect',retry)).state,'disconnected');
+  await assert.rejects(c('desk_summary',{deskId:extra.deskId}),/not assigned/);
  }finally{
   for(const c of clients)await c.close();
   if(session){await wd('/window',{handle:main}).catch(()=>{});await js("return window.__TAURI__.core.invoke('desktop_close')").catch(()=>{});await wd('',undefined,'DELETE').catch(()=>{});}

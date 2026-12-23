@@ -7,6 +7,10 @@
 3. Call `app_connect` once. The optional name is a display label. Immediately show the returned four-character code to the human for comparison with the app's approval dialog. The human approves in the app. Never use the code as a credential.
 4. After approval, check `desk_connection_info`. On BUSY, rejection, expiry or disconnection, stop. Do not automatically retry or switch ports.
 
+## After a disconnection
+
+An idle approved connection has no time limit. Losing the connection ends its approval. When asked to reconnect, pass the previous four-character code as `previousCode` to `app_connect` and tell the human the **new** code. The human reviews the previous code and proposed tabs in the dialog. Only still-open tabs that have not been reassigned or explicitly unassigned can return. Rejection leaves the previous proposal intact. An explicit disconnect in the app or an app restart discards it. If the previous code is unavailable, request a fresh connection and have the human assign the tabs. Check the desk state before doing more work. An interrupted edit may already have taken effect.
+
 ## Target an assigned tab
 
 - Use `desk_connections` to list the desks assigned to this connection. An empty list can mean that no tab is assigned yet. The human assigns an existing tab in the desk header. Other agents may have their own tabs.
