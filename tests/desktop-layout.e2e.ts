@@ -1,9 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {desktopProfile,configId} from './desktop-profile';
 import {launchDesktop,desktopBinary,until} from './desktop-webdriver';
+
+// Use a nested X server without a WM. Desktop window managers (notably on
+// Wayland) can override all requests to position an application window.
+if(process.env.TABLETOP_TEST_WINDOW_PLACEMENT==='1')test('unavailable screen restores the complete window in the current work area',{skip:!desktopBinary,timeout:60000},async()=>{
+  const profile=await desktopProfile(),path=join(profile.XDG_CONFIG_HOME,configId,'layout.toml');
+  for(const [width,height] of [[700,610],[12000,11000]]){
+    await writeFile(path,`[windows.main]\nx = 12650\ny = -4739\nwidth = ${width}\nheight = ${height}\n`);
+    const app=await launchDesktop(profile);
+    try{
+      await until(()=>app.js("return document.querySelector('#connection')?.dataset.i18n==='files:desktopReady'"));
+      const [w,h]=await app.js('return [screen.availWidth,screen.availHeight]');
+      const rect=await app.wd('/window/rect');
+      assert.equal(rect.width,Math.min(width,w));
+      assert.equal(rect.height,Math.min(height,h));
+      assert.ok(Math.abs(rect.x-(w-rect.width)/2)<=1,JSON.stringify(rect));
+      assert.ok(Math.abs(rect.y-(h-rect.height)/2)<=1,JSON.stringify(rect));
+    }finally{await app.stop();}
+  }
+});
 
 test('normal exit restores dock edges, compact toolbar, detached search window and map corner',{skip:!desktopBinary,timeout:60000},async()=>{
   const profile=await desktopProfile(),path=join(profile.XDG_CONFIG_HOME,configId,'layout.toml');
