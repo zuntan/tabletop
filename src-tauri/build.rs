@@ -14,6 +14,8 @@ fn main() {
             "desktop_modal_finish",
             "desktop_modal_preview",
             "agent_listen",
+            "agent_network",
+            "agent_certificate",
             "agent_reply",
             "agent_disconnect",
             "agent_editor_reply",

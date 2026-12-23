@@ -8,6 +8,10 @@ mod connection_target;
 mod config;
 #[cfg(feature = "desktop")]
 mod window_layout;
+#[cfg(feature = "desktop")]
+mod identity;
+#[cfg(feature = "desktop")]
+mod network;
 #[cfg(all(feature="desktop",target_os="macos"))]
 mod mac_quit;
 #[cfg(feature = "desktop")]
@@ -50,7 +54,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let target = match arguments.as_slice() {
             [_] => connection_target::parse(connection_target::DEFAULT_TARGET)?,
             [_, flag, value] if flag == "--connect" => connection_target::parse(value)?,
-            _ => return Err("Use tabletop --mcp [--connect tcp://127.0.0.1:PORT]".into()),
+            _ => return Err("Use tabletop --mcp [--connect URI]".into()),
         };
         return tokio::runtime::Builder::new_current_thread()
             .enable_all()

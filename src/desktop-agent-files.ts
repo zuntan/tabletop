@@ -67,7 +67,10 @@ async function importImage(op:AssetImport,desk:Desk,apply:(request:Request)=>Pro
 
 // Read and validate before creating a tab or replacing the live document.
 // Recheck after asynchronous work, including immediately before atomic rename.
-export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>){
+export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>,lan=false){
+  if(lan&&(op.method==='load'||op.method==='save'||op.method==='pdf'||
+    op.method==='open'&&op.path!=null||op.method==='asset_read'&&op.exportFile||
+    op.method==='asset_import'&&'path' in op.source))throw Error('Application-host files are unavailable over LAN');
   const target=sessions.active,desk=target.desk,revision=desk.revision,sessionId=desk.sessionId,generation=desk.documentGeneration;
   const assertPath=(path:string)=>{
     if(sessions.all().some(s=>(s!==target||op.method==='open')&&s.desk.filePath===path))throw Error('File already open in another tab');
@@ -118,7 +121,7 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
     }
     case 'raster': {
       const {dataUrl,...meta}=await apply(op) as {dataUrl:string};
-      return imageResult(embedded(dataUrl),meta,true,check);
+      return imageResult(embedded(dataUrl),meta,!lan,check);
     }
     case 'pdf': {
       const path=await reference({path:op.path},true);

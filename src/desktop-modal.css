@@ -33,3 +33,21 @@ body{margin:0;color:var(--ui-text,#243247);background:var(--ui-panel,white);font
 #modal #actions span:empty{display:none}
 #modal .desk-menu-inline-field{min-width:0}
 #modal #desk-menu-panel input[type=number]{padding:6px;border-radius:6px;border:1px solid var(--ui-border,#cbd5e1)}
+#modal [data-group=network] section {padding:12px 0 16px}
+#modal [data-group=network] section+section {border-top:1px solid var(--ui-border,#dbe3ef)}
+#modal [data-group=network] h3, #modal .port-conflict h3 {font-size:15px;margin:0 0 14px}
+#modal [data-group=network] label {display:grid;gap:6px;font-weight:550;min-width:0}
+#modal [data-group=network] p {color:var(--ui-muted,#52657c);font-size:13px;margin:8px 0}
+#modal .network-fields {display:grid;grid-template-columns:minmax(120px,1fr) 102px auto;align-items:end;gap:14px}
+#modal .network-fields .tls-switch {display:flex;flex-direction:row;align-items:center;height:34px}
+#modal .network-fields input:not([type=checkbox]),#modal #active-endpoint {box-sizing:border-box;width:100%;min-width:0;height:34px;padding:6px 8px;border:1px solid var(--ui-border,#cbd5e1);border-radius:6px}
+#modal .endpoint-row {display:flex;gap:8px;margin-top:10px}
+#modal .endpoint-row button {flex:none}
+#modal #active-endpoint, #modal .certificate code {font:12px monospace}
+#modal .certificate {display:grid;gap:8px;justify-items:start;margin-top:20px}
+#modal .certificate code,#modal .approval {overflow-wrap:anywhere}
+#modal #temporary-port {width:102px;margin:10px}
+#modal #listener-info label {display:inline}
+#modal #current-listener {font-variant-numeric:tabular-nums}
+#modal .approval p {margin:10px 0}
+@media (max-width:460px) {#modal .network-fields {grid-template-columns:1fr 90px} #modal .network-fields label:first-child {grid-column:1/-1}}

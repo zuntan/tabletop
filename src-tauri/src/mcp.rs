@@ -1,6 +1,6 @@
 #[path = "mcp_help.rs"]
 mod manual;
-use crate::connection_target;
+use crate::connection_target::{self, Channel};
 use rmcp::{
     handler::server::wrapper::Parameters,
     model::{CallToolResult, ContentBlock},
@@ -8,10 +8,9 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::TcpStream,
     sync::Mutex,
     time::timeout,
 };
@@ -21,15 +20,15 @@ struct DesktopMcp {
     state: Arc<Mutex<Session>>,
 }
 struct Session {
-    target: SocketAddr,
-    stream: Option<TcpStream>,
+    target: connection_target::Target,
+    stream: Option<Channel>,
     pending: bool,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SetTarget {
-    /// Application endpoint, for example tcp://127.0.0.1:4318. No secrets belong here.
+    /// Endpoint copied from Tabletop. Use tcp://127.0.0.1:4318 or tls://IP:port#fingerprint.
     uri: String,
 }
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -50,7 +49,7 @@ pub(crate) fn valid_code(code: &str) -> bool {
 impl Session {
     async fn exchange(&mut self, hello: Option<Connect>) -> io::Result<Value> {
         let mut stream = if let Some(request) = hello {
-            let mut s = TcpStream::connect(self.target).await?;
+            let mut s = connection_target::connect(self.target).await?;
             let bytes = serde_json::to_vec(
                 &json!({"protocol":"tabletop/1","name":request.name.unwrap_or_default(),"previousCode":request.previous_code}),
             )?;
@@ -59,12 +58,14 @@ impl Session {
             }
             s.write_u16(bytes.len() as u16).await?;
             s.write_all(&bytes).await?;
+            s.flush().await?;
             s
         } else {
             let Some(mut s) = self.stream.take() else {
                 return Ok(json!({"state":"disconnected"}));
             };
             s.write_u8(0).await?;
+            s.flush().await?;
             s
         };
         let mut line = String::new();
@@ -80,12 +81,15 @@ impl Session {
     async fn info(&mut self, hello: Option<Connect>) -> Value {
         let mut data = match timeout(Duration::from_secs(12), self.exchange(hello)).await {
             Ok(Ok(value)) if value.is_object() => value,
+            Ok(Err(error)) if error.kind() == io::ErrorKind::PermissionDenied => {
+                json!({"state":"disconnected","message":error.to_string()})
+            }
             _ => {
                 json!({"state":"disconnected","message":"Open Tabletop and check the endpoint. A previous request may have been rejected, expired or disconnected."})
             }
         };
         self.pending = data["state"] == "pending";
-        data["endpoint"] = json!(format!("tcp://{}", self.target));
+        data["endpoint"] = json!(self.target.to_string());
         data["connected"] = json!(data["state"] == "connected");
         data["connectionSupported"] = json!(true);
         if data["desks"].is_null() {
@@ -265,7 +269,24 @@ desk_tools! {
     TextListSet(ListSet) => desk_text_list_set, "Prefer an unused list (1–3). set replaces the list with title and up to 200 ranges from desk_text_list_read (UTF-16, end exclusive). clear takes no title or items.";
 }
 #[cfg(feature = "desktop")]
-pub(crate) async fn read_command(stream: &mut TcpStream) -> io::Result<Command> {
+impl Command {
+    pub fn allowed_on_lan(&self) -> bool {
+        use Command::*;
+        match self {
+            Save(_) | Load(_) | Pdf(_) => false,
+            Open(input) => input.path.is_none(),
+            AssetRead(input) => !input.export_file.unwrap_or_default(),
+            AssetImport(input) => !matches!(input.source, Source::Path { .. }),
+            Raster(_) | Summary(_) | List(_) | Get(_) | State(_) | Context(_) | UiGet(_)
+            | UiSet(_) | Settings(_) | Changes(_) | Selection(_) | Execute(_) | Undo(_)
+            | Redo(_) | Select(_) | Point(_) | Lock(_) | Fit(_) | CameraGet(_) | CameraMove(_)
+            | WayfinderStart(_) | PinFit(_) | TextMeasure(_) | TextSelectionRead(_)
+            | TextSelect(_) | TextListRead(_) | TextListGet(_) | TextListSet(_) => true,
+        }
+    }
+}
+#[cfg(feature = "desktop")]
+pub(crate) async fn read_command(stream: &mut Channel) -> io::Result<Command> {
     let n = stream.read_u32().await? as usize;
     if !(1..=MAX_COMMAND).contains(&n) {
         return Err(io::ErrorKind::InvalidData.into());
@@ -294,6 +315,7 @@ impl Session {
             stream.write_u8(1).await?;
             stream.write_u32(data.len() as u32).await?;
             stream.write_all(&data).await?;
+            stream.flush().await?;
             let mut line = String::new();
             BufReader::new((&mut stream).take(MAX_COMMAND as u64))
                 .read_line(&mut line)
@@ -470,7 +492,9 @@ impl DesktopMcp {
     async fn desk_connection_info(&self) -> String {
         self.state.lock().await.info(None).await.to_string()
     }
-    #[tool(description = "Choose a loopback TCP endpoint while disconnected.")]
+    #[tool(
+        description = "Choose a loopback TCP or pinned TLS endpoint while disconnected. Copy the complete URI from the intended app."
+    )]
     async fn app_connection_set(
         &self,
         Parameters(input): Parameters<SetTarget>,
@@ -503,7 +527,7 @@ impl DesktopMcp {
     instructions = "Tabletop Desktop. Use app_connect only when requested. Display the code to the user, then check approval. Assignment is controlled by the user in the desk header. Document reads can target inactive assigned desks. Changes and view tools require the active desk. Never automatically retry an edit."
 )]
 impl ServerHandler for DesktopMcp {}
-pub async fn run(target: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
+pub async fn run(target: connection_target::Target) -> Result<(), Box<dyn std::error::Error>> {
     let server = DesktopMcp {
         state: Arc::new(Mutex::new(Session {
             target,
@@ -520,6 +544,32 @@ pub async fn run(target: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn lan_policy_rejects_host_paths_before_dispatch() {
+        let accepts =
+            |data: Value| serde_json::from_value::<Command>(data).is_ok_and(|c| c.allowed_on_lan());
+        for denied in [
+            json!({"method":"open","path":"/tmp/local.tabletop"}),
+            json!({"method":"save","deskId":"A","filename":"foo.tabletop"}),
+            json!({"method":"load","deskId":"A","filename":"foo.tabletop","confirm":true,"expectedSessionId":"s","expectedRevision":1}),
+            json!({"method":"pdf","deskId":"A","path":"/tmp/local.pdf"}),
+            json!({"method":"asset_read","deskId":"A","id":"i","exportFile":true}),
+            json!({"method":"asset_import","deskId":"A","id":"i","source":{"path":"p"}}),
+            json!({"method":"asset_import","deskId":"A","id":"i","source":{"dataUrl":"abc","path":"p"}}),
+            json!({"method":"open","lan":false}),
+        ] {
+            assert!(!accepts(denied.clone()), "{denied}");
+        }
+        for allowed in [
+            json!({"method":"open"}),
+            json!({"method":"asset_import","deskId":"A","id":"i","source":{"svg":"<svg/>"}}),
+            json!({"method":"asset_read","deskId":"A","id":"i"}),
+            json!({"method":"raster","deskId":"A"}),
+        ] {
+            assert!(accepts(allowed.clone()), "{allowed}");
+        }
+    }
     #[test]
     fn only_supported_desk_requests_cross_the_bridge() {
         let edit = json!({"method":"execute","deskId":"A","operations":[{"kind":"delete","id":"a"}],"expectedRevision":2,"snapAnchorId":"a"});

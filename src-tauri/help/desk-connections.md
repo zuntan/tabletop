@@ -3,9 +3,15 @@
 ## Connect only when requested
 
 1. Check `desk_connection_info`. If already connected, use the current session. If pending, wait for the human decision.
-2. The human starts the desktop app. Running `tabletop --mcp` only starts the bridge. The default endpoint is `tcp://127.0.0.1:4318`. For another instance, confirm the intended port with the human and use `app_connection_set` with its loopback URI while disconnected. This changes only the current bridge.
+2. The human starts the desktop app. Running `tabletop --mcp` only starts the bridge. The default endpoint is `tcp://127.0.0.1:4318`. For another instance, confirm the intended port with the human and use `app_connection_set` with the complete URI copied from the intended app while disconnected. This changes only the current bridge.
 3. Call `app_connect` once. The optional name is a display label. Immediately show the returned four-character code to the human for comparison with the app's approval dialog. The human approves in the app. Never use the code as a credential.
 4. After approval, check `desk_connection_info`. On BUSY, rejection, expiry or disconnection, stop. Do not automatically retry or switch ports.
+
+## Selecting a listener
+
+- The status bar shows the active port or OFF. Click the port or use App settings → AI connection to copy the current URI. Changing the default address, port, TLS or certificate takes effect at the next launch. A temporary port never changes the default.
+- Plain TCP is limited to loopback. For TLS use the complete `tls://IP:port#fingerprint` supplied by the human, including its 43-character public certificate fingerprint. For IPv6 put the address in brackets. If the fingerprint changes or the certificate expires, stop and verify the intended app. Never downgrade to TCP or guess addresses.
+- Check `lan` in the approved connection info. A LAN listener always uses TLS and forbids access to files on the application host, even via loopback. Approval and tab assignment are still required.
 
 ## After a disconnection
 

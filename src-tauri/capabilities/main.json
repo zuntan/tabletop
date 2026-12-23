@@ -27,6 +27,7 @@
     "allow-desktop-panel-focus",
     "allow-desktop-popup",
     "allow-agent-listen",
+    "allow-agent-network",
     "allow-agent-reply",
     "allow-agent-disconnect",
     "allow-agent-editor-reply",

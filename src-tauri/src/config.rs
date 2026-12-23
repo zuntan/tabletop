@@ -27,6 +27,8 @@ struct Snapshot {
     layout: Value,
     recent: Vec<Recent>,
     warnings: Vec<String>,
+    #[serde(rename = "settingsError")]
+    settings_error: bool,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -174,19 +176,24 @@ fn merge(target: &mut Value, changes: &Value) {
 impl Config {
     pub fn open(root: PathBuf) -> Self {
         let mut warnings = vec![];
+        let settings = read_value(&root.join(SETTINGS)).unwrap_or_else(|err| {
+            warnings.push(err);
+            json!({})
+        });
+        let settings_error = !warnings.is_empty();
         let mut read = |name: &str| {
             read_value(&root.join(name)).unwrap_or_else(|err| {
                 warnings.push(err);
                 json!({})
             })
         };
-        let settings = read(SETTINGS);
         let layout = read(LAYOUT);
         let recent = serde_json::from_value(read(RECENT)["files"].take()).unwrap_or_default();
         Self {
             root,
             snapshot: Mutex::new(Snapshot {
                 settings,
+                settings_error,
                 layout,
                 recent,
                 warnings,

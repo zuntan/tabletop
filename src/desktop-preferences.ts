@@ -10,8 +10,14 @@ import {installUiStorage} from './ui-storage';
 import {historyKey,DeskFileHistory,type DeskHistoryEntry} from './desk-file-history';
 
 export const preferencesKey='tabletop.desktop.preferences.v1';
+const addressSchema=z.union([z.ipv4(),z.ipv6()]).refine(raw=>{
+ const ip=raw.toLowerCase();
+ return !/^(?:22[4-9]|23[0-9])\./.test(ip)&&ip!=='255.255.255.255'
+   &&!/^f(?:f..|e[89ab].):/.test(ip)&&!ip.includes('%')&&!/^::ffff:/.test(ip);
+});
+export const validListenAddress=(ip:string)=>addressSchema.safeParse(ip).success;
 const styleSchema=z.object({theme:z.enum(['light','dark','system']),font:deskFontsSchema.shape.sans});
-export const prefsSchema=styleSchema.extend({language:z.enum(['en','ja']),port:z.number().int().min(1).max(65535).default(4318),defaults:z.object({
+export const prefsSchema=styleSchema.extend({language:z.enum(['en','ja']),address:addressSchema.default('127.0.0.1'),tls:z.boolean().default(false),port:z.number().int().min(1).max(65535).default(4318),defaults:z.object({
  background:backgroundSchema,grid:gridSettingsSchema,fonts:deskFontsSchema
 })});
 export type Preferences=z.infer<typeof prefsSchema>;
@@ -25,8 +31,10 @@ type Snapshot={
  layout?:unknown;
  recent?:DeskHistoryEntry[];
  warnings?:string[];
+ settingsError?:boolean;
 };
 let stored:Preferences;
+let invalidKeys:string[]=[];
 let writes:Promise<unknown>=Promise.resolve();
 const change=<T>(change:unknown)=>native().core.invoke<T>('desktop_config_change',{change});
 const snapshot=()=>native().core.invoke<Snapshot>('desktop_config');
@@ -34,12 +42,17 @@ export function flushPreferences(){return writes;}
 function queue(save:()=>Promise<unknown>){
  writes=writes.then(save).catch(error=>document.dispatchEvent(new CustomEvent('desktop-config-error',{detail:error})));
 }
-function decode(value:Snapshot['settings']):Preferences{
+function decode(value:Snapshot['settings'],invalid:string[]=[]):Preferences{
  const base={theme:'light',font:'',language:getUiLanguage(),port:4318,defaults:factory()};
- const result=prefsSchema.safeParse({...base,...value,defaults:{...base.defaults,...(value.defaults as object)}});
+ const source={...base,...value,defaults:{...base.defaults,...(value.defaults as object)}};
+ const result=prefsSchema.safeParse(source);
  if(result.success)return result.data;
- // A malformed optional setting must not enable a network listener.
- return prefsSchema.parse(base);
+ const clean:Record<string,unknown>={...prefsSchema.parse(base)};
+ for(const [key,schema] of Object.entries(prefsSchema.shape)){
+   const part=schema.safeParse((source as Record<string,unknown>)[key]);
+   if(part.success)clean[key]=part.data;else invalid.push(key);
+ }
+ return prefsSchema.parse(clean);
 }
 function legacy(){
  const values:Record<string,string>={};
@@ -61,14 +74,17 @@ function legacy(){
 export async function initializePreferences(main=false){
  const data=await snapshot();
  const warnings=data.warnings??[];
- if(main&&!Object.keys(data.settings).length){
+ if(main&&!data.settingsError&&!Object.keys(data.settings).length){
    const {prefs,values,recent}=legacy();
    try{
      data.settings=await change({kind:'settings',initialize:true,patch:{...prefs,controls:values}});
      if(recent.length)data.recent=await change({kind:'recent',change:{action:'initialize',entries:recent}});
    }catch(error){warnings.push(String(error));}
  }
- stored=decode(data.settings);
+ invalidKeys=[];
+ stored=decode(data.settings,invalidKeys);
+ if(invalidKeys.length)warnings.push('Check settings.toml ('+invalidKeys.join(', ')+').');
+ const startListener=!data.settingsError&&!invalidKeys.some(k=>['address','port','tls'].includes(k));
  const controls=new Map(Object.entries(data.settings.controls??{}));
  let recent=JSON.stringify(data.recent??[]),serial=0;
  installUiStorage({
@@ -90,7 +106,7 @@ export async function initializePreferences(main=false){
  const api=native();
  await api.event.listen<DeskHistoryEntry[]>('desktop-recent-changed',e=>{recent=JSON.stringify(e.payload);});
  await api.event.listen<{key:string;value:string}>('desktop-control-changed',({payload})=>controls.set(payload.key,payload.value));
- return {layout:data.layout,warnings};
+ return {layout:data.layout,warnings,startListener};
 }
 export async function reloadPreferences(){
  stored=decode((await snapshot()).settings);
@@ -112,9 +128,11 @@ function delta(before:unknown,after:unknown):unknown{
  }
  return after??null;
 }
-export async function savePreferences(next:Preferences){
- const patch=delta(stored,next);
- if(patch)stored=decode(await change({kind:'settings',patch}));
+export async function savePreferences(next:Preferences,repair=false){
+ const patch=(delta(stored,next)??{}) as Record<string,unknown>;
+ // Correct malformed hand-edited values only on an explicit settings save.
+ if(repair)for(const key of invalidKeys)patch[key]=next[key as keyof Preferences];
+ if(Object.keys(patch).length)stored=decode(await change({kind:'settings',patch}));
  visual(stored);
 }
 let current:Visual;

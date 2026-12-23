@@ -10,6 +10,8 @@
     "allow-desktop-modal-close",
     "allow-desktop-modal-data",
     "allow-agent-listen",
+    "allow-agent-network",
+    "allow-agent-certificate",
     "allow-desktop-modal-finish",
     "allow-desktop-modal-preview", "allow-desktop-open-url", "core:event:allow-listen","core:event:allow-unlisten"
   ]

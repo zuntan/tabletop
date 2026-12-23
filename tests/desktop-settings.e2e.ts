@@ -8,7 +8,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {chooseNative} from './native-menu';
-import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
+import {configId} from './desktop-profile';
+import {mkdir,mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -19,6 +20,9 @@ async function port(){
 }
 test('app settings, desk defaults, About, agent approval, assignment and isolation',{skip:!binary,timeout:90000},async()=>{
  const driverPort=await port(),home=await mkdtemp(join(tmpdir(),'tabletop-settings-'));
+ const appPort=await port();
+ await mkdir(join(home,configId));
+ await writeFile(join(home,configId,'settings.toml'),'port = '+appPort+'\ntheme = "light"\n');
  const driver=spawn('WebKitWebDriver',['--host=127.0.0.1','--port='+driverPort],{env:{...process.env,XDG_DATA_HOME:home,TABLETOP_SAVE_ROOT:home,TABLETOP_ASSET_ROOT:home,TMPDIR:home,XDG_CONFIG_HOME:home,TAURI_WEBVIEW_AUTOMATION:'true'},stdio:'ignore'});
  let session='',main='';
  const clients:Client[]=[];
@@ -51,13 +55,15 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   const font='input[placeholder="Noto Sans JP, Meiryo"]';
   await js("let f=document.querySelector(arguments[0]);f.value='monospace';f.dispatchEvent(new Event('input'));return true;",[font]);
   await back('#actions button:not(.primary):not(#reset)');
-  const appPort=await port();
+  const nextPort=await port();
   await modal(3);
   assert.equal(await js("return document.querySelector(arguments[0]).value",[font]),'');
-  await js("document.querySelector('#listen-port').value=arguments[0];return true;",[appPort]);
+  await js("document.querySelector('#listen-port').value=arguments[0];return true;",[nextPort]);
   await click('#tabs button:nth-child(3)');
   await js("let e=document.querySelector('#grid-interval');e.value='72';e.dispatchEvent(new Event('change'));return true;");
   await back('#actions .primary');
+  assert.equal(await js("return document.querySelector('#desktop-port').textContent"),String(appPort));
+  assert.match(await readFile(join(home,configId,'settings.toml'),'utf8'),new RegExp('port = '+nextPort));
   await modal(2);await click('#tabs button:nth-child(2)');
   const interval=()=>js("return document.querySelector('#grid-interval').value");
   assert.equal(await interval(),'96');

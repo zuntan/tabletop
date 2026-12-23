@@ -1,6 +1,6 @@
 // A live, approved TCP stream is the capability. The display code alone can
-// never recover a session. No endpoint, identity or grant is persisted.
-use crate::shell::NativeModal;
+// never recover a session. No approval, agent identity or grant is persisted.
+use crate::{connection_target::Channel, shell::NativeModal};
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -11,7 +11,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     sync::{mpsc, oneshot, Semaphore},
     time::timeout,
 };
@@ -20,7 +20,7 @@ use tokio::{
 pub struct Agents(Mutex<State>);
 #[derive(Default)]
 struct State {
-    listener: Option<(u16, oneshot::Sender<()>)>,
+    listener: Option<crate::network::Binding>,
     used: HashSet<String>,
     // Only a proposal for a new approval. No grant survives a lost stream.
     dormant: HashSet<String>,
@@ -53,55 +53,108 @@ fn reserve(s: &mut State) -> io::Result<String> {
     }
     Err(io::Error::other("No codes available"))
 }
+pub fn active_listener(window: &WebviewWindow) -> Option<Value> {
+    let state = window.state::<Agents>();
+    let active = state.0.lock().unwrap().listener.clone();
+    active.map(|binding| binding.summary())
+}
+
 #[tauri::command]
-pub async fn agent_listen(window: WebviewWindow, app: AppHandle, port: u16) -> Result<(), String> {
-    if window.label() != "main" && !crate::shell::app_settings(&window) {
+pub async fn agent_listen(
+    window: WebviewWindow,
+    app: AppHandle,
+    address: String,
+    port: u16,
+    tls: bool,
+) -> Result<Value, String> {
+    use crate::{identity::Action, network};
+    if window.label() != "main" && !crate::shell::network_dialog(&window) {
         return Err("Invalid listener owner".into());
     }
-    if port == 0 {
-        return Err("Invalid port".into());
-    }
+    let addr = network::address(&address, port)?;
     let state = app.state::<Agents>();
-    if state
-        .0
-        .lock()
-        .unwrap()
-        .listener
-        .as_ref()
-        .is_some_and(|(p, _)| *p == port)
-    {
-        return Ok(());
+    if state.0.lock().unwrap().listener.is_some() {
+        return Err("The listener is already running. Restart to change it.".into());
     }
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let listener = TcpListener::bind(addr)
-        .await
-        .map_err(|e| format!("Tabletop MCP ({addr}): {e}"))?;
-    let (shutdown, mut stop) = oneshot::channel();
-    state.0.lock().unwrap().listener = Some((port, shutdown));
+    // Classify by the server's bind address, including wildcard listeners.
+    // Neither a client-provided flag nor a loopback route can grant file access.
+    let lan = !addr.ip().is_loopback();
+    // Exercise the stricter LAN policy on a private loopback socket in native
+    // integration tests. This can only add restrictions, never relax them.
+    #[cfg(debug_assertions)]
+    let lan = lan
+        || (std::env::var("TAURI_WEBVIEW_AUTOMATION").as_deref() == Ok("true")
+            && std::env::var("TABLETOP_TEST_LAN").as_deref() == Ok("1"));
+    let identity = if lan || tls {
+        let identity = network::credentials(&window, Action::Enable)
+            .await?
+            .ok_or("TLS identity is unavailable")?;
+        if !identity.details.valid {
+            return Err("The TLS certificate is expired or not yet valid. Check the clock or regenerate it in settings.".into());
+        }
+        Some(identity)
+    } else {
+        None
+    };
+    let listener = match TcpListener::bind(addr).await {
+        Ok(socket) => socket,
+        Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+            return Ok(json!({"conflict":true,"suggested":network::candidate(addr).await}))
+        }
+        Err(e) => return Err(format!("Tabletop MCP ({addr}): {e}")),
+    };
+    let binding = network::Binding {
+        addr,
+        lan,
+        pin: identity.as_ref().map(|i| i.pin),
+        certificate: identity.as_ref().map(|i| i.details.clone()),
+    };
+    let info = binding.summary();
+    {
+        let mut s = state.0.lock().unwrap();
+        if s.listener.is_some() {
+            return Err("The listener is already running.".into());
+        }
+        s.listener = Some(binding);
+    }
+    let acceptor = identity.map(|identity| identity.acceptor);
     tauri::async_runtime::spawn(async move {
         let slots = Arc::new(Semaphore::new(32));
         loop {
-            let Ok((stream, peer)) = (tokio::select! {
-             biased;
-             _=&mut stop=>break,
-             result=listener.accept()=>result
-            }) else {
-                break;
+            let (stream, peer) = match listener.accept().await {
+                Ok(pair) => pair,
+                Err(e) if e.kind() == io::ErrorKind::ConnectionAborted => continue,
+                Err(_) => break,
             };
-            if !peer.ip().is_loopback() {
+            if !lan && !peer.ip().is_loopback() {
                 continue;
             }
             let Ok(slot) = slots.clone().try_acquire_owned() else {
                 continue;
             };
             let owner = app.clone();
+            let tls = acceptor.clone();
             tauri::async_runtime::spawn(async move {
                 let _slot = slot;
-                let _ = session(owner, stream).await;
+                let _ = stream.set_nodelay(true);
+                let secure = tls.is_some();
+                let channel: Channel = if let Some(tls) = tls {
+                    let Ok(Ok(tls)) = timeout(Duration::from_secs(8), tls.accept(stream)).await
+                    else {
+                        return;
+                    };
+                    Box::new(tls)
+                } else {
+                    Box::new(stream)
+                };
+                let _ = session(owner, channel, peer.ip(), lan, secure).await;
             });
         }
+        app.state::<Agents>().0.lock().unwrap().listener = None;
+        let _ = app.emit("desktop-listener-changed", Value::Null);
     });
-    Ok(())
+    let _ = window.emit("desktop-listener-changed", &info);
+    Ok(json!({"active":info}))
 }
 #[tauri::command]
 pub fn agent_reply(window: WebviewWindow, code: String, decision: String) -> Result<(), String> {
@@ -170,7 +223,7 @@ async fn editor(
     app: &AppHandle,
     code: &str,
     body: Option<Value>,
-    stream: &mut TcpStream,
+    stream: &mut Channel,
     stopped: &mut oneshot::Receiver<()>,
 ) -> io::Result<Value> {
     let state = app.state::<Agents>();
@@ -220,14 +273,18 @@ fn assigned(desks: &Value, desk_id: &str) -> Option<String> {
     }
     Some(generation.to_owned())
 }
-async fn send(stream: &mut TcpStream, data: Value) -> io::Result<()> {
+async fn send(stream: &mut Channel, data: Value) -> io::Result<()> {
     let mut bytes = data.to_string().into_bytes();
     // Keep the next frame aligned even when a full state includes large media.
     if bytes.len() >= crate::mcp::MAX_COMMAND {
         bytes = json!({"error":"Response exceeds 16 MiB. Use desk_context or smaller requests. Check the desk before retrying edits."}).to_string().into_bytes();
     }
     bytes.push(b'\n');
-    timeout(Duration::from_secs(4), stream.write_all(&bytes)).await?
+    timeout(Duration::from_secs(15), async {
+        stream.write_all(&bytes).await?;
+        stream.flush().await
+    })
+    .await?
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -237,7 +294,7 @@ struct Hello {
     name: String,
     previous_code: Option<String>,
 }
-async fn hello(stream: &mut TcpStream) -> io::Result<Hello> {
+async fn hello(stream: &mut Channel) -> io::Result<Hello> {
     let n = stream.read_u16().await?;
     if n == 0 || n > 512 {
         return Err(io::ErrorKind::InvalidData.into());
@@ -260,7 +317,13 @@ async fn hello(stream: &mut TcpStream) -> io::Result<Hello> {
     }
     Ok(data)
 }
-async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
+async fn session(
+    app: AppHandle,
+    mut stream: Channel,
+    peer: std::net::IpAddr,
+    lan: bool,
+    tls: bool,
+) -> io::Result<()> {
     let request = timeout(Duration::from_secs(5), hello(&mut stream)).await??;
     let previous = request.previous_code.as_deref();
     let state = app.state::<Agents>();
@@ -281,7 +344,7 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
     let Some(code) = code else {
         return send(&mut stream, json!({"state":"BUSY"})).await;
     };
-    let agent = json!({"name":request.name.trim(),"code":code,"previousCode":previous});
+    let agent = json!({"name":request.name.trim(),"code":code,"previousCode":previous,"ip":peer,"lan":lan,"tls":tls});
     let result = async {
         app.emit_to("main", "agent-request", &agent)
             .map_err(io::Error::other)?;
@@ -325,13 +388,17 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
                 input=async {
                     match stream.read_u8().await? {
                         0=>Ok::<_,io::Error>(None),
-                        1=>Ok(Some(timeout(Duration::from_secs(4),crate::mcp::read_command(&mut stream)).await??)),
+                        1=>Ok(Some(timeout(Duration::from_secs(30),crate::mcp::read_command(&mut stream)).await??)),
                         _=>Err(io::ErrorKind::InvalidData.into()),
                     }
                 }=>input?,
             };
             if command.is_some() && app.state::<NativeModal>().0.load(Ordering::SeqCst){
                 send(&mut stream,json!({"error":"Tabletop is busy"})).await?;
+                continue;
+            }
+            if lan && command.as_ref().is_some_and(|cmd|!cmd.allowed_on_lan()) {
+                send(&mut stream,json!({"error":"Application-host file access is disabled for LAN connections. Use desk_import or desk_export for .tabletop files."})).await?;
                 continue;
             }
             // Always obtain a fresh assignment, never reuse a previous list.
@@ -342,14 +409,14 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
                     None=>Some(String::new()), // desk_open creates a tab, never addresses an existing one.
                 };
                 if let Some(generation)=generation{
-                    let body=json!({"code":code,"generation":generation,"request":command});
+                    let body=json!({"code":code,"generation":generation,"lan":lan,"request":command});
                     editor(&app,&code,Some(body),&mut stream,&mut stopped).await?
                 } else {json!({"error":"Desk not assigned to this connection"})}
             } else {
                 for entry in desks.as_array_mut().ok_or(io::ErrorKind::InvalidData)? {
                     entry.as_object_mut().ok_or(io::ErrorKind::InvalidData)?.remove("generation");
                 }
-                json!({"state":"connected","code":code,"desks":desks})
+                json!({"state":"connected","code":code,"desks":desks,"lan":lan,"tls":tls})
             };
             send(&mut stream,reply).await?;
         }

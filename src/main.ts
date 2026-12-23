@@ -1,3 +1,4 @@
+import {startDesktopNetwork,type Conflict} from './desktop-network';
 import {uiStorage} from './ui-storage';
 import {desktopAgents,type Agent} from './desktop-agents';
 import {preferences,appearanceOperations,initializePreferences,reloadPreferences,flushPreferences,watchStyle} from './desktop-preferences';
@@ -1744,25 +1745,25 @@ async function closeDesk(id:string){
   sessions.remove(id);deskTabs?.refresh();
 }
 function desktopError(error:unknown){notify(uiErrorMessage(error),true);}
-type DialogKind='desk'|'app'|'about'|'ai'|'approval';
+type DialogKind='desk'|'app'|'about'|'ai'|'approval'|'conflict';
 let pendingDialog:{kind:DialogKind;code?:string;id:string}|undefined;
-async function showDialog(kind:DialogKind,agent?:Agent){
+async function showDialog(kind:DialogKind,agent?:Agent,conflict?:Conflict){
  if(!desktopModalReady||!canSwitchDesk())return false;
- const title={desk:tr('机の設定','Desk settings'),app:tr('アプリの設定','App settings'),about:t('menu:aboutTitle'),ai:t('desktop:aiManagement'),approval:tr('AIからの接続要求','AI connection request')}[kind];
+ const title={conflict:tr('AI接続の待受ポート','AI listener port'),desk:tr('机の設定','Desk settings'),app:tr('アプリの設定','App settings'),about:t('menu:aboutTitle'),ai:t('desktop:aiManagement'),approval:tr('AIからの接続要求','AI connection request')}[kind];
  desktopModal=true;pendingDialog={kind,code:agent?.code,id:desk.documentGeneration};
  try{
-   await openDesktopDialog(title,{kind,...agent,...(kind==='app'&&agents?.offline()?{offline:true}:{}),settings:kind==='desk'?desk.settingsSnapshot():undefined,agents:kind==='ai'?agents?.list():undefined});
+   await openDesktopDialog(title,{kind,...agent,conflict,settings:kind==='desk'?desk.settingsSnapshot():undefined,agents:kind==='ai'?agents?.list():undefined});
    return true;
  }catch(error){desktopModal=false;pendingDialog=undefined;desktopError(error);return false;}
 }
 async function dialogClosed(value:unknown){
  const request=pendingDialog;pendingDialog=undefined;desktopModal=false;
  if(!request)return;
- const data=value as {online?:boolean;language?:unknown;settings?:unknown;allow?:boolean;disconnect?:string}|null;
+ const data=value as {settings?:unknown;allow?:boolean;disconnect?:string}|null;
  if(request.kind==='approval')await native().core.invoke('agent_reply',{code:request.code,decision:data?.allow?'allow':'reject'});
  if(request.kind==='ai'&&data?.disconnect)await native().core.invoke('agent_disconnect',{code:data.disconnect});
  if(request.kind==='app'){
-   await reloadPreferences();if(data?.online)agents?.ready();
+   await reloadPreferences();
    agents?.refresh();
  }
  if(request.kind==='desk'&&data?.settings&&request.id===desk.documentGeneration){
@@ -1776,7 +1777,7 @@ async function placeDeskLink(path?:string){
  const result=path??(await pickDesktopFile('open',desk.filePath??'',t('files:linkLocation'),true))?.path;
  if(result&&target===desk.documentGeneration&&canSwitchDesk(true))deskFiles.addReference(result,result.split(/[\\/]/).pop()!);
 }
-function installNativeMenus(ai:HTMLButtonElement){
+async function installNativeMenus(ai:HTMLButtonElement){
  const file=$<HTMLButtonElement>('#file-menu'),menu=$<HTMLButtonElement>('#desk-menu');
  const action=(id:string,text:string)=>({text,action:()=>document.getElementById(id)!.click()});
  bindPopup(file,()=>{
@@ -1823,9 +1824,10 @@ function installNativeMenus(ai:HTMLButtonElement){
    },
  },desktopError);
  agents.refresh();bindPopup(ai,agents.items,desktopError);
- void agents.start(agent=>showDialog('approval',agent),code=>{
+ await agents.start(agent=>showDialog('approval',agent),code=>{
   if(pendingDialog?.code===code)void native().core.invoke('agent_expired',{code}).catch(desktopError);
- }).catch(desktopError);
+ });
+ await startDesktopNetwork(info=>showDialog('conflict',undefined,info),text=>notify(text),desktopError,desktopConfig?.startListener);
 }
 
 if(desktopMode)deskTabs=createDeskTabs(app,{sessions:()=>sessions.all(),active:()=>sessions.active,activate:bindSession,create:addDesk,close:id=>{void closeDesk(id);}});
@@ -1836,7 +1838,7 @@ if(desktopMode){
   document.addEventListener('compositionstart',()=>{nativeComposition++;},true);
   document.addEventListener('compositionend',()=>{nativeComposition=Math.max(0,nativeComposition-1);floating?.refresh();},true);
   window.addEventListener('blur',()=>{const active=document.activeElement;if(!nativeComposition&&(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)&&active.closest('#properties,#series-panel,#authoring-tools'))active.blur();});
-  void onDesktopModalClosed(value=>{void dialogClosed(value).catch(desktopError);}).then(()=>{desktopModalReady=true;}).catch(error=>notify(uiErrorMessage(error),true));
+  await onDesktopModalClosed(value=>{void dialogClosed(value).catch(desktopError);});desktopModalReady=true;
   floating=createDesktopFloating({
     stamp:()=>({session:desk.sessionId,epoch:sessionEpoch,generation:desk.documentGeneration,revision:desk.revision,selection:JSON.stringify(desk.selected().slice().sort())}),
     ready:()=>canSwitchDesk(true),
@@ -1866,7 +1868,7 @@ if(desktopMode){
   }catch(error){desktopError(error);}
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
   const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
-  const ai=document.createElement('button');ai.id='desktop-ai';ai.className='badge';$('#connection').before(ai);$('#connection').hidden=true;installNativeMenus(ai);
+  const ai=document.createElement('button');ai.id='desktop-ai';ai.className='badge';$('#connection').before(ai);$('#connection').hidden=true;void installNativeMenus(ai).catch(desktopError);
   $('#empty small').hidden=true;
   $('#desk-tabs').append($('.toolbar-view'));
 }

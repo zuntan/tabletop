@@ -1,12 +1,12 @@
 import {runFileCommand,type FileCommand,type FileHooks} from './desktop-agent-files';
-import {preferences,desktopTheme,setDesktopTheme,type Visual} from './desktop-preferences';
+import {desktopTheme,setDesktopTheme,type Visual} from './desktop-preferences';
 import {native} from './desktop-host';
 import {tr,type Item} from './desktop-menu';
 import type {Request} from './model';
 import type {DeskSessions} from './desk-sessions';
 import {t} from './i18n';
 
-export type Agent={code:string;name:string;previousCode?:string;restoreDesks?:string[]};
+export type Agent={code:string;name:string;ip:string;lan:boolean;tls:boolean;previousCode?:string;restoreDesks?:string[]};
 const caption=(agent:Agent)=>[agent.name,agent.code].filter(Boolean).join('  ');
 // The native Command enum limits this channel to desk operations.
 type DeskCommand = Extract<Request,{method:
@@ -15,10 +15,9 @@ type DeskCommand = Extract<Request,{method:
   'pin_fit'|'wayfinder_start'|'text_measure'|'text_selection_read'|'text_select'|
   'text_list_read'|'text_list_get'|'text_list_set'}>;
 type ThemeCommand = {method:'ui_get'} | {method:'ui_set';theme:Visual['theme']};
-type Assignment = {code:string;generation:string;request:(DeskCommand|FileCommand|ThemeCommand) & {deskId?:string}};
+type Assignment = {lan:boolean;code:string;generation:string;request:(DeskCommand|FileCommand|ThemeCommand) & {deskId?:string}};
 export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks & {refreshPanels():void},report:(e:unknown)=>void){
  const api=native();
- let offline=true;
  const agents=new Map<string,Agent>();
  const owners=new Map<string,string>();
  // Retain only the generation of each still-open tab. A reassignment, explicit
@@ -86,7 +85,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
    async function run(id:number){
     let response;
     try{
-      const {code,generation,request}=await api.core.invoke<Assignment>('agent_take',{id});
+      const {code,generation,request,lan}=await api.core.invoke<Assignment>('agent_take',{id});
       const {deskId,...operation}=request;
       const opening=operation.method==='open';
       const target=opening?sessions.active:sessions.all().find(({desk})=>desk.documentGeneration===generation&&desk.deskId===deskId);
@@ -113,7 +112,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
           };
           fileBusy=true;
           try{
-            response={result:await runFileCommand(operation,sessions,hooks,check)};
+            response={result:await runFileCommand(operation,sessions,hooks,check,lan)};
             if((opening||operation.method==='load')&&agents.has(code)){
               if(!opening)owners.delete(generation);
               owners.set(current(),code);
@@ -128,8 +127,6 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
     await reply(id,response);
    }
    await api.event.listen<{id:number}>('agent-command',({payload})=>{void run(payload.id).catch(report);});
-   try{await api.core.invoke('agent_listen',{port:preferences().port});offline=false;}
-   catch(e){throw Error(String(e)+tr('　アプリの設定で待受ポートを変更してください。',' Change the listening port in App settings.'));}
  }
- return {refresh,items,list,start,offline:()=>offline,ready:()=>{offline=false;}};
+ return {refresh,items,list,start};
 }

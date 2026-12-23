@@ -45,6 +45,13 @@ fn agent_expired(window: tauri::WebviewWindow, code: String) -> Result<(), Strin
 pub fn app_settings(w: &tauri::WebviewWindow) -> bool {
     w.label() == "ai-management" && w.state::<Dialog>().0.lock().unwrap().0["kind"] == "app"
 }
+pub fn network_dialog(w: &tauri::WebviewWindow) -> bool {
+    w.label() == "ai-management"
+        && matches!(
+            w.state::<Dialog>().0.lock().unwrap().0["kind"].as_str(),
+            Some("app" | "conflict")
+        )
+}
 struct EditorReady(AtomicBool);
 #[cfg(target_os = "macos")]
 pub(crate) fn editor_ready(app: &tauri::AppHandle) -> bool {
@@ -81,7 +88,9 @@ async fn desktop_modal_open(
     }
     let language = if language == "ja" { "ja" } else { "en" };
     let size = match data["kind"].as_str() {
-        Some("approval") => (480., 310.),
+        Some("approval") => (500., 420.),
+        Some("conflict") => (510., 310.),
+        Some("app") => (650., 670.),
         Some("ai") => (540., 440.),
         Some("about") => (540., 590.),
         _ => (600., 650.),
@@ -98,6 +107,7 @@ async fn desktop_modal_open(
             tauri::WebviewUrl::App(format!("modal.html?language={language}").into()),
         )
         .title(title)
+        .enable_clipboard_access()
         .visible(false)
         .inner_size(size.0, size.1)
         .min_inner_size(360.0, 200.0)
@@ -188,6 +198,8 @@ pub fn run() {
             crate::preview::desktop_preview_close,
             crate::external::desktop_open_url,
             crate::agents::agent_listen,
+            crate::network::agent_network,
+            crate::network::agent_certificate,
             crate::agents::agent_reply,
             crate::agents::agent_disconnect,
             crate::agents::agent_editor_reply,
