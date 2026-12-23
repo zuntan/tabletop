@@ -320,9 +320,69 @@ impl DesktopMcp {
 }
 impl DesktopMcp {
     fn tool_router() -> rmcp::handler::server::router::tool::ToolRouter<Self> {
-        Self::connection_router() + Self::desk_router()
+        Self::connection_router() + Self::desk_router() + Self::catalog_router()
     }
 }
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PropId {
+    #[schemars(length(min = 1, max = 100))]
+    id: String,
+}
+
+#[tool_router(router = catalog_router)]
+impl DesktopMcp {
+    #[tool(
+        description = "List bundled stamp patterns, artwork text and English descriptions. Use desk_execute to set stamp:{designId,text,angle} on text or file objects. A stamp is a visual mark, not a workflow status update. No connection required.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn desk_stamp_patterns(&self) -> String {
+        include_str!(concat!(env!("OUT_DIR"), "/stamps.json")).to_owned()
+    }
+
+    #[tool(
+        description = "List bundled prop IDs, English names, descriptions and suggested dimensions. Use desk_prop_get to read a preset. No connection required.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn desk_prop_list(&self) -> String {
+        include_str!(concat!(env!("OUT_DIR"), "/props.json")).to_owned()
+    }
+
+    #[tool(
+        description = "Read bundled SVG and metadata by prop ID without a connection. To place a copy on an assigned desk, use desk_asset_import with asProp:true and source:{svg}.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn desk_prop_get(
+        &self,
+        Parameters(input): Parameters<PropId>,
+    ) -> Result<CallToolResult, ErrorData> {
+        static SOURCES: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+        let sources = SOURCES.get_or_init(|| {
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/prop-sources.json")))
+                .expect("build-generated prop catalog")
+        });
+        Ok(match sources.get(&input.id) {
+            Some(prop) => CallToolResult::success(vec![ContentBlock::text(prop.to_string())]),
+            None => CallToolResult::error(vec![ContentBlock::text("Unknown prop preset ID")]),
+        })
+    }
+}
+
 #[tool_router(router = connection_router)]
 impl DesktopMcp {
     #[tool(

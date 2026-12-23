@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {verifyDesktopInterop} from './desktop-interop';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:net';
@@ -218,15 +219,21 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   assert.equal(opened.count,2);assert.notEqual(opened.deskId,blank.deskId);
   assert.equal((await a('desk_connections')).desks.length,2);
   await assert.rejects(b('desk_summary',{deskId:opened.deskId}),/not assigned/);
+  await verifyDesktopInterop(home,path,clients[0],a,b,blank.deskId,opened.deskId,target.deskId,js);
   const large=svg.replace('</svg>','<!--'+'a'.repeat(4*1024*1024)+'--></svg>');
   await a('desk_asset_import',{deskId:opened.deskId,id:'large',source:{svg:large}});
   const largeRead=await a('desk_asset_read',{deskId:opened.deskId,id:'large'});
   assert.equal(largeRead.byteLength,large.length);
   assert.ok(largeRead.svg===large);
   assert.equal((await a('desk_summary',{deskId:opened.deskId})).count,3);
+  await chooseNative(js,'#desktop-ai',0);
+  await assert.rejects(a('desk_summary',{deskId:opened.deskId}),/not assigned/);
+  assert.deepEqual((await a('desk_connections')).desks.map((d:{deskId:string})=>d.deskId),[blank.deskId]);
   await modal(4);await click('.row button');await back('dialog button:first-child');
   assert.equal((await a('desk_connection_info')).connected,false);
   assert.equal((await b('desk_connection_info')).connected,true);
+  assert.equal((await b('desk_summary',target)).count,0);
+  await assert.rejects(a('desk_summary',fileTarget),/approval|connect/i);
   await modal(4);
   await clients.pop()!.close();
   await until(()=>js("return !document.querySelector('.row')"));

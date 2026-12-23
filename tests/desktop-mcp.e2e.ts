@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readdir,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -10,7 +10,7 @@ const binaries=[['headless',process.env.TABLETOP_MCP_BINARY],['desktop',process.
 for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP without a display and keeps endpoint changes in memory`,{timeout:30_000,skip:!binary},async()=>{
   const home=await mkdtemp(join(tmpdir(),'tabletop-mcp-home-'));
   const environment=Object.fromEntries(Object.entries(process.env).filter((entry):entry is [string,string]=>entry[1]!==undefined));
-  const transport=new StdioClientTransport({command:binary!,args:['--mcp','--connect','tcp://127.0.0.1:44318'],
+  const transport=new StdioClientTransport({cwd:home,command:resolve(binary!),args:['--mcp','--connect','tcp://127.0.0.1:44318'],
     env:{...environment,HOME:home,XDG_CONFIG_HOME:join(home,'config'),XDG_DATA_HOME:join(home,'data'),DISPLAY:'',WAYLAND_DISPLAY:'',GDK_BACKEND:'no-display'},stderr:'pipe'});
   let stderr='';transport.stderr?.on('data',data=>{stderr+=String(data);});
   const client=new Client({name:'desktop-mcp-smoke',version:'1'});
@@ -20,13 +20,22 @@ for(const [kind,binary] of binaries)test(`Rust ${kind} executable serves MCP wit
     const tools=(await client.listTools()).tools;
     assert.deepEqual(tools.map(tool=>tool.name).sort(),[
       'app_connect','app_connection_set','desk_connection_info','desk_connections',
-      ...('open save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
+      ...('stamp_patterns prop_list prop_get open save load asset_read asset_import raster pdf summary list get state context settings changes execute undo redo selection select point lock fit camera_get camera_move pin_fit wayfinder_start text_measure text_selection_read text_select text_list_read text_list_get text_list_set').split(' ').map(name=>'desk_'+name)
     ].sort());
     async function call(name:string,args:Record<string,unknown>={}){
       const result=await client.callTool({name,arguments:args});assert.notEqual(result.isError,true,JSON.stringify(result));
       return JSON.parse((result.content as {text:string}[])[0].text);
     }
     assert.equal((await call('desk_connection_info')).endpoint,'tcp://127.0.0.1:44318');
+    const {patterns}=await call('desk_stamp_patterns');
+    assert.equal(patterns.find((p:{id:string})=>p.id==='done_ja').caption,'済');
+    const {presets}=await call('desk_prop_list');
+    const prop=await call('desk_prop_get',{id:presets[0].id});
+    assert.match(prop.svg,/<svg/);
+    assert.equal(prop.id,presets[0].id);
+    for(const id of ['','../server.ts','unknown','x'.repeat(101)]){
+      assert.equal((await client.callTool({name:'desk_prop_get',arguments:{id}})).isError,true);
+    }
     const denied=await client.callTool({name:'app_connection_set',arguments:{uri:'tcp://192.168.1.20:4318'}});
     assert.equal(denied.isError,true);assert.equal((await call('desk_connection_info')).endpoint,'tcp://127.0.0.1:44318');
     assert.equal((await call('app_connection_set',{uri:'tcp://127.0.0.1:44319'})).endpoint,'tcp://127.0.0.1:44319');

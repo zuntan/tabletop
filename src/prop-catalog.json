@@ -1,0 +1,17 @@
+{
+  "teacup": {"filename":"teacup.svg","width":210,"height":274},
+  "coffee": {"filename":"coffee.svg","width":210,"height":274},
+  "eraser": {"filename":"eraser.svg","width":240,"height":240},
+  "compass": {"filename":"compass.svg","width":210,"height":274},
+  "magnifier": {"filename":"magnifier.svg","width":240,"height":274},
+  "envelope": {"filename":"envelope.svg","width":240,"height":274},
+  "antique-key": {"filename":"antique-key.svg","width":210,"height":308},
+  "desk-bell": {"filename":"desk-bell.svg","width":240,"height":274},
+  "senpai-robot": {"filename":"senpai-robot.svg","width":240,"height":292},
+  "vacant-lot": {"filename":"vacant-lot.svg","width":480,"height":354,"responsive":true},
+  "vacant-lot-en": {"filename":"vacant-lot-en.svg","width":480,"height":354,"responsive":true},
+  "work-in-progress": {"filename":"work-in-progress.svg","width":480,"height":354,"responsive":true},
+  "work-in-progress-en": {"filename":"work-in-progress-en.svg","width":480,"height":354,"responsive":true},
+  "temporary-area": {"filename":"temporary-area.svg","width":480,"height":354,"responsive":true},
+  "temporary-area-en": {"filename":"temporary-area-en.svg","width":480,"height":354,"responsive":true}
+}
