@@ -24,6 +24,7 @@ struct Session {
     target: SocketAddr,
     stream: Option<TcpStream>,
     pending: bool,
+    resume: Option<(String, crate::resume::Key)>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -35,39 +36,62 @@ struct SetTarget {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Connect {
+    /// Previous four-character code after restarting the bridge. Requires fresh approval.
+    #[serde(rename = "previousCode")]
+    previous_code: Option<String>,
     /// Optional display name, up to 40 characters. Not a credential.
     name: Option<String>,
 }
 impl Session {
-    async fn exchange(&mut self, hello: Option<String>) -> io::Result<Value> {
-        let mut stream = if let Some(name) = hello {
-            let mut s = TcpStream::connect(self.target).await?;
-            let bytes = serde_json::to_vec(&json!({"protocol":"tabletop/1","name":name}))?;
-            if bytes.len() > 512 {
-                return Err(io::ErrorKind::InvalidInput.into());
-            }
-            s.write_u16(bytes.len() as u16).await?;
-            s.write_all(&bytes).await?;
-            s
+    async fn connect(&self, hello: Value) -> io::Result<TcpStream> {
+        let mut stream = TcpStream::connect(self.target).await?;
+        let bytes = serde_json::to_vec(&hello)?;
+        if bytes.len() > 512 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        stream.write_u16(bytes.len() as u16).await?;
+        stream.write_all(&bytes).await?;
+        Ok(stream)
+    }
+    async fn exchange(&mut self, hello: Option<Connect>) -> io::Result<Value> {
+        let mut stream = if let Some(input) = hello {
+            self.resume = None;
+            self.connect(json!({"protocol":"tabletop/1","name":input.name,"previousCode":input.previous_code,"supportsResume":true})).await?
+        } else if let Some(mut live) = self.stream.take() {
+            live.write_u8(0).await?;
+            live
+        } else if let Some((code, key)) = &self.resume {
+            let mut restored = self
+                .connect(json!({"protocol":"tabletop/1","resume":code}))
+                .await?;
+            crate::resume::client(&mut restored, key).await?;
+            restored.write_u8(0).await?;
+            restored
         } else {
-            let Some(mut s) = self.stream.take() else {
-                return Ok(json!({"state":"disconnected"}));
-            };
-            s.write_u8(0).await?;
-            s
+            return Ok(json!({"state":"disconnected"}));
         };
         let mut line = String::new();
         BufReader::new((&mut stream).take(1024 * 1024))
             .read_line(&mut line)
             .await?;
-        let answer: Value = serde_json::from_str(&line)?;
+        let mut answer: Value = serde_json::from_str(&line)?;
+        if let Some(key) = answer.as_object_mut().and_then(|o| o.remove("resumeKey")) {
+            let code = answer["code"].as_str().ok_or(io::ErrorKind::InvalidData)?;
+            self.resume = Some((code.to_owned(), serde_json::from_value(key)?));
+        }
         if matches!(answer["state"].as_str(), Some("connected" | "pending")) {
             self.stream = Some(stream);
         }
         Ok(answer)
     }
-    async fn info(&mut self, hello: Option<String>) -> Value {
-        let mut data = match timeout(Duration::from_secs(12), self.exchange(hello)).await {
+    async fn info(&mut self, hello: Option<Connect>) -> Value {
+        let probe_live = hello.is_none() && self.stream.is_some() && self.resume.is_some();
+        let mut response = timeout(Duration::from_secs(12), self.exchange(hello)).await;
+        // Only the side-effect-free status probe is repeatable. Never replay a command.
+        if probe_live && !matches!(response, Ok(Ok(_))) {
+            response = timeout(Duration::from_secs(5), self.exchange(None)).await;
+        }
+        let mut data = match response {
             Ok(Ok(value)) if value.is_object() => value,
             _ => {
                 json!({"state":"disconnected","message":"Open Tabletop and check the endpoint. A previous request may have been rejected, expired or disconnected."})
@@ -267,7 +291,9 @@ impl Session {
     async fn call(&mut self, command: Command) -> Result<Value, String> {
         // A pending stream only accepts status probes. Do not send an edit
         // until approval has been observed, or consume the pending session.
-        if self.pending && self.info(None).await["state"] != "connected" {
+        if (self.pending || (self.stream.is_none() && self.resume.is_some()))
+            && self.info(None).await["state"] != "connected"
+        {
             return Err("Approval required. Check desk_connection_info.".into());
         }
         let data = serde_json::to_vec(&command).map_err(|e| e.to_string())?;
@@ -420,20 +446,30 @@ impl DesktopMcp {
         self.request(Command::Open(input)).await
     }
     #[tool(
-        description = "Request approval in the running Tabletop app. Immediately tell the user the returned four-character code for comparison. Wait for user approval before checking desk_connection_info. On BUSY do not automatically retry."
+        description = "Request approval in the running Tabletop app. Immediately tell the user the returned four-character code for comparison. Wait for user approval before checking desk_connection_info. After restarting the bridge, supply previousCode to request reassignment with fresh approval. On BUSY do not automatically retry."
     )]
     async fn app_connect(
         &self,
         Parameters(input): Parameters<Connect>,
     ) -> Result<CallToolResult, ErrorData> {
-        let name = input.name.unwrap_or_default();
+        if input.previous_code.as_ref().is_some_and(|v| {
+            v.len() != 4
+                || !v
+                    .bytes()
+                    .all(|c| b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ".contains(&c))
+        }) {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(
+                "Invalid previous code",
+            )]));
+        }
+        let name = input.name.as_deref().unwrap_or_default();
         if name.chars().count() > 40 || name.chars().any(char::is_control) {
             return Ok(CallToolResult::error(vec![ContentBlock::text(
                 "Invalid display name",
             )]));
         }
         let mut state = self.state.lock().await;
-        let hello = state.stream.is_none().then_some(name);
+        let hello = state.stream.is_none().then_some(input);
         let result = state.info(hello).await;
         let text = vec![ContentBlock::text(result.to_string())];
         Ok(
@@ -465,6 +501,7 @@ impl DesktopMcp {
                 "Disconnect first. Check desk_connection_info for closed sessions.",
             )]));
         }
+        state.resume = None;
         state.target = target;
         Ok(CallToolResult::success(vec![ContentBlock::text(
             state.info(None).await.to_string(),
@@ -489,6 +526,7 @@ pub async fn run(target: SocketAddr) -> Result<(), Box<dyn std::error::Error>> {
             target,
             stream: None,
             pending: false,
+            resume: None,
         })),
     }
     .serve(rmcp::transport::stdio())

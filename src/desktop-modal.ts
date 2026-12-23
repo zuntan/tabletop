@@ -11,7 +11,7 @@ import './authoring.css';
 import './desktop-modal.css';
 
 const api=native().core;
-const data=await api.invoke<{kind:'app'|'desk'|'about'|'approval'|'ai';settings?:Settings;offline?:boolean;name?:string;code?:string;agents?:{name:string;code:string;desks:string[]}[]}>('desktop_modal_data');
+const data=await api.invoke<{kind:'app'|'desk'|'about'|'approval'|'ai';settings?:Settings;offline?:boolean;name?:string;code?:string;previousCode?:string;restoreDesks?:string[];agents?:{name:string;code:string;desks:string[]}[]}>('desktop_modal_data');
 const language=new URLSearchParams(location.search).get('language');
 if(isUiLanguage(language)&&language!==getUiLanguage())await setUiLanguage(language);
 const root=document.querySelector<HTMLElement>('#modal')!;
@@ -146,6 +146,10 @@ else if(data.kind==='approval'){
  body.className='approval';
  node('strong',body,data.name||tr('接続要求','Connection request'));
  node('div',body,data.code).id='code';
+ if(data.previousCode){
+   node('p',body,tr('再接続の申請です。以前のコード','Reconnection requested. Previous code')+' '+data.previousCode);
+   node('p',body,tr('許可すると引き継ぐ机','Desks restored on approval')+' — '+(data.restoreDesks?.join(' / ')||tr('なし','None')));
+ }
  node('p',body,tr('AIが伝えた確認コードと一致しますか？ 心当たりのない要求は拒否してください。','Does this match the code from your AI? Reject unexpected requests.'));
  button(footer,tr('拒否','Reject'),()=>finish(),true).focus();
  button(footer,tr('許可','Allow'),()=>finish({allow:true}));

@@ -6,7 +6,7 @@ import type {Request} from './model';
 import type {DeskSessions} from './desk-sessions';
 import {t} from './i18n';
 
-export type Agent={code:string;name:string};
+export type Agent={code:string;name:string;previousCode?:string;restoreDesks?:string[]};
 const caption=(agent:Agent)=>[agent.name,agent.code].filter(Boolean).join('  ');
 // The native Command enum limits this channel to desk operations.
 type DeskCommand = Extract<Request,{method:
@@ -21,6 +21,9 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
  let offline=true;
  const agents=new Map<string,Agent>();
  const owners=new Map<string,string>();
+ // Retain only the generation of each still-open tab. A reassignment, explicit
+ // unassignment or document replacement invalidates its old claim.
+ const suspended=new Map<string,string>();
  const current=()=>sessions.active.desk.documentGeneration;
  const desks=()=>sessions.all().map(({desk})=>({id:desk.documentGeneration,deskId:desk.deskId,name:desk.summary().name||t('creation:untitled')}));
  function refresh(){
@@ -34,6 +37,7 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
    const id=current(),owner=owners.get(id);
    const assign=(code?:string)=>{
     if(!canAssign()||id!==current()||code&&!agents.has(code))throw Error(t('files:desktopSwitchBusy'));
+    suspended.delete(id);
     if(code)owners.set(id,code);else owners.delete(id);
     refresh();
    };
@@ -43,15 +47,34 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
  }
  async function start(approve:(agent:Agent)=>Promise<boolean>,expired:(code:string)=>void){
    await api.event.listen<Agent>('agent-request',({payload})=>{
+    if(payload.previousCode){
+      payload.restoreDesks=desks().filter(d=>suspended.get(d.id)===payload.previousCode&&!owners.has(d.id))
+        .map(d=>d.name+'  ['+d.deskId+']');
+    }
     void approve(payload).then(async shown=>{
       await api.core.invoke('agent_reply',{code:payload.code,decision:shown?'shown':'busy'});
     }).catch(report);
    });
-   await api.event.listen<Agent>('agent-connected',({payload})=>{agents.set(payload.code,payload);refresh();});
-   await api.event.listen<string>('agent-gone',({payload})=>{
-    agents.delete(payload);
-    for(const [id,code] of owners)if(code===payload)owners.delete(id);
-    refresh();expired(payload);
+   await api.event.listen<Agent>('agent-connected',({payload})=>{
+    agents.set(payload.code,payload);
+    if(payload.previousCode){
+      for(const d of desks()){
+        if(suspended.get(d.id)!==payload.previousCode)continue;
+        suspended.delete(d.id);
+        if(!owners.has(d.id))owners.set(d.id,payload.code);
+      }
+    }
+    refresh();
+   });
+   await api.event.listen<{code:string;resumable:boolean}>('agent-gone',({payload:{code,resumable}})=>{
+    agents.delete(code);
+    const live=new Set(desks().map(d=>d.id));
+    for(const id of suspended.keys())if(!live.has(id))suspended.delete(id);
+    for(const [id,owner] of owners)if(owner===code){
+      owners.delete(id);
+      if(resumable&&live.has(id))suspended.set(id,code);
+    }
+    refresh();expired(code);
    });
    const reply=(id:number,response:unknown)=>api.core.invoke('agent_editor_reply',{id,response});
    await api.event.listen<{code:string;id:number}>('agent-list',({payload:{code,id}})=>{

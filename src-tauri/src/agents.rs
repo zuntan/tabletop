@@ -1,5 +1,5 @@
-// A live, approved TCP stream is the capability. The display code alone can
-// never recover a session. No endpoint, identity or grant is persisted.
+// Only live approved streams can submit operations. Dormant grants stay in
+// memory and require proof from the same bridge or fresh human approval.
 use crate::shell::NativeModal;
 use serde_json::{json, Value};
 use std::{
@@ -24,11 +24,18 @@ struct State {
     used: HashSet<String>,
     pending: Option<(String, mpsc::UnboundedSender<String>)>,
     active: HashMap<String, oneshot::Sender<()>>,
+    dormant: HashMap<String, Grant>,
     serial: u32,
     commands: HashMap<u32, (String, Value)>,
     executing: HashMap<u32, String>,
     reads: HashMap<u32, oneshot::Sender<Value>>,
 }
+#[derive(Clone)]
+struct Grant {
+    key: crate::resume::Key,
+    name: String,
+}
+
 fn main_only(w: &WebviewWindow) -> Result<(), String> {
     if w.label() == "main" {
         Ok(())
@@ -114,13 +121,10 @@ pub fn agent_reply(window: WebviewWindow, code: String, decision: String) -> Res
 #[tauri::command]
 pub fn agent_disconnect(window: WebviewWindow, code: String) -> Result<(), String> {
     main_only(&window)?;
-    window
-        .state::<Agents>()
-        .0
-        .lock()
-        .unwrap()
-        .active
-        .remove(&code);
+    let state = window.state::<Agents>();
+    let mut s = state.0.lock().unwrap();
+    s.dormant.remove(&code);
+    s.active.remove(&code);
     Ok(())
 }
 #[tauri::command]
@@ -227,7 +231,7 @@ async fn send(stream: &mut TcpStream, data: Value) -> io::Result<()> {
     bytes.push(b'\n');
     timeout(Duration::from_secs(4), stream.write_all(&bytes)).await?
 }
-async fn hello(stream: &mut TcpStream) -> io::Result<String> {
+async fn hello(stream: &mut TcpStream) -> io::Result<Value> {
     let n = stream.read_u16().await?;
     if n == 0 || n > 512 {
         return Err(io::ErrorKind::InvalidData.into());
@@ -244,27 +248,64 @@ async fn hello(stream: &mut TcpStream) -> io::Result<String> {
     {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    Ok(name.into())
+    Ok(data)
 }
 async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
-    let name = timeout(Duration::from_secs(5), hello(&mut stream)).await??;
+    let data = timeout(Duration::from_secs(5), hello(&mut stream)).await??;
     let state = app.state::<Agents>();
+    let automatic = data["resume"].as_str();
+    let previous = data["previousCode"].as_str();
     let (tx, mut rx) = mpsc::unbounded_channel();
+    let reconnect = if let Some(code) = automatic {
+        let prior = state
+            .0
+            .lock()
+            .unwrap()
+            .dormant
+            .get(code)
+            .cloned()
+            .ok_or(io::ErrorKind::PermissionDenied)?;
+        timeout(
+            Duration::from_secs(4),
+            crate::resume::server(&mut stream, &prior.key),
+        )
+        .await??;
+        Some(prior)
+    } else {
+        None
+    };
+    let requested = automatic.or(previous);
     let code = {
         let mut s = state.0.lock().unwrap();
+        if requested.is_some_and(|id| !s.dormant.contains_key(id)) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if s.pending.is_some() || app.state::<NativeModal>().0.load(Ordering::SeqCst) {
             None
         } else {
-            let c = reserve(&mut s)?;
+            let c = if let Some(id) = automatic {
+                id.to_owned()
+            } else {
+                reserve(&mut s)?
+            };
             s.pending = Some((c.clone(), tx));
             Some(c)
         }
     };
     let Some(code) = code else {
+        if automatic.is_some() {
+            return Ok(());
+        }
         return send(&mut stream, json!({"state":"BUSY"})).await;
     };
-    let agent = json!({"name":name,"code":code});
+    let name = reconnect
+        .as_ref()
+        .map(|g| g.name.clone())
+        .unwrap_or_else(|| data["name"].as_str().unwrap_or("").trim().to_owned());
+    let agent = json!({"name":name,"code":code,"previousCode":requested});
+    let mut grant = None;
     let result = async {
+        if automatic.is_none(){
         app.emit_to("main", "agent-request", &agent)
             .map_err(io::Error::other)?;
         let initial = timeout(Duration::from_secs(10), rx.recv()).await?;
@@ -289,10 +330,20 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
             }
         }
 
+        }
+        let approved=match reconnect {
+            Some(g)=>g,
+            None=>Grant{key:crate::resume::random()?,name:name.to_owned()},
+        };
+        let mut issue_key=automatic.is_none() && data["supportsResume"]==true;
         let (stop, mut stopped) = oneshot::channel();
         {
             let mut s = state.0.lock().unwrap();
+            if let Some(old)=requested {
+                s.dormant.remove(old).ok_or(io::ErrorKind::PermissionDenied)?;
+            }
             s.pending = None;
+            grant=Some(approved);
             s.active.insert(code.clone(), stop);
         }
         app.emit_to("main", "agent-connected", &agent)
@@ -328,7 +379,12 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
                 for entry in desks.as_array_mut().ok_or(io::ErrorKind::InvalidData)? {
                     entry.as_object_mut().ok_or(io::ErrorKind::InvalidData)?.remove("generation");
                 }
-                json!({"state":"connected","code":code,"desks":desks})
+                let mut info=json!({"state":"connected","code":code,"desks":desks});
+                if issue_key {
+                    info["resumeKey"]=json!(grant.as_ref().unwrap().key);
+                    issue_key=false;
+                }
+                info
             };
             send(&mut stream,reply).await?;
         }
@@ -336,13 +392,23 @@ async fn session(app: AppHandle, mut stream: TcpStream) -> io::Result<()> {
     .await;
     {
         let mut s = state.0.lock().unwrap();
-        s.active.remove(&code);
+        // An explicit disconnect already removed the live entry. Never
+        // re-enable it, even if the socket closes at exactly the same time.
+        let resumable = grant.is_some() && s.active.remove(&code).is_some();
+        if resumable {
+            s.dormant.insert(code.clone(), grant.unwrap());
+        }
         if s.pending.as_ref().is_some_and(|(c, _)| c == &code) {
             s.pending = None;
         }
+        // Queue detach before another session can restore the same ownership.
+        let _ = app.emit_to("ai-management", "agent-gone", &code);
+        let _ = app.emit_to(
+            "main",
+            "agent-gone",
+            json!({"code":code,"resumable":resumable}),
+        );
     }
-    let _ = app.emit_to("ai-management", "agent-gone", &code);
-    let _ = app.emit_to("main", "agent-gone", code);
     result
 }
 #[cfg(test)]
