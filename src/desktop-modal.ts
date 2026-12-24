@@ -1,3 +1,4 @@
+import {installContextMenu} from './desktop-context-menu';
 import {networkInfo,certificate,listen,copyEndpoint,type Conflict,type Network} from './desktop-network';
 import {t,getUiLanguage,setUiLanguage,isUiLanguage} from './i18n';
 import {native} from './desktop-host';
@@ -300,3 +301,5 @@ else if(data.kind==='approval'){
  });
  button(footer,t('desktop:close'),()=>finish(),true);
 }
+
+installContextMenu(report);

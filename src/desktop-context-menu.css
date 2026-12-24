@@ -1,0 +1,20 @@
+html.has-context-menu body { -webkit-user-select:none; user-select:none; }
+html.has-context-menu :is(input,textarea,[contenteditable=true],#desk-file-status,.approval dd,.agent-box strong,.agent-box code,.markdown-text[data-text-selection]) {
+  -webkit-user-select:text; user-select:text;
+}
+#desktop-context {
+  position:fixed; inset:auto; margin:0; padding:4px; box-sizing:border-box;
+  min-width:min(176px,100vw); max-width:100vw; max-height:100vh; overflow:auto;
+  color:var(--ui-text,#243247); background:var(--ui-panel,white);
+  border:1px solid var(--ui-border,#cbd5e1); border-radius:7px;
+  box-shadow:0 4px 16px #0f172a30; font:inherit; font-size:13px;
+}
+#desktop-context button {
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  width:100%; min-height:28px; padding:4px 10px; border:none; border-radius:4px;
+  color:inherit; background:transparent; font:inherit; white-space:nowrap;
+}
+#desktop-context button[data-active] {background:var(--ui-active,#dbeafe)}
+#desktop-context button:disabled {opacity:.45}
+#desktop-context kbd {font:inherit; font-size:11px; opacity:.75}
+#desktop-context hr {margin:4px; border:0; border-top:1px solid var(--ui-border,#cbd5e1)}

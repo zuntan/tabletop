@@ -1,3 +1,4 @@
+import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
 await initializePreferences();watchStyle();
 import {previewFilename} from './preview-labels';
@@ -53,3 +54,5 @@ async function load(){
 void load().catch(error=>report(String(error),true));
 
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&['s','c'].includes(event.key.toLowerCase())){event.preventDefault();element<HTMLButtonElement>(event.key.toLowerCase()==='s'?'preview-save':'preview-copy').click();}});
+
+installContextMenu(error=>report(String(error),true));

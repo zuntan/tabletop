@@ -6,7 +6,7 @@ import {MAX_DESK_BYTES,MAX_OBJECTS} from './data-limits';
 import {clipboardTransferSchema,type ClipboardTransfer} from './clipboard-transfer';
 import type {Settings} from './settings';
 import type { Desk, DeskObject, Operation } from './model';
-import { endpoints, isConnector } from './geometry';
+import { bounds, endpoints, isConnector, type Point } from './geometry';
 import { randomUuid } from './portable-crypto';
 
 export const partClipboardType = 'application/x-tabletop-copy';
@@ -72,12 +72,15 @@ export class PartClipboard {
     const clipboard=new PartClipboard();clipboard.snapshot={...transfer,pasted:0};
     return clipboard.paste(desk,{series:transfer.series,delta});
   }
-  paste(desk: Desk,remote?:{series:Settings['series'];delta:{x:number;y:number}}): string[] {
+  paste(desk: Desk,remote?:{series:Settings['series'];delta:Point},at?:Point): string[] {
     if (!this.snapshot) throw new DeskError('copyAgain');
     const { objects, pasted } = this.snapshot;
     const ids = new Map(objects.map(object => [object.id, `${object.type}-${randomUuid()}`]));
     const grid=desk.settingsSnapshot().grid,step=grid.enabled?snapInterval(grid):24;
-    const offset = remote?.delta??{x:step*(pasted+1),y:step*(pasted+1)};
+    const offset = remote?.delta??(at?{
+      x:at.x-Math.min(...objects.map(o=>bounds(o).x)),
+      y:at.y-Math.min(...objects.map(o=>bounds(o).y)),
+    }:{x:step*(pasted+1),y:step*(pasted+1)});
     const operations: Operation[] = [];
     const seriesIds=new Map<string,string>();
     if(remote){
@@ -134,7 +137,7 @@ export class PartClipboard {
     }
     if (operations.length > MAX_OBJECTS*4) throw new DeskError('pasteOperationLimit');
     desk.execute({ actor: 'human', expectedRevision: desk.revision, snap: 'exact', operations });
-    this.snapshot.pasted++;
+    if(!at)this.snapshot.pasted++;
     return [...ids.values()];
   }
 }

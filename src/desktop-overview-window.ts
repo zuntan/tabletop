@@ -1,3 +1,4 @@
+import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
 await initializePreferences();watchStyle();
 import {installOverviewPan,type OverviewCenter} from './overview-pan';
@@ -26,3 +27,5 @@ await api.event.listen<{instance:string;serial:number;snapshot:OverviewSnapshot;
 await api.event.listen<{id:string;result:{ok:boolean;error?:string}}>('desktop-panel-reply',e=>{if(e.payload.id===panRequest){clearTimeout(panTimer);panRequest=undefined;if(e.payload.result.ok)pumpPan();else{queuedPan=undefined;drag.cancel();report(e.payload.result.error);}return;}if(e.payload.id!==pending)return;clearTimeout(timer);pending=undefined;button.disabled=false;if(!e.payload.result.ok)report(e.payload.result.error);});
 await api.event.listen<{instance:string}>('desktop-panel-close-requested',e=>{if(e.payload.instance===instance)request(corner);});
 await api.core.invoke('desktop_panel_hello',{panel:'overview',instance}).catch(report);
+
+installContextMenu(report);

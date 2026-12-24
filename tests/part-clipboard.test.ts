@@ -142,3 +142,15 @@ test('future tone IDs remain on originals while same-tab and remote copies use t
  const remoteDesk=new Desk();remoteDesk.execute({operations:[{kind:'defaults_update',patch:{tone:'stars'}}]});const token=data.getData(partClipboardType);
  const remote=cb.pasteRemote(remoteDesk,cb.export(token),token,{x:10,y:10});assert.equal(remoteDesk.get(remote[0]).tone,'none');assert.equal(source.get('future').tone,'future-preset');
 });
+
+test('context paste aligns group bounds, including reversed lines, without advancing Ctrl+V',()=>{
+  const clipboard=new PartClipboard(),desk=new Desk();
+  copy(clipboard,part({id:'card',type:'rect',x:90,y:30,width:80,height:40}),
+    part({id:'line',type:'line',x:75,y:115,x2:5,y2:90}));
+  const [card,line]=clipboard.paste(desk,undefined,{x:120,y:144});
+  assert.deepEqual([desk.get(card).x,desk.get(card).y],[205,144]);
+  assert.deepEqual([desk.get(line).x2,desk.get(line).y2],[120,204]);
+  desk.undo();
+  assert.equal(desk.summary().count,0);
+  assert.equal(desk.get(clipboard.paste(desk)[0]).x,114);
+});

@@ -81,6 +81,12 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   canvas.addEventListener('contextmenu', event => { if (pending) event.preventDefault(); });
   canvas.addEventListener('click', event => { if (inside(event.target)) event.preventDefault(); }, true);
   canvas.addEventListener('dragstart', event => { if (active) event.preventDefault(); });
+  function selectAll(){
+    if(!active)return;
+    generation++;
+    const range=document.createRange();range.selectNodeContents(active.host);
+    const selection=getSelection();selection?.removeAllRanges();selection?.addRange(range);
+  }
   window.addEventListener('keydown', event => {
     if (!active) return;
     if (event.target instanceof Element && event.target.closest('input,textarea,select,button')) { exit(); return; }
@@ -89,10 +95,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
     if (event.key === 'Escape') { event.preventDefault(); exit(); return; }
     if (event.key === 'Delete' || event.key === 'Backspace' || modified && ['x', 'v', 'z', 'y', 'g'].includes(key)) event.preventDefault();
     if (modified && key === 'a') {
-      generation++;
-      event.preventDefault();
-      const range = document.createRange(); range.selectNodeContents(active.host);
-      const selection = getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
+      event.preventDefault();selectAll();
     }
   }, true);
   for (const kind of ['copy', 'cut', 'paste'] as const) window.addEventListener(kind, event => {
@@ -113,6 +116,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
   window.addEventListener('blur', () => { cancelHold(); heldPointer = undefined; nativePointers.clear(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) exit(); });
   return {
+    selectAll,
     snapshot():TextSelectionSnapshot|undefined {
       if(!active)return;
       const {host,input}=active,id=canvas.dataset.textSelection!;

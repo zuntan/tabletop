@@ -1,3 +1,4 @@
+import {installContextMenu} from './desktop-context-menu';
 import {startDesktopNetwork,type Conflict} from './desktop-network';
 import {uiStorage} from './ui-storage';
 import {desktopAgents,type Agent} from './desktop-agents';
@@ -102,7 +103,7 @@ import { isPinAttachmentTarget,attachmentOffset } from './pin-attachments';
 import { createDeskMenu } from './desk-menu';
 import './style.css';
 import { Desk, objectSchema, type Request, type DeskObject, type Operation } from './model';
-import { anchorPoint, bounds, endpoints, isConnector, isShape } from './geometry';
+import { type Point, anchorPoint, bounds, endpoints, isConnector, isShape } from './geometry';
 import { createColorControls } from './color-controls';
 import { buildJunctionRounding } from './junction-rounding';
 import { drawMermaidCard, renderMermaid } from './mermaid-card';
@@ -243,6 +244,31 @@ function updateHeaderLanguage() {
 updateHeaderLanguage();
 document.addEventListener(languageChangeEvent, updateHeaderLanguage);
 const canvas = app.querySelector<SVGSVGElement>('#canvas')!;
+if(desktopMode)installContextMenu(desktopError,(event,target)=>{
+  if(!canvas.contains(target)||!canSwitchDesk())return;
+  const generation=desk.documentGeneration,revision=desk.revision,epoch=sessionEpoch;
+  const current=()=>sessionEpoch===epoch&&desk.documentGeneration===generation&&desk.revision===revision&&canSwitchDesk();
+  if(textSelection.isActive()){
+    if(!target.closest('.markdown-text[data-text-selection]'))return;
+    const version=textSelection.generation();
+    const valid=()=>current()&&textSelection.generation()===version;
+    return {
+      copy:!getSelection()?.isCollapsed&&(()=>{if(valid())document.execCommand('copy');}),
+      selectAll:()=>{if(valid())textSelection.selectAll();},
+    };
+  }
+  const point=world(event);
+  const id=target.closest('[data-id]')?.getAttribute('data-id');
+  if(id&&!desk.selected().includes(id)){desk.select([id]);render(false);}
+  canvas.focus({preventScroll:true});
+  getSelection()?.removeAllRanges();
+  const selection=JSON.stringify(desk.selected());
+  const valid=()=>current()&&!textSelection.isActive()&&JSON.stringify(desk.selected())===selection;
+  return {
+    ...(id?{copy:()=>{if(valid())document.execCommand('copy');}}:{}),
+    paste:()=>{if(valid())return pasteFromToolbar(point);},
+  };
+});
 const deskBackground = createDeskBackground(canvas);
 const originGuides=createOriginGuides(canvas,app.querySelector<HTMLElement>('#empty')!);
 const viewport = app.querySelector<SVGGElement>('#viewport')!;
@@ -518,11 +544,11 @@ function attempt(action: () => void) {
   catch (error) { notify(uiErrorMessage(error), true); }
 }
 function execute(operations: Operation[], snap: 'desk' | 'exact' = 'exact') { if(floating?.blocked()&&!floatingActionDepth)throw Error(t('files:desktopSwitchBusy'));desk.execute({ actor: 'human', operations, snap }); }
-function screen(event: PointerEvent | WheelEvent) {
+function screen(event: MouseEvent) {
   const rect = canvas.getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
-function world(event: PointerEvent | WheelEvent) {
+function world(event: MouseEvent) {
   const p = screen(event);
   return { x: (p.x - camera.x) / camera.zoom, y: (p.y - camera.y) / camera.zoom };
 }
@@ -1364,7 +1390,7 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 
-async function addFiles(files: File[]) {
+async function addFiles(files: File[],at?:Point) {
   const target=sessions.active,epoch=sessionEpoch,generation=desk.documentGeneration,revision=desk.revision;
   const assertTarget=()=>{if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));};
   pendingHumanTasks++;
@@ -1383,7 +1409,7 @@ async function addFiles(files: File[]) {
       const size=newPartGridSize({type,...initialImageSize(image.naturalWidth,image.naturalHeight)},desk.settingsSnapshot().grid);
       operations.push({ kind: 'add', object: objectSchema.parse({
         id: `image-${randomUuid().slice(0, 8)}`, type: file.type === 'image/svg+xml' ? 'svg' : 'image', src,
-        ...size,...gridPosition(centeredPartPoint(camera,cameraSize(),size,operations.length*24)),text:file.name,
+        ...size,...gridPosition(at?{x:at.x+operations.length*24,y:at.y+operations.length*24}:centeredPartPoint(camera,cameraSize(),size,operations.length*24)),text:file.name,
       }) });
     }
     assertTarget();
@@ -1412,9 +1438,9 @@ for (const kind of ['copy', 'cut'] as const) window.addEventListener(kind, event
     notify(t(kind==='cut'?'messages:cut':'messages:copied',{count:copied.count,scope:copied.text?'':t('messages:localPasteOnly')}));
   } catch (error) { notify(uiErrorMessage(error), true); }
 });
-async function pasteClipboard(content: ClipboardContent) {
+async function pasteClipboard(content: ClipboardContent,at?:Point) {
   if (partClipboard.matches(content.token, content.html)) {
-    desk.select(partClipboard.paste(desk));
+    desk.select(partClipboard.paste(desk,undefined,at&&gridPosition(at)));
     render(); notify(t('messages:pasted',{count:desk.selected().length}));
     return;
   }
@@ -1429,15 +1455,15 @@ async function pasteClipboard(content: ClipboardContent) {
     if(parsed.success&&parsed.data.token===token){
       const frames=parsed.data.objects.map(bounds),left=Math.min(...frames.map(b=>b.x)),top=Math.min(...frames.map(b=>b.y));
       const right=Math.max(...frames.map(b=>b.x+b.width)),bottom=Math.max(...frames.map(b=>b.y+b.height));
-      const origin=gridPosition(centeredPartPoint(camera,cameraSize(),{width:right-left,height:bottom-top}));
+      const origin=gridPosition(at??centeredPartPoint(camera,cameraSize(),{width:right-left,height:bottom-top}));
       // The existing paste transaction remaps every ID/reference and creates independent pin series.
       desk.select(partClipboard.pasteRemote(desk,parsed.data,token,{x:origin.x-left,y:origin.y-top}));
       render();notify(t('messages:pastedFromDesk',{count:desk.selected().length}));return;
     }
   }
-  if (content.files.length) { await addFiles(content.files); return; }
+  if (content.files.length) { await addFiles(content.files,at); return; }
   const file = svgClipboardFile(content.text);
-  if (file) { await addFiles([file]); return; }
+  if (file) { await addFiles([file],at); return; }
   if (!content.text.trim()) { notify(t('messages:nothingToPaste'), true); return; }
   if (content.text.length > 100_000) throw new Error(t('messages:pasteTextLimit'));
   const url = singleClipboardUrl(content.text);
@@ -1446,18 +1472,21 @@ async function pasteClipboard(content: ClipboardContent) {
   const appearance=formatControls.appearance(type,desk.settingsSnapshot().defaults);
   const size=initialPartSize(type) as {width:number;height:number};
   execute([{ kind: 'add', object: { ...appearance,
-    id, type, ...size,...gridPosition(centeredPartPoint(camera,cameraSize(),size)),
+    id, type, ...size,...gridPosition(at??centeredPartPoint(camera,cameraSize(),size)),
     text: url ?? content.text, ...(url ? { url } : {}) } }]);
   desk.select([id]); render(); notify(url ? t('messages:linkPasted') : t('messages:cardPasted'));
 }
-$('#clipboard').onclick = async () => {
+$('#clipboard').onclick = () => pasteFromToolbar();
+async function pasteFromToolbar(at?:Point) {
   if (busy || gesture || editor.isActive() || identityControls.isEditing()) return;
   const revision=desk.revision,generation=desk.documentGeneration,target=sessions.active,epoch=sessionEpoch;
+  const selected=at&&JSON.stringify(desk.selected());
   pendingHumanTasks++;busy=true;
   try {
     const content = await (desktopMode?desktopToolbarClipboard():readClipboardContent());
     if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision) throw new Error(t('messages:pasteReadChanged'));
-    await pasteClipboard(content);
+    if(at&&selected!==JSON.stringify(desk.selected()))throw new Error(t('messages:pasteReadChanged'));
+    await pasteClipboard(content,at);
   } catch (error) {
     notify(error instanceof DOMException && error.name === 'NotAllowedError'
       ? t('messages:clipboardPermission')

@@ -1,3 +1,4 @@
+import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
 await initializePreferences();watchStyle();
 import {linkOptions} from './desktop-menu';
@@ -291,7 +292,7 @@ const platform=await api.core.invoke<{platform:string}>('desktop_panel_hello',{p
 
 }
 await connect().catch(report);
-return {prepare,placement,bar,dockAll:()=>submit({kind:'dockGroup'}),tab:(id:string)=>localTab(id),view:(tab:string)=>submit({kind:'view',tab})};
+return {prepare,placement,bar,report,dockAll:()=>submit({kind:'dockGroup'}),tab:(id:string)=>localTab(id),view:(tab:string)=>submit({kind:'view',tab})};
 }
 
 const views=new Map<DesktopPanel,{root:HTMLElement;controls:Awaited<ReturnType<typeof mountPanel>>}>();
@@ -327,3 +328,5 @@ await api.event.listen<{instance:string}>('desktop-panel-close-requested',event=
 import './ui-theme.css';import './reactions.css';import './stickers.css';
 
 import './text-list.css';import './desk-identity.css';
+
+installContextMenu(error=>views.get(active.split(':')[0] as DesktopPanel)?.controls.report(error));
