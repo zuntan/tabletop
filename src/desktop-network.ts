@@ -30,7 +30,7 @@ export async function startDesktopNetwork(conflict:(data:Conflict)=>Promise<bool
    indicator.setAttribute('aria-label',indicator.title);
    indicator.replaceChildren();
    if(current?.certificate)indicator.append(createIcon('lock',13));
-   indicator.append(current?String(current.port):'OFF');
+   indicator.append(current?'Port:'+current.port:'OFF');
  }
  indicator.onclick=()=>{
    const uri=current?.endpoints[0];

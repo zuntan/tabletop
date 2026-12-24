@@ -465,12 +465,16 @@ const thinkingMode = createThinkingMode($('header'), () => { objectAnimator.fini
 thinkingMode.bindSession(sessions.active);
 const identityControls = createDeskIdentityControls($('header'), desk,
   () => !floating?.blocked() && !busy && !gesture && !editor.isActive(), () => render(false), notify);
-const deskFiles=createDeskFileControls($('header'), desk, () => { bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');partClipboard.clear(); render(); fitView(desk.selected()); },
+function refreshLoadedDesk(){
+  bhDeletion.stop();objectAnimator.finish();cancelWayfinding('changed');cameraAnimator.cancel('Desk contents replaced');
+  partClipboard.clear();render();fitView(desk.selected());
+}
+const deskFiles=createDeskFileControls($('header'), desk, refreshLoadedDesk,
   () => !floating?.blocked() && !busy && !gesture && !editor.isActive() && !identityControls.isEditing(),
   () => {objectAnimator.finish();return deskPdf(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},
   createFileHost({base:()=>desk.filePath??document.baseURI,validatePath:(path,sessionId)=>{if(sessions.all().some(session=>session.desk.sessionId!==sessionId&&session.desk.filePath===path))throw Error(t('files:alreadyOpenPath'));},browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
-  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,prepareDocument:target=>{if(nativeComposition){notify(t('desktop:finishComposition'),true);return false;}if(target!==desk&&propertyEditor.isEditing()){notify(t('files:desktopSwitchBusy'),true);return false;}return propertyEditor.commitPending();},preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
+  () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,openDesktopDocument:desktopMode?openDesktopDocument:undefined,prepareDocument:target=>{if(nativeComposition){notify(t('desktop:finishComposition'),true);return false;}if(target!==desk&&propertyEditor.isEditing()){notify(t('files:desktopSwitchBusy'),true);return false;}return propertyEditor.commitPending();},preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
 if(!desktopMode)createUiThemeButton($('header'));else watchStyle();
 const deskMenu = createDeskMenu($('header'), desk, patch => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
@@ -1723,6 +1727,22 @@ function bindSession(id:string){
   if(selection&&host)textSelection.restore(selection,host);
   return true;
 }
+function showDesktopTab(next:Desk){
+  const id=next.sessionId;
+  sessions.add(next);
+  if(!bindSession(id)){sessions.remove(id);throw Error(t('files:desktopSwitchBusy'));}
+  if(next.filePath)deskFiles.record(next.filePath);
+  if(next.filePath||next.hasUnsavedChanges())fitView([]);
+}
+function openDesktopDocument(document:unknown,path:string){
+  if(!canSwitchDesk())throw Error(t('files:desktopSwitchBusy'));
+  const target=agents?.canReuseTab()?desk:new Desk(newDeskSettings());
+  target.replaceDocument(document);
+  target.filePath=path;
+  if(target!==desk)return showDesktopTab(target);
+  deskFiles.record(path);
+  refreshLoadedDesk();
+}
 function addDesk(){
   if(!canSwitchDesk()){notify(t('files:desktopSwitchBusy'),true);return;}
   const next=sessions.add(new Desk(newDeskSettings()));bindSession(next.desk.sessionId);
@@ -1811,13 +1831,7 @@ async function installNativeMenus(ai:HTMLButtonElement){
    refreshPanels:()=>floating?.refresh(),
    allowed:method=>thinkingMode.assertAllowed(method),
    create:()=>new Desk(newDeskSettings()),
-   show(next){
-     const id=next.sessionId;
-     sessions.add(next);
-     if(!bindSession(id)){sessions.remove(id);throw Error('Tabletop is busy');}
-     if(next.filePath)deskFiles.record(next.filePath);
-     if(next.filePath||next.hasUnsavedChanges())fitView([]);
-   },
+   show:showDesktopTab,
    saved(){
      deskTabs?.refresh();refreshFileStatus();
      if(desk.filePath)deskFiles.record(desk.filePath);
@@ -1867,7 +1881,6 @@ if(desktopMode){
     }
   }catch(error){desktopError(error);}
   const brand=$('.brand'),identity=brand.querySelector<HTMLElement>('.desk-identity')!;brand.replaceChildren(identity);
-  const logo=document.createElement('img');logo.src=new URL('../src-tauri/icons/64x64.png',import.meta.url).href;logo.alt='Tabletop';logo.width=logo.height=24;brand.prepend(logo);
   const ai=document.createElement('button');ai.id='desktop-ai';ai.className='badge';$('#connection').before(ai);$('#connection').hidden=true;void installNativeMenus(ai).catch(desktopError);
   $('#empty small').hidden=true;
   $('#desk-tabs').append($('.toolbar-view'));

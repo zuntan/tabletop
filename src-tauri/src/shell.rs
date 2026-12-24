@@ -88,7 +88,17 @@ async fn desktop_modal_open(
     }
     let language = if language == "ja" { "ja" } else { "en" };
     let size = match data["kind"].as_str() {
-        Some("approval") => (500., 420.),
+        Some("approval") => {
+            let restore = !data["previousCode"].is_null();
+            let lan = data["lan"].as_bool().unwrap_or(false);
+            let height = match (restore, lan) {
+                (false, false) => 200.,
+                (false, true) => 240.,
+                (true, false) => 280.,
+                (true, true) => 320.,
+            };
+            (510., height)
+        }
         Some("conflict") => (510., 310.),
         Some("app") => (650., 670.),
         Some("ai") => (540., 440.),

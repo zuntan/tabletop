@@ -31,8 +31,11 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
   async function click(selector:string){
     if(!coordinates){
       await js("window.addEventListener('pointermove',e=>window.__observedPointer={x:e.clientX,y:e.clientY},true);return true;");
-      await pointer(40,40);const a=await js('return window.__observedPointer;');
-      await pointer(100,100);const b=await js('return window.__observedPointer;');
+      // WebKit may acknowledge an action before the page receives pointermove.
+      await pointer(40,40);await until('return !!window.__observedPointer;');
+      const a=await js('window.__firstPointer=window.__observedPointer;return window.__firstPointer;');
+      await pointer(100,100);await until('return window.__observedPointer!==window.__firstPointer;');
+      const b=await js('return window.__observedPointer;');
       const sx=(b.x-a.x)/60,sy=(b.y-a.y)/60;
       assert.ok(sx>.5&&sx<2&&sy>.5&&sy<2,'Unexpected WebDriver coordinate mapping');
       coordinates={sx,sy,ox:a.x-40*sx,oy:a.y-40*sy};console.log('WebDriver input mapping',coordinates);
@@ -40,6 +43,7 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     const target=await js("const r=document.querySelector(arguments[0]).getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};",[selector]);
     const {sx,sy,ox,oy}=coordinates;
     await pointer((target.x-ox)/sx,(target.y-oy)/sy);
+    await until(`const p=window.__observedPointer;return document.querySelector(${JSON.stringify(selector)}).contains(document.elementFromPoint(p.x,p.y));`);
     assert.equal(await js("const p=window.__observedPointer;return document.querySelector(arguments[0]).contains(document.elementFromPoint(p.x,p.y));",[selector]),true,'Pointer must reach the intended element before clicking');
     await pointer((target.x-ox)/sx,(target.y-oy)/sy,true);
     await wd(`/session/${session}/actions`,undefined,'DELETE');
@@ -61,10 +65,11 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     while(true){try{await wd('/status');break;}catch(error){if(Date.now()>deadline)throw error;await delay(30);}}
     const started=await wd('/session',{capabilities:{alwaysMatch:{'webkitgtk:browserOptions':{binary}}}});session=started.sessionId;
     await until("return document.documentElement.dataset.appMode==='desktop'&&document.querySelector('#connection')?.getAttribute('data-i18n')==='files:desktopReady';");
-    assert.ok(Math.abs(await js("return document.querySelector('header').getBoundingClientRect().height;")-32)<.5);
+    assert.ok(Math.abs(await js("return document.querySelector('header').getBoundingClientRect().height;")-36)<.5);
+    assert.ok(Math.abs(await js("return document.querySelector('main').getBoundingClientRect().top-document.querySelector('header').getBoundingClientRect().bottom;"))<.5);
     assert.ok(Math.abs(await js("return document.querySelector('#desk-tabs').getBoundingClientRect().height;")-40)<.5);
     assert.ok(Math.abs(await js("return document.querySelector('.desk-tab').getBoundingClientRect().width;")-176)<.5);
-    assert.equal(await js("return !!document.querySelector('header .brand img')&&!!document.querySelector('header #desk-name')&&!document.querySelector('#topbar-toggle');"),true);
+    assert.equal(await js("return !document.querySelector('header .brand img')&&!!document.querySelector('header #desk-name')&&!document.querySelector('#topbar-toggle');"),true);
     assert.equal(await js("return !!document.querySelector('#desk-tabs .toolbar-view')&&document.querySelectorAll('.sidebar-tabs button:not([hidden])').length===3;"),true);
     await js("const e=document.querySelector('#tab-properties');e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));return true;");
     assert.equal(await js("return document.querySelector('.sidebar-tabs [aria-selected=true]').id;"),'tab-objects');

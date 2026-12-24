@@ -15,7 +15,7 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;onSaved?:()=>void;prepareDocument?:(target:Desk)=>boolean;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;openDesktopDocument?:(document:unknown,path:string)=>void;onSaved?:()=>void;prepareDocument?:(target:Desk)=>boolean;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
   const save = document.createElement('button');
   const downloadAllowed=capabilities.download!==false;
   save.disabled=!downloadAllowed;
@@ -95,14 +95,22 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(capabilities.prepareDocument&&!capabilities.prepareDocument(desk))return;
     normalBusy=true;
     try{
-      if(!initial&&!await authorizeSwitch())return;
+      if(!initial&&!capabilities.openDesktopDocument&&!await authorizeSwitch())return;
       const generation=desk.documentGeneration,revision=desk.revision;
       const result=await remote?.({action:'load',path,...(capabilities.desktop?{sessionId:desk.sessionId}:{})});
       if(!result)throw new Error(t('files:needMcp'));
       if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw new Error(t('files:changedLoading'));
       if(result.archiveDataUrl||result.bytes){const decoded=await decodeDeskFile(result.bytes??dataBytes(result.archiveDataUrl));if(desk.documentGeneration!==generation||desk.revision!==revision||!canLoad())throw Error(t('files:changedLoadingShort'));result.document={objects:decoded.objects,settings:decoded.settings};result.missingAssets=decoded.warnings;}
-      desk.replaceDocument(result.document);desk.filePath=result.path;
-      history.record(result.path,desk.settingsSnapshot().name);refresh();
+      if(capabilities.openDesktopDocument){
+        // The active file is already on screen. Keep any unsaved edits.
+        if(desk.filePath===result.path)return;
+        // All reads and validation are complete. Allow the synchronous tab switch.
+        normalBusy=false;
+        capabilities.openDesktopDocument(result.document,result.path);
+      }else{
+        desk.replaceDocument(result.document);desk.filePath=result.path;
+        history.record(result.path,desk.settingsSnapshot().name);refresh();
+      }
       report(t('files:loaded', { path: result.path, warning: result.missingAssets.length ? t('files:missingAssets') : '' }));
       return true;
     }catch(error){report(t('files:loadFailedKept', { error: uiErrorMessage(error) }),true);}

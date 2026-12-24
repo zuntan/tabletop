@@ -70,7 +70,7 @@ async function importImage(op:AssetImport,desk:Desk,apply:(request:Request)=>Pro
 
 // Read and validate before creating a tab or replacing the live document.
 // Recheck after asynchronous work, including immediately before atomic rename.
-export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>,lan:boolean,requestId:number){
+export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:FileHooks,check:()=>Promise<void>,lan:boolean,requestId:number,canReuseTab:()=>boolean){
   if(lan&&(op.method==='load'||op.method==='save'||op.method==='pdf'&&op.path!==undefined||
     op.method==='open'&&op.path!=null||op.method==='asset_read'&&op.exportFile||
     op.method==='asset_import'&&'path' in op.source))throw Error('Application-host files are unavailable over LAN');
@@ -114,14 +114,15 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
       if(file)assertPath(file.path);
       const extras={path:file?.path,formatVersion:1,missingAssets:decoded?.warnings??[]};
       const document=decoded&&{objects:decoded.objects,settings:decoded.settings};
-      if(op.method==='open'){
+      // Check ownership after all asynchronous reads. Explicit blank opens always add a tab.
+      if(op.method==='open'&&(!document||!canReuseTab())){
         const next=hooks.create();
         if(document){next.replaceDocument(document,'agent-01');next.filePath=file.path;}
         hooks.show(next);
         return {...next.summary(),...extras};
       }
-      const result=await hooks.execute(target,{method:'load_document',document,confirm:true,expectedSessionId:sessionId,expectedRevision:revision,actor:op.actor,filePath:file.path});
-      return {...result as object,...extras,filename:op.filename};
+      const result=await hooks.execute(target,{method:'load_document',document,confirm:true,expectedSessionId:sessionId,expectedRevision:revision,actor:op.method==='open'?'agent-01':op.actor,filePath:file.path});
+      return {...result as object,...extras,filename:op.method==='load'?op.filename:undefined};
     }
     case 'save': {
       if(op.filename!==undefined&&op.overwrite)throw Error('Use path for explicit overwrite');

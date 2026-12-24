@@ -20,7 +20,7 @@ An idle approved connection has no time limit. Losing the connection ends its ap
 ## Target an assigned tab
 
 - Use `desk_connections` to list the desks assigned to this connection. An empty list can mean that no tab is assigned yet. The human assigns an existing tab in the desk header. Other agents may have their own tabs.
-- Use the exact returned deskId. If the target is ambiguous, clarify it. Never infer an ID from a name. For a requested new tab use `desk_open` (see topic desk-files).
+- Use the exact returned deskId. If the target is ambiguous, clarify it. Never infer an ID from a name. Use `desk_open` without a path for a new blank tab. Opening a file may reuse an empty tab (see topic desk-files).
 - Inactive assigned tabs allow desk_summary, desk_context, desk_list, desk_get, desk_state, desk_settings, desk_selection and desk_changes. For edits, files and view operations the human must have the target tab active.
 - On busy, reassignment, disconnection or a revision conflict, stop and check the current state before proceeding. Never replay an edit automatically. Respect the human's thinking mode.
 - `desk_ui_get` returns the configured theme (light, dark or system) and effectiveTheme (light or dark). Only use `desk_ui_set` at the human's explicit request. It persists across all tabs and floating panels, including desks assigned to other agents. Desk wallpaper is separate.

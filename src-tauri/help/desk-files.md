@@ -12,7 +12,7 @@ Use `desk_connection_info` to check the approved listener. A LAN listener forbid
 
 ## Paths on the application host (loopback listener only)
 
-- `desk_open` opens a new active tab assigned to this connection. Omit path for a blank desk or provide an absolute path to a .tabletop file. Use the returned deskId. A file already open in another tab cannot be opened again.
+- `desk_open` with an absolute .tabletop path reuses the active tab only when it is untitled, empty, at revision 0, has no file path, and is unassigned or assigned to this connection. Suspended assignments are protected. Otherwise a new tab opens. The opened desk is assigned to this connection. Use the returned deskId. A file already open in another tab cannot be opened again.
 - `desk_save` writes the active assigned desk. Provide deskId and exactly one of path or filename. Prefer an absolute path. For filename use a simple name such as notes.tabletop under TABLETOP_SAVE_ROOT (default ~/.tabletop/saves). Only overwrite with explicit human permission, using path and overwrite=true. Check the returned path and revision.
 - `desk_load` replaces the contents of the active assigned tab. Obtain explicit human confirmation and protect unsaved work first. Read `desk_summary`, then supply deskId, path or filename, confirm=true, expectedSessionId and expectedRevision from that summary. On mismatch, stop and review the current desk. Check missingAssets after opening or loading.
 - `desk_pdf` with path writes a PDF. `desk_raster` also returns a temporary file path. `desk_asset_read` with exportFile=true creates an app-host copy. `desk_asset_import` with source.path reads under the app’s TABLETOP_ASSET_ROOT.

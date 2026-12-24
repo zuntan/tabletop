@@ -594,7 +594,7 @@ impl DesktopMcp {
         self.execute_action(Action::Export(file)).await
     }
     #[tool(
-        description = "Open a new active tab assigned to this approved connection. Omit path for a blank desk, or supply a .tabletop path on the application host (local only). For a file on the MCP side use desk_import. Never replaces another tab."
+        description = "Open a desk assigned to this connection. Omit path for a new blank tab. A local .tabletop path reuses a pristine, untitled active tab if unassigned or yours, otherwise opens a new tab. Use the returned deskId. For a file on the MCP side use desk_import."
     )]
     async fn desk_open(
         &self,

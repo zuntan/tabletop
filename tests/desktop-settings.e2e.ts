@@ -62,7 +62,7 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   await click('#tabs button:nth-child(3)');
   await js("let e=document.querySelector('#grid-interval');e.value='72';e.dispatchEvent(new Event('change'));return true;");
   await back('#actions .primary');
-  assert.equal(await js("return document.querySelector('#desktop-port').textContent"),String(appPort));
+  assert.equal(await js("return document.querySelector('#desktop-port').textContent"),'Port:'+appPort);
   assert.match(await readFile(join(home,configId,'settings.toml'),'utf8'),new RegExp('port = '+nextPort));
   await modal(2);await click('#tabs button:nth-child(2)');
   const interval=()=>js("return document.querySelector('#grid-interval').value");
@@ -87,14 +87,28 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
    };
   }
   const a=await agent(),b=await agent();
+  const assignedBadge=()=>js("return document.querySelector('#desktop-ai').classList.contains('connected')");
+  const badgeColors=()=>js("const css=getComputedStyle(document.querySelector('#desktop-ai'));return [css.backgroundColor,css.color];");
+  const connectedColors=['rgb(6, 78, 59)','rgb(110, 231, 183)'];
+  assert.equal(await js("return document.querySelector('#desktop-ai').offsetHeight"),24);
+  assert.ok(await js("return document.querySelector('#desktop-ai svg').isEqualNode(document.querySelector('#file-menu [data-icon=chevron-down]'))"));
   const first=await a('app_connect',{name:'Test'});assert.equal(first.state,'pending');
   await modal();assert.equal(await js("return document.querySelector('#code').textContent"),first.code);
+  assert.equal(await js("return document.querySelectorAll('.approval dt').length"),3);
+  assert.deepEqual(await js("return [...document.querySelectorAll('#actions button')].map(b=>b.classList.contains('primary'))"),[false,true]);
+  assert.equal(await js("return getComputedStyle(document.querySelector('#actions button:last-child')).backgroundColor"),'rgb(32, 95, 195)');
+  assert.equal(await js("return getComputedStyle(document.querySelector('#code')).color===getComputedStyle(document.querySelector('.approval')).color"),true);
+  assert.ok(await js("const b=document.querySelector('.approval'),h=document.querySelector('.approval-hint'),r=document.querySelector('#actions button');return innerHeight<300 && b.scrollHeight<=b.clientHeight+1 && h.getBoundingClientRect().right<=r.getBoundingClientRect().left && document.activeElement===r"));
   assert.equal((await b('app_connect')).state,'BUSY');
   await assert.rejects(a('desk_summary',{deskId:'not-assigned'}),/approval required/i);
   await back('#actions button:last-child');
   assert.equal((await a('desk_connection_info')).connected,true);
   assert.deepEqual((await a('desk_connections')).desks,[]);
+  assert.equal(await assignedBadge(),false);
   await chooseNative(js,'#desktop-ai',1);assert.equal((await a('desk_connections')).desks.length,1);
+  assert.equal(await assignedBadge(),true);assert.deepEqual(await badgeColors(),connectedColors);
+  const caption='Test ['+first.code+']';
+  assert.deepEqual(await js("const b=document.querySelector('#desktop-ai');return [b.title,b.textContent];"),[caption,caption]);
   const second=await b('app_connect',{name:'Test'});assert.notEqual(second.code,first.code);
   await modal();await back('#actions button:last-child');
   assert.deepEqual((await b('desk_connections')).desks,[]);
@@ -205,6 +219,7 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   assert.equal((await b('desk_summary',target)).count,0);
   // Create tabs via the approved connection, never by overwriting the human's tab.
   await b('desk_ui_set',{...target,theme:'dark'});
+  assert.deepEqual(await badgeColors(),connectedColors);
   const blank=await a('desk_open');
   await assert.rejects(b('desk_ui_set',{...target,theme:'light'}),/not active/i);
   assert.deepEqual(await a('desk_ui_get',{deskId:blank.deskId}),{theme:'dark',effectiveTheme:'dark'});
@@ -269,7 +284,12 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   await chooseNative(js,'#desktop-ai',0);
   await assert.rejects(a('desk_summary',{deskId:opened.deskId}),/not assigned/);
   assert.deepEqual((await a('desk_connections')).desks.map((d:{deskId:string})=>d.deskId),[blank.deskId]);
-  await modal(4);await click('.row button');await back('dialog button:first-child');
+  assert.equal(await assignedBadge(),false);
+  await modal(4);
+  assert.equal(await js("return document.querySelectorAll('.agent-box').length"),2);
+  assert.deepEqual(await js("return [...document.querySelectorAll('.agent-box strong')].map(b=>b.textContent)"),[caption,'Test ['+second.code+']']);
+  assert.ok(await js("return [...document.querySelectorAll('.agent-box')].every(b=>b.querySelector('li').getBoundingClientRect().left>b.querySelector('.assigned-title').getBoundingClientRect().left)"));
+  await click('.row button');await back('dialog button:first-child');
   assert.equal((await a('desk_connection_info')).connected,false);
   assert.equal((await b('desk_connection_info')).connected,true);
   assert.equal((await b('desk_summary',target)).count,0);
@@ -280,7 +300,7 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   const extra=await b('desk_open');
   await modal(4);
   await clients.pop()!.close();
-  await until(()=>js("return !document.querySelector('.row')"));
+  await until(()=>js("return !document.querySelector('.agent-box')"));
   await back('#actions button');
   const c=await agent();
   assert.equal((await c('desk_connection_info')).state,'disconnected');
@@ -292,7 +312,7 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   const body=await js('return document.body.innerText');
   assert.ok(body.includes(second.code)&&body.includes(declined.code));
   assert.ok(body.includes(target.deskId)&&!body.includes(extra.deskId));
-  await back('#actions button.primary');
+  await back('#actions button:first-of-type');
   assert.equal((await c('desk_connection_info')).state,'disconnected');
   const restored=await c('app_connect',retry);
   assert.equal(new Set([first.code,second.code,declined.code,restored.code]).size,4);
@@ -300,6 +320,32 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   assert.deepEqual((await c('desk_connections')).desks.map((d:{deskId:string})=>d.deskId),[target.deskId]);
   assert.equal((await a('app_connect',retry)).state,'disconnected');
   await assert.rejects(c('desk_summary',{deskId:extra.deskId}),/not assigned/);
+  // Test file opens through the real MCP transport, including retained ownership.
+  const openCopy=async(name:string)=>{
+    const copy=join(home,name+'.tabletop');
+    await writeFile(copy,await readFile(path));
+    const result=await c('desk_open',{path:copy});
+    assert.equal((await c('desk_summary',{deskId:result.deskId})).count,2);
+    assert.equal(await foreground(),'desk-tab-'+result.sessionId);
+    return result;
+  };
+  await click('#desk-tab-new');
+  const unassigned=await foreground();
+  await assert.rejects(c('desk_open',{path:invalid}));
+  assert.equal(await foreground(),unassigned);
+  assert.equal('desk-tab-'+(await openCopy('unassigned')).sessionId,unassigned);
+  const own=await c('desk_open');
+  assert.equal((await openCopy('own')).deskId,own.deskId);
+  const other=await agent();
+  await other('app_connect',{name:'Other'});
+  await modal();await back('#actions button:last-child');
+  const reserved=await other('desk_open');
+  assert.notEqual((await openCopy('protected')).deskId,reserved.deskId);
+  assert.equal((await other('desk_summary',{deskId:reserved.deskId})).revision,0);
+  await click('#desk-tab-'+reserved.sessionId);
+  await clients.pop()!.close();
+  await until(async()=>!(await assignedBadge()));
+  assert.notEqual((await openCopy('suspended')).deskId,reserved.deskId);
  }finally{
   for(const c of clients)await c.close();
   if(session){await wd('/window',{handle:main}).catch(()=>{});await js("return window.__TAURI__.core.invoke('desktop_close')").catch(()=>{});await wd('',undefined,'DELETE').catch(()=>{});}

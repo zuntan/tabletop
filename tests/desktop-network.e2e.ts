@@ -72,7 +72,7 @@ test('two running apps keep separate listeners and an offline launch can recover
       await input(third,'#temporary-port',other);await third.click('#start-listener');
       await until(async()=>await value(third,'#active-endpoint')==='tcp://127.0.0.1:'+other);
       await closeModal(third,'#actions button:not(.primary):not(#reset)');
-      assert.equal(await third.js("return document.querySelector('#desktop-port').textContent"),String(other));
+      assert.equal(await third.js("return document.querySelector('#desktop-port').textContent"),'Port:'+other);
       assert.equal(await endpoint(first),original);
       assert.match(await readFile(path,'utf8'),new RegExp('port = '+port));
     }finally{await third.stop();}

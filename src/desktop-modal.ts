@@ -255,29 +255,44 @@ else if(data.kind==='conflict')conflictDialog(data.conflict!);
 else if(data.kind==='about')about();
 else if(data.kind==='approval'){
  body.className='approval';
- node('strong',body,data.name||tr('接続要求','Connection request'));
- node('div',body,data.code).id='code';
- node('code',body,[data.ip,data.tls?'TLS':'TCP',data.lan?'LAN':''].filter(Boolean).join(' · '));
- if(data.lan)node('p',body,tr('LANからの要求です。相手とコードを確認してください。','LAN connection request. Check the peer and the code.'));
+ const details=node('dl',body);
+ node('dt',details,tr('AI名','AI name'));
+ node('strong',node('dd',details),data.name||tr('名称未設定','Unnamed'));
+ node('dt',details,tr('接続コード','Connection code'));
+ node('dd',details,data.code).id='code';
+ node('dt',details,tr('接続元','Source'));
+ node('code',node('dd',details),[data.ip,data.tls?'TLS':'TCP',data.lan?'LAN':''].filter(Boolean).join(' · '));
+ if(data.lan)node('p',body,tr('LANからの要求です。接続元を確認してください。','Check the source of this LAN request.'));
  if(data.previousCode){
-   node('p',body,tr('再接続の申請です。以前のコード','Reconnection requested. Previous code')+' '+data.previousCode);
-   node('p',body,tr('許可すると引き継ぐ机','Desks restored on approval')+' — '+(data.restoreDesks?.join(' / ')||tr('なし','None')));
+   node('dt',details,tr('以前のコード','Previous code'));
+   node('dd',details,data.previousCode);
+   node('dt',details,tr('引き継ぐ机','Desks to restore'));
+   node('dd',details,data.restoreDesks?.join(' / ')||tr('なし','None'));
  }
- node('p',body,tr('AIが伝えた確認コードと一致しますか？ 心当たりのない要求は拒否してください。','Does this match the code from your AI? Reject unexpected requests.'));
- button(footer,tr('拒否','Reject'),()=>finish(),true).focus();
- button(footer,tr('許可','Allow'),()=>finish({allow:true}));
+ node('div',footer,tr('AIが伝えたコードと照合してください。','Compare with the code from your AI.')).className='approval-hint';
+ button(footer,tr('拒否','Reject'),()=>finish()).focus();
+ button(footer,tr('許可','Allow'),()=>finish({allow:true}),true);
 }else{
  const peers=data.agents??[];
  const rows=new Map<string,()=>void>();
  const empty=()=>node('p',body,tr('接続中のAIはありません。','No connected agents.'));
  if(!peers.length)empty();
  for(const peer of peers){
-  const row=node('div',body);row.className='row';node('strong',row,peer.name+'  '+peer.code);node('code',row,peer.ip+' · '+(peer.tls?'TLS':'TCP'));
+  const box=node('article',body);box.className='agent-box';
+  const row=node('div',box);row.className='row';
+  const identity=node('strong',row);
+  node('bdi',identity,peer.name||tr('名称未設定','Unnamed'));
+  identity.append(' ');
+  node('code',identity,'['+peer.code+']');
+  node('code',row,peer.ip+' · '+(peer.tls?'TLS':'TCP'));
   button(row,tr('切断','Disconnect'),async()=>{
    if(await ask(tr('このAIとの接続を切断しますか？','Disconnect this agent?')+' '+peer.code))await finish({disconnect:peer.code});
   });
-  const detail=node('p',body,peer.desks.join(' / ')||tr('担当なし','No assigned desks'));
-  rows.set(peer.code,()=>{row.remove();detail.remove();});
+  node('div',box,tr('割り当て先','Assigned desks')).className='assigned-title';
+  const list=node('ul',box);
+  for(const desk of peer.desks)node('li',list,desk);
+  if(!peer.desks.length)node('li',list,tr('なし','None')).className='unassigned';
+  rows.set(peer.code,()=>box.remove());
  }
  await native().event.listen<string>('agent-gone',({payload})=>{
    rows.get(payload)?.();

@@ -5,9 +5,10 @@ import {tr,type Item} from './desktop-menu';
 import type {Request} from './model';
 import type {DeskSessions} from './desk-sessions';
 import {t} from './i18n';
+import {createIcon} from './icons';
 
 export type Agent={code:string;name:string;ip:string;lan:boolean;tls:boolean;previousCode?:string;restoreDesks?:string[]};
-const caption=(agent:Agent)=>[agent.name,agent.code].filter(Boolean).join('  ');
+const caption=(agent:Agent)=>[agent.name,'['+agent.code+']'].filter(Boolean).join(' ');
 // The native Command enum limits this channel to desk operations.
 type DeskCommand = Extract<Request,{method:
   'summary'|'list'|'get'|'state'|'settings'|'changes'|'selection'|'context'|
@@ -18,6 +19,8 @@ type ThemeCommand = {method:'ui_get'} | {method:'ui_set';theme:Visual['theme']};
 type Assignment = {lan:boolean;code:string;generation:string;request:(DeskCommand|FileCommand|ThemeCommand) & {deskId?:string}};
 export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,open:()=>void,canAssign:()=>boolean,hooks:FileHooks & {refreshPanels():void},report:(e:unknown)=>void){
  const api=native();
+ const label=document.createElement('span'),badgeCode=document.createElement('span');
+ button.replaceChildren(label,badgeCode,createIcon('chevron-down',12));
  let pending=0;
  const agents=new Map<string,Agent>();
  const owners=new Map<string,string>();
@@ -29,8 +32,16 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
  function refresh(){
    const code=owners.get(current());
    const agent=code?agents.get(code):undefined;
+   button.classList.toggle('connected',!!agent);
    button.title=agent?caption(agent):t('desktop:aiDisconnected');
-   button.textContent=button.title+'  ﹀';
+   label.textContent=agent?agent.name:button.title;
+   badgeCode.textContent=agent?(agent.name?' ':'')+'['+agent.code+']':'';
+ }
+ function canReuseTab(code?:string){
+   const id=current(),owner=owners.get(id),desk=sessions.active.desk;
+   if(suspended.has(id)||(owner&&owner!==code)||desk.revision!==0||desk.filePath)return false;
+   const {name,count}=desk.summary();
+   return !name&&count===0;
  }
  function list(){return [...agents.values()].map(a=>({...a,desks:desks().filter(d=>owners.get(d.id)===a.code).map(d=>d.name+'  ['+d.deskId+']')}));}
  function items():Item[]{
@@ -113,9 +124,9 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
           };
           fileBusy=true;
           try{
-            response={result:await runFileCommand(operation,sessions,hooks,check,lan,id)};
+            response={result:await runFileCommand(operation,sessions,hooks,check,lan,id,()=>canReuseTab(code))};
             if((opening||operation.method==='load')&&agents.has(code)){
-              if(!opening)owners.delete(generation);
+              if(target.desk.documentGeneration!==documentGeneration)owners.delete(documentGeneration);
               owners.set(current(),code);
               refresh();
             }
@@ -132,5 +143,5 @@ export function desktopAgents(sessions:DeskSessions,button:HTMLButtonElement,ope
      void run(payload.id).catch(report).finally(()=>{pending--;});
    });
  }
- return {refresh,items,list,start,working:()=>pending>0};
+ return {refresh,items,list,start,canReuseTab,working:()=>pending>0};
 }
