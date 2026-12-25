@@ -2,7 +2,7 @@
 
 2026-12-25。基準は `feature/v0.6.0` の `c273c2d`。実験ブランチは `experiment/viewport-performance`。
 
-**提案**　画面外のカードをDOMから外さずに改善できた。共通処理の①②と、Linuxアプリに限定した③④を採用候補とする。Wireloomが密集した場所のズームには引き続き引っかかりがある。これ以上描画構造を変える判断は、WebKitGTKの更新後に同じ机で再計測してからでよい。
+**v0.6.0に統合済み**　画面外のカードをDOMに残したまま、共通処理の①②とLinuxアプリ版の③④を取り入れた。④の画像表示処理は、その後[ブラウザ版でも採用した](browser-bitmap-memory.md)。Wireloomが密集した場所では、ズーム時にまだ引っかかりがある。WebKitGTKの更新後に同じ机で再計測する。
 
 ## 本文が並ぶ位置での比較
 
@@ -51,14 +51,13 @@ Linuxアプリでは平行移動が約2.6倍、ズームが約4.1倍になった
 ## 再計測する手順
 
 - Ubuntu 24.04.5 LTS、Wayland、WebKitGTK 2.52.6（`2.52.6-0ubuntu0.24.04.2`）、Chrome 159.0.8154.58、DPR 1。アプリはTauriのデバッグビルド、ブラウザは画面を表示したChromeを使用。どちらもViteのビルド成果物を使った。
-- 計測用の机は保存済みのv0.6.0開発机のコピー。テキスト221、画像16、SVG 6、Wireloom 12の計255個。SHA-256 は `31cb0dd320743520a4ef4ee1d6b22a2c533e31b3a1ea33dac204d53808750601`。作業中の机を含めて計測用ファイル自体はコミットしていない。
+- 計測用の机は `e06b03c` に保存したv0.6.0開発机のコピー。テキスト221、画像16、SVG 6、Wireloom 12の計255個。SHA-256 は `31cb0dd320743520a4ef4ee1d6b22a2c533e31b3a1ea33dac204d53808750601`。
 - [計測スクリプト](../scripts/benchmark-viewport.mjs)は基準版と同じ描画処理の `1e4a293` から使える。既存のテスト環境に加え、アプリ計測にはWebKitWebDriverと画面表示が必要。作業中のプロファイルとは分けて新規起動し、一時コピーを読み込む。
 - 比較する各版で同じファイルを指定する。現在の内容を保存し直すとファイルのハッシュが変わるので、最初に同じ場所に固定する。環境に合わせてウィンドウサイズが変わる場合は、出力に記録したキャンバスの幅・高さ・DPRをそろえて比較する。
 
 ```bash
-mkdir -p tmp/viewport-bench
-fixture="$PWD/tmp/viewport-bench/fixture.tabletop"
-if [ ! -e "$fixture" ]; then cp docs_devel/v0.6.0.tabletop "$fixture"; fi
+fixture="$(mktemp -d)/fixture.tabletop"
+git show e06b03c:docs_devel/v0.6.0.tabletop > "$fixture"
 sha256sum "$fixture"
 npm run build:desktop
 cargo build --locked --manifest-path src-tauri/Cargo.toml

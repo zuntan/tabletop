@@ -2,7 +2,9 @@
 
 2026-12-25。基準は `experiment/viewport-performance` の `e06b03c`。試作ブランチは `experiment/browser-blob-urls`。
 
-**結論**　Linuxアプリ版の画像表示処理を、MCPあり・なしの両ブラウザ版でも共用できた。同じ画像を複数のカードに使うとメモリが減った。開発机ではほぼ同じだった。削除から時間を置いてUndoを繰り返すと消費量が増えたため、ブラウザ版への一律採用は保留を推奨する。過去のタブのクラッシュ原因は特定していない。
+**v0.6.0で正式採用**　ブラウザ版のMCPあり・なし両方で、Linuxアプリ版と画像表示処理を共用する。`ace241e` を `feature/v0.6.0` に統合した。
+
+同じPNGを48枚表示したとき、Chromeのメモリ使用量は中央値で約38 MiB減った。開発机ではほぼ変わらなかった。削除から2秒後にUndoする操作を繰り返した追加測定では、全削除後も従来より約100 MiB多く残った。過去のタブのクラッシュ原因は未特定で、再発防止の効果は確認していない。
 
 ## 表示と保存
 
@@ -59,11 +61,14 @@ Ubuntu 24.04.5 LTS、Chrome 159.0.8154.58、ヘッドレス、1400 × 1000。各
 
 ## 再計測
 
-開発机のSHA-256は `31cb0dd320743520a4ef4ee1d6b22a2c533e31b3a1ea33dac204d53808750601`。比較する各版のルートでビルドし、同じ[計測スクリプト](../scripts/benchmark-browser-bitmaps.mjs)と机のコピーを使う。スクリプトは1回につき1条件を計測する。テスト用Chrome以外の起動や終了は測定中に避ける。
+計測時の開発机は255個のオブジェクトを含む。Gitから当時の版を取り出し、SHA-256が `31cb0dd320743520a4ef4ee1d6b22a2c533e31b3a1ea33dac204d53808750601` と一致することを確認する。比較する各版のルートでビルドし、同じ[計測スクリプト](../scripts/benchmark-browser-bitmaps.mjs)と机のコピーを使う。スクリプトは1回につき1条件を計測する。テスト用Chrome以外の起動や終了は測定中に避ける。
 
 ```bash
+fixture="$(mktemp -d)/fixture.tabletop"
+git show e06b03c:docs_devel/v0.6.0.tabletop > "$fixture"
+sha256sum "$fixture"
 npm run build
-node --import tsx scripts/benchmark-browser-bitmaps.mjs desk docs_devel/v0.6.0.tabletop
+node --import tsx scripts/benchmark-browser-bitmaps.mjs desk "$fixture"
 node --import tsx scripts/benchmark-browser-bitmaps.mjs distinct
 node --import tsx scripts/benchmark-browser-bitmaps.mjs repeated
 node --import tsx scripts/benchmark-browser-bitmaps.mjs cycle
