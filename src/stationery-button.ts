@@ -1,4 +1,7 @@
-/** Compact palette triggers; the accessible name remains available as a tooltip. */
+import {uiText} from './i18n/dom';
+import {desktopMode} from './runtime-mode';
+
+/** The browser shows a short caption as well as the action's full accessible name. */
 export function stationeryButton(button: HTMLButtonElement, kind: 'stamp' | 'reaction' | 'prop' | 'sticker', label: string) {
   const artwork = {
     sticker: '<circle cx="12" cy="12" r="8" fill="currentColor" stroke="none"/>',
@@ -12,5 +15,10 @@ export function stationeryButton(button: HTMLButtonElement, kind: 'stamp' | 'rea
   svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML = artwork[kind];
   button.replaceChildren(svg); button.classList.add('stationery-button');
+  if(!desktopMode){
+    const keys={stamp:'badges:stamp',sticker:'badges:sticker',reaction:'toolbar:compact.reaction',prop:'tools:objects.prop'} as const;
+    const caption=uiText(document.createElement('small'),keys[kind]);
+    caption.className='tool-caption';button.append(caption);
+  }
   button.title = label; button.setAttribute('aria-label', label);
 }

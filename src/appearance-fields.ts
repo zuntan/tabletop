@@ -1,0 +1,140 @@
+import {addNumberPresets,addPresetPalette} from './number-presets';
+import {plainDeskColors,wallpaperChoice,wallpaperPatch} from './desk-appearance';
+import type { Desk } from './model';
+import type { Settings } from './settings';
+import { deskFontsSchema, fontFamilies, type DeskFonts } from './desk-fonts';
+import { frameColors } from './frame-colors';
+import {t} from './i18n';
+
+const plainLabelKeys = {"plain-ivory": "menu:plainIvory", "plain-blue": "menu:plainBlue", "plain-green": "menu:plainGreen", "plain-pink": "menu:plainPink", "plain-purple": "menu:plainPurple"} as const;
+
+export function renderDeskAppearance(panel:HTMLElement,desk:Pick<Desk,'settingsSnapshot'>,
+ change:(patch:Partial<Settings['background']>)=>void,preview:(patch?:Partial<Settings['background']>)=>void,
+ changeGrid?:(patch:Partial<Settings['grid']>)=>void,changeFonts?:(patch:Partial<DeskFonts>)=>void,
+ options?:{defaults?:boolean; fontNote?:string}){
+    let group="look";
+    const label = (text: string, control: HTMLElement) => {
+      const node = document.createElement('label'); node.className = 'desk-menu-field'; node.dataset.group=group;
+      const caption = document.createElement('span'); caption.textContent = text; node.append(caption, control); panel.append(node);return node;
+    };
+    const wallpaper = document.createElement('select'); wallpaper.setAttribute('aria-label', t('menu:wallpaper'));
+    for (const [value, text] of [['none', t('menu:plain')], ...plainDeskColors.map(p=>[p.value,t(plainLabelKeys[p.value])]), ['wood-1', t('menu:woodOne')], ['wood-2', t('menu:woodTwo')], ['wood', t('menu:floor')], ['cutting-mat', t('menu:cuttingMat')], ['pink-notebook', t('menu:pinkNotebook')], ['charcoal', t('menu:charcoal')]]) {
+      const option = document.createElement('option'); option.value = value; option.textContent = text; wallpaper.append(option);
+    }
+    wallpaper.onchange = () => change(wallpaperPatch(wallpaper.value));
+    label(t('menu:wallpaper'), wallpaper);
+    const titleColor=document.createElement('input');titleColor.type='color';titleColor.setAttribute('aria-label',t('menu:titleColor'));
+    titleColor.onchange=()=>change({titleBackground:titleColor.value});
+    const resetTitle=document.createElement('button');resetTitle.type='button';resetTitle.textContent=t('menu:reset');resetTitle.setAttribute('aria-label',t('menu:resetTitleColor'));
+    resetTitle.onclick=()=>change({titleBackground:null});
+    const titleRow=document.createElement('div');titleRow.className='desk-menu-colors';titleRow.append(titleColor,resetTitle);label(t('menu:titleColor'),titleRow).classList.add('desk-menu-inline-field');
+
+    const opacity = document.createElement('input'); opacity.type = 'range'; opacity.min = '0'; opacity.max = '100'; opacity.step = '1'; opacity.setAttribute('aria-label', t('menu:opacity'));
+    const output = document.createElement('output'); output.htmlFor = opacity.id = 'wallpaper-opacity';
+    const range = document.createElement('div'); range.className = 'desk-menu-range'; range.append(opacity, output);
+    opacity.oninput = () => { output.value = opacity.value + '%'; preview({ opacity: Number(opacity.value) / 100 }); };
+    opacity.onchange = () => change({ opacity: Number(opacity.value) / 100 });
+    label(t('menu:opacity'), range).classList.add('desk-menu-inline-field');
+    const brightness = document.createElement('input'); brightness.type = 'range'; brightness.min = '0'; brightness.max = '100'; brightness.step = '1'; brightness.dir = 'rtl'; brightness.setAttribute('aria-label', t('menu:brightness'));
+    const brightnessOutput = document.createElement('output'); brightnessOutput.htmlFor = brightness.id = 'wallpaper-underlay-brightness';
+    const brightnessRow = document.createElement('div'); brightnessRow.className = 'desk-menu-range';
+    const white = document.createElement('span'); white.textContent = t('menu:white');
+    const black = document.createElement('span'); black.textContent = t('menu:black');
+    brightnessRow.append(white, brightness, black, brightnessOutput);
+    brightness.oninput = () => { brightnessOutput.value = brightness.value + '%'; preview({ underlayBrightness: Number(brightness.value) / 100 }); };
+    brightness.onchange = () => change({ underlayBrightness: Number(brightness.value) / 100 });
+    label(t('menu:brightness'), brightnessRow).classList.add('desk-menu-inline-field');
+    const note = document.createElement('p'); note.className = 'desk-menu-note'; note.textContent = t('menu:opacityNote'); note.dataset.group="look";panel.append(note);
+    const colors: { key: 'selectionColor' | 'pointingColor'; input: HTMLInputElement; auto: HTMLInputElement }[] = [];
+    for (const [key, title] of [['selectionColor', t('menu:selectionFrame')], ['pointingColor', t('menu:pointingFrame')]] as const) {
+      const row = document.createElement('div'); row.className = 'desk-menu-colors';
+      const input = document.createElement('input'); input.type = 'color'; input.setAttribute('aria-label', t('menu:frameColor', { name: title }));
+      input.onchange = () => change({ [key]: input.value });
+      const auto = document.createElement('input'); auto.type = 'checkbox'; auto.setAttribute('aria-label', t('menu:frameAuto', { name: title }));
+      auto.onchange = () => change({ [key]: auto.checked ? null : input.value });
+      const autoLabel = document.createElement('label'); autoLabel.append(auto, t('menu:matchWallpaper'));
+      row.append(input, autoLabel); label(title, row).classList.add('desk-menu-frame-color'); colors.push({ key, input, auto });
+    }
+    group="grid";
+    const axes=document.createElement('input');axes.type='checkbox';axes.setAttribute('aria-label',t('menu:showAxes'));
+    axes.onchange=()=>change({originAxes:axes.checked});
+    const axesLabel=document.createElement('label');axesLabel.append(axes,t('menu:show'));
+    const axesColor=document.createElement('input');axesColor.type='color';axesColor.setAttribute('aria-label',t('menu:axesColor'));
+    axesColor.onchange=()=>change({originAxesColor:axesColor.value});
+    const axesRow=document.createElement('div');axesRow.className='desk-menu-colors';axesRow.append(axesLabel,axesColor);label(t('menu:axes'),axesRow).classList.add('desk-menu-inline-field');
+    const gridVisible=document.createElement('input');gridVisible.type='checkbox';gridVisible.setAttribute('aria-label',t('menu:showGrid'));
+    gridVisible.onchange=()=>change({showGrid:gridVisible.checked});
+    const gridLabel=document.createElement('label');gridLabel.append(gridVisible,t('menu:show'));
+    const gridColor=document.createElement('input');gridColor.type='color';gridColor.setAttribute('aria-label',t('menu:gridColor'));gridColor.onchange=()=>change({gridColor:gridColor.value});
+    const gridStyle=document.createElement('select');gridStyle.setAttribute('aria-label',t('menu:gridStyle'));for(const [value,title]of [['dots',t('menu:dots')],['lines',t('menu:lines')],['both',t('menu:dotsLines')]]){const option=document.createElement('option');option.value=value;option.textContent=title;gridStyle.append(option);}gridStyle.onchange=()=>change({gridStyle:gridStyle.value as 'dots'|'lines'|'both'});
+    const gridControls=document.createElement('div');gridControls.className='desk-menu-colors desk-menu-grid-controls';gridControls.append(gridLabel,gridColor,gridStyle);
+    label(t('menu:grid'),gridControls).classList.add('desk-menu-grid-field');
+    const interval=document.createElement('input');interval.type='number';interval.id='grid-interval';interval.min='1';interval.max='100000';interval.step='any';interval.required=true;interval.setAttribute('aria-label',t('menu:gridInterval'));interval.disabled=!changeGrid;
+    interval.title=t('menu:gridInterval');label(t('menu:gridInterval'),interval).classList.add('desk-menu-inline-field','desk-menu-grid-interval');
+    const intervalPicker=addNumberPresets(interval,[24,48,72,96,120,144,168,192,216,240],t('menu:gridInterval'));panel.append(intervalPicker.popup);
+    interval.onchange=()=>{if(!interval.checkValidity()){interval.reportValidity();sync();return;}changeGrid?.({interval:Number(interval.value)});};
+    const divisions=document.createElement('select');divisions.hidden=true;divisions.setAttribute('aria-label',t('menu:snapInterval'));divisions.disabled=!changeGrid;
+    for(const value of [1,2,3,4]){const option=document.createElement('option');option.value=String(value);option.textContent=`${value}:1`;divisions.append(option);}
+    label(t('menu:snapInterval'),divisions).classList.add('desk-menu-inline-field');
+    const divisionPicker=addPresetPalette(divisions,['1','2','3','4'],t('menu:snapInterval'));divisionPicker.wrapper.classList.add('line-style-picker');panel.append(divisionPicker.popup);
+    for(const button of divisionPicker.choices.querySelectorAll<HTMLButtonElement>('button'))button.textContent=button.dataset.value+':1';
+    divisions.onchange=()=>changeGrid?.({snapDivisions:Number(divisions.value)});
+    group="fonts";
+    const bodyFont = document.createElement('select'); bodyFont.id = 'card-body-font';
+    bodyFont.setAttribute('aria-label', t('menu:cardFont'));
+    for (const [value, key] of [['sans', 'fontSans'], ['serif', 'fontSerif'], ['monospace', 'fontMono']] as const) {
+      const option = document.createElement('option'); option.value = value; option.textContent = t(`menu:${key}`); bodyFont.append(option);
+    }
+    bodyFont.disabled = !changeFonts;
+    bodyFont.onchange = () => changeFonts?.({ body: bodyFont.value as DeskFonts['body'] });
+    label(t('menu:cardFont'), bodyFont);
+    const fontInputs = new Map<'sans' | 'serif' | 'monospace', HTMLInputElement>();
+    for (const [key, title] of [['sans', 'fontSansCandidates'], ['serif', 'fontSerifCandidates'], ['monospace', 'fontMonoCandidates']] as const) {
+      const input = document.createElement('input'); input.type = 'text'; input.id = `card-font-${key}`;
+      input.className = 'desk-font-candidates'; input.maxLength = 1000; input.disabled = !changeFonts;
+      input.setAttribute('aria-label', t(`menu:${title}`));
+      input.oninput = () => input.setCustomValidity('');
+      input.onchange = () => {
+        const parsed = deskFontsSchema.safeParse({ ...desk.settingsSnapshot().fonts, [key]: input.value });
+        const generic = key === 'sans' ? 'sans-serif' : key;
+        if (!parsed.success || !CSS.supports('font-family', input.value.trim() ? `${input.value}, ${generic}` : generic)) {
+          input.setCustomValidity(t('menu:invalidFontCandidates')); input.reportValidity(); return;
+        }
+        changeFonts?.({ [key]: parsed.data[key] });
+      };
+      label(t(`menu:${title}`), input); fontInputs.set(key, input);
+    }
+    const fontNote = document.createElement('p'); fontNote.className = 'desk-menu-note'; fontNote.textContent = options?.fontNote??t('menu:fontNote'); fontNote.dataset.group="fonts";panel.append(fontNote);
+    const fontSample = document.createElement('div'); fontSample.id = 'card-font-sample'; fontSample.className = 'markdown-text';
+    const sampleText = document.createElement('p'); sampleText.textContent = t('menu:fontSample');
+    const sampleCode = document.createElement('code'); sampleCode.textContent = 'const value = 123;';
+    fontSample.append(sampleText, sampleCode); fontSample.dataset.group="fonts";panel.append(fontSample);
+    const initialFocus=document.createElement('output');initialFocus.id='initial-focus-id';
+    group="look";
+    if(!options?.defaults)label(t('menu:initialFocus'),initialFocus).classList.add('desk-menu-inline-field');
+    const sync = () => {
+      const settings=desk.settingsSnapshot(),bg = settings.background, resolved = frameColors(bg);
+      const fonts = settings.fonts ?? deskFontsSchema.parse({});
+      bodyFont.value = fonts.body;
+      for (const [key, input] of fontInputs) if (document.activeElement !== input) input.value = fonts[key];
+      const families = fontFamilies(fonts);
+      fontSample.style.setProperty('--card-font-family', families.body);
+      fontSample.style.setProperty('--card-code-font-family', families.code);
+      initialFocus.textContent=settings.initialFocusId??t('menu:notSet');
+      divisions.value=String(settings.grid.snapDivisions??1);divisionPicker.menu.textContent=divisions.value+':1';
+      gridColor.value=bg.gridColor??'#cbd5e1';gridStyle.value=bg.gridStyle??'dots';
+      gridVisible.checked=bg.showGrid??bg.wallpaper==='none';interval.value=String(settings.grid.interval);
+      axes.checked=bg.originAxes??false;axesColor.value=bg.originAxesColor??'#94a3b8';
+      brightness.value = String(Math.round(bg.underlayBrightness * 100)); brightnessOutput.value = brightness.value + '%';
+      titleColor.value=bg.titleBackground??'#0f172a';resetTitle.disabled=!bg.titleBackground;
+      wallpaper.value = wallpaperChoice(bg); opacity.value = String(Math.round(bg.opacity * 100)); output.value = opacity.value + '%';
+      for (const { key, input, auto } of colors) {
+        const color = key === 'selectionColor' ? resolved.selection : resolved.pointing;
+        input.value = /^#[0-9a-f]{6}$/i.test(color) ? color : '#808080';
+        auto.checked = bg[key] === null;
+      }
+    };
+    sync();
+    const saved = document.createElement('p'); saved.className = 'desk-menu-note'; saved.textContent = t('menu:savedNote'); saved.dataset.group="look";if(!options?.defaults)panel.append(saved);
+    return {sync,dispose(){intervalPicker.dispose();divisionPicker.dispose();}};
+}

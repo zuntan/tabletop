@@ -6,7 +6,7 @@ test('world-zero guides have fixed screen width, avoid empty text, stay below pa
  const{page,call,close,errors}=await openTestDesk('origin-guides');
  try{
   assert.equal(await page.locator('#origin-guides').getAttribute('display'),'none');
-  await page.locator('#desk-menu').click();await page.getByRole('button',{name:'机の見た目…'}).click();
+  await page.locator('#desk-menu').click();await page.getByRole('button',{name:'机の設定…'}).click();await page.locator('#settings-tab-grid').click();
   await page.getByRole('checkbox',{name:'原点の縦横線を表示',exact:true}).check();
   const color=page.getByLabel('原点軸の色',{exact:true});await color.evaluate((node:HTMLInputElement)=>{node.value='#ad3456';node.dispatchEvent(new Event('change',{bubbles:true}));});await page.keyboard.press('Escape');
   assert.equal(await page.locator('#origin-guides path').getAttribute('stroke'),'#ad3456');

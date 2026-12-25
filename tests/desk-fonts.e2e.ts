@@ -11,7 +11,7 @@ test('desk font UI applies to existing and new cards, code, preview, persistence
   try {
     await call('desk_execute', { operations: [{ kind: 'add', object: { id: 'memo', type: 'text', x: 100, y: 100, width: 700, height: 500, text: '# 書体の見本\n\n本文 English\n\n`const value = 123;`' } }] });
     await page.locator('#desk-menu').click();
-    await page.getByRole('button', { name: '机の見た目…' }).click();
+    await page.getByRole('button', { name: '机の設定…' }).click();await page.locator('#settings-tab-fonts').click();
     await page.locator('#card-body-font').selectOption('serif');
     await page.locator('#card-font-serif').fill('Georgia, "Noto Serif JP"');
     await page.locator('#card-font-serif').press('Tab');

@@ -7,8 +7,8 @@ test('toolbar captions stay visible and flexible groups keep editing actions tog
   try {
     await page.setViewportSize({ width: 1920, height: 1080 });
     const tools = page.locator('nav .tool-button'); assert.ok(await tools.count() >= 16);
-    assert.deepEqual(await page.locator('.toolbar-parts > button').evaluateAll(elements => elements.map(element => element.getAttribute('data-add') || element.id)),
-      ['selection-mode','clear-ai-pointing','rect','arrow','numbering','pin-series-menu','wayfinder-create','text','clip-create','file-create','ruler-create','image','image-trim','cutout-create','doodle-create','mermaid','wireloom','qrcode','web','link']);
+    assert.deepEqual(await page.locator('.toolbar-parts > button, .toolbar-parts > .pin-series-tools > button, .toolbar-parts > .desktop-link-group > button').evaluateAll(elements => elements.map(element => element.getAttribute('data-add') || element.id)),
+      ['selection-mode','clear-ai-pointing','rect','arrow','numbering','pin-series-menu','wayfinder-create','text','clip-create','file-create','ruler-create','image','image-trim','cutout-create','doodle-create','mermaid','wireloom','qrcode','web','link','desk-link-options']);
     for (const button of await tools.all()) {
       assert.equal(await button.locator('.tool-caption').isVisible(), true);
       assert.ok((await button.locator('.tool-caption').innerText()).length > 0);
@@ -16,6 +16,26 @@ test('toolbar captions stay visible and flexible groups keep editing actions tog
     }
     assert.equal(await page.locator('[data-add="rect"] .tool-caption').innerText(), '図形');
     assert.equal(await page.locator('[data-add="web"] .tool-caption').innerText(), 'Web資料');
+    assert.deepEqual(await page.locator('nav .stationery-button > .tool-caption').allTextContents(),['ハンコ','シール','ﾘｱｸｼｮﾝ','小物']);
+    for (const attr of ['title', 'aria-label']) {
+      assert.equal(await page.locator('#reaction-more').getAttribute(attr), 'リアクション一覧');
+    }
+    for (const group of ['.line-input-tools','.pin-series-tools','.desktop-link-group','#stamp-controls','#sticker-toolbar']){
+      const pair=await page.locator('nav '+group+' > button').evaluateAll(buttons=>buttons.map(button=>{
+        const style=getComputedStyle(button),box=button.getBoundingClientRect();
+        return {left:box.left,right:box.right,height:box.height,start:style.borderTopLeftRadius,end:style.borderTopRightRadius};
+      }));
+      assert.equal(pair.length,2,group);
+      assert.equal(pair[0].right,pair[1].left,group);
+      assert.equal(pair[0].height,pair[1].height,group);
+      assert.equal(pair[0].end,'0px',group);
+      assert.equal(pair[1].start,'0px',group);
+      assert.notEqual(pair[0].start,'0px',group);
+      assert.notEqual(pair[1].end,'0px',group);
+    }
+    for (const input of ['#default-width','#default-opacity','.format-current']){
+      assert.equal(await page.locator(input).evaluate(el=>getComputedStyle(el.closest('label,.format-control')!).flexDirection),'row');
+    }
     assert.equal(await page.locator('#numbering-settings .tool-caption').innerText(), 'ピン設定');
     for (const selector of ['#numbering', '#numbering-settings']) {
       const icon = page.locator(`${selector} .tool-icon svg`);

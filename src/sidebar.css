@@ -30,6 +30,16 @@
 #app.sidebar-hidden main { grid-template-columns: minmax(0, 1fr); }
 #sidebar-toggle { flex: none; width: 28px; min-width: 28px; height: 30px; padding: 0; font-size: 22px; line-height: 1; }
 #workspace > #sidebar-toggle { position: absolute; top: 8px; right: 8px; z-index: 3; background: white; box-shadow: 0 1px 5px #0f172a26; }
+html:is([data-app-mode=desk],[data-app-mode=pages]) .sidebar-heading { gap:2px; padding:2px 3px 0; }
+html:is([data-app-mode=desk],[data-app-mode=pages]) .sidebar-tabs {
+  display:flex; flex-wrap:nowrap; gap:0; overflow-x:auto; scrollbar-width:thin;
+}
+html:is([data-app-mode=desk],[data-app-mode=pages]) .sidebar-tabs button {
+  flex:1 0 auto; height:28px; padding:3px 4px; white-space:nowrap;
+  border:0; border-bottom:2px solid transparent; border-radius:0;
+}
+html:is([data-app-mode=desk],[data-app-mode=pages]) .sidebar-tabs button[aria-selected=true] {border-bottom-color:#2563eb;}
+html:is([data-app-mode=desk],[data-app-mode=pages]) .sidebar-heading #sidebar-toggle {height:25px;width:23px;min-width:23px;margin-bottom:2px;}
 @media (max-width: 580px) {
   #sidebar { height: 420px; max-height: none; }
 }

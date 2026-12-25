@@ -135,3 +135,35 @@ nav { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding-top: 6px;
 #authoring-tools label > span[data-i18n], .format-control > small { line-height: 15px; }
 
 .pin-series-tools { display:inline-flex;align-items:stretch;gap:0; }
+
+/* Split controls and inline settings are shared by all editions. */
+html[data-app-mode] nav :is(#line-input-open,#pin-series-menu,#format-open,#delete-style) { display:inline-flex;align-items:center;justify-content:center; }
+
+html[data-app-mode] nav :is(.line-input-tools,.pin-series-tools,#stamp-controls,#sticker-toolbar) > button:first-child { border-top-right-radius:0;border-bottom-right-radius:0; }
+html[data-app-mode] nav :is(.line-input-tools,.pin-series-tools,#stamp-controls,#sticker-toolbar) > button:nth-child(2) { border-top-left-radius:0;border-bottom-left-radius:0;border-left-width:0;margin-left:0; }
+html[data-app-mode] nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
+html[data-app-mode] nav #authoring-tools .format-control { flex-direction:row;align-items:center;gap:4px;flex-wrap:nowrap; }
+html[data-app-mode] nav #authoring-tools label > span,
+html[data-app-mode] nav #authoring-tools .format-control > small { white-space:nowrap; }
+html[data-app-mode] nav :is(#default-width,#default-opacity) { height:32px; }
+/* Join related controls, rounding only the outside of each group. */
+html[data-app-mode] nav #authoring-tools :is(.number-presets:has(> #default-width),.number-presets:has(> #default-opacity),.format-current) { gap:0; }
+html[data-app-mode] nav :is(#default-width,#default-opacity) { border-top-right-radius:0;border-bottom-right-radius:0; }
+html[data-app-mode] nav #authoring-tools .number-presets:has(> :is(#default-width,#default-opacity)) > button { border-radius:0 4px 4px 0;border-left-width:0; }
+html[data-app-mode] nav #authoring-tools .format-current > button { border-radius:0; }
+html[data-app-mode] nav #authoring-tools .format-current > button:first-child { border-radius:4px 0 0 4px; }
+html[data-app-mode] nav #authoring-tools .format-current > button + button { border-left-width:0; }
+html[data-app-mode] nav #authoring-tools .format-current > button:last-child { border-radius:0 4px 4px 0; }
+html[data-app-mode] nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
+html[data-app-mode] nav #authoring-tools .format-control { margin-left:8px; }
+
+html:is([data-app-mode=desk],[data-app-mode=pages]) nav #authoring-tools :is(.number-presets > button,.format-current > button) { height:32px; }
+html:is([data-app-mode=desk],[data-app-mode=pages]) nav #authoring-tools label:has(:is(#default-width,#default-opacity)) { flex:none; }
+html:is([data-app-mode=desk],[data-app-mode=pages]) nav .toolbar-parts :is(.stationery-button,#reaction-controls #reaction-more) {
+  flex:none; flex-direction:column; width:auto; min-width:38px; gap:3px;
+  height:46px; white-space:nowrap; padding:4px 5px;
+}
+html:is([data-app-mode=desk],[data-app-mode=pages]) nav .stationery-button > svg {width:19px;height:19px;flex:none;}
+/* Reserve the width of ﾋﾟﾝ非表示 so toggling pin visibility keeps nearby buttons in place. */
+html:lang(ja):is([data-app-mode=desk],[data-app-mode=pages]) #label-descriptions .tool-caption { min-width:4.5em; }
+html:is([data-app-mode=desk],[data-app-mode=pages]) nav .desktop-link-group #desk-link-options {display:flex;align-items:center;justify-content:center;width:20px;min-width:20px;}

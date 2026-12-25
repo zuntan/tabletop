@@ -1,4 +1,10 @@
 html.has-context-menu body { -webkit-user-select:none; user-select:none; }
+html:is([data-app-mode="desk"],[data-app-mode="pages"]) :is(nav button,nav label,nav small,.sidebar-heading,.sidebar-panel button,.sidebar-panel label,.sidebar-panel h2,.sidebar-panel h3) {
+  -webkit-user-select:none; user-select:none;
+}
+html:is([data-app-mode="desk"],[data-app-mode="pages"]) :is(nav,aside) :is(input,textarea,[contenteditable=true]) {
+  -webkit-user-select:text; user-select:text;
+}
 html.has-context-menu :is(input,textarea,[contenteditable=true],#desk-file-status,.approval dd,.agent-box strong,.agent-box code,.markdown-text[data-text-selection]) {
   -webkit-user-select:text; user-select:text;
 }

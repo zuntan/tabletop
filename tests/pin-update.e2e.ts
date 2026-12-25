@@ -69,9 +69,16 @@ test('global and series visibility compose in all nine combinations; thread prop
       { kind: 'label_add', id: 'b', seriesId: 'series-1', x: 400, y: 200, description: 'B' },
     ] });
     const modes = ['all', 'pins', 'hidden'] as const;
-    const captions = ['ピンとテキスト', 'ピンのみ', 'ピン非表示'];
+    const captions = ['ﾋﾟﾝﾃｷｽﾄ', 'ﾋﾟﾝのみ', 'ﾋﾟﾝ非表示'];
+    const names = ['ピンとテキスト', 'ピンのみ', 'ピン非表示'];
+    const button = page.locator('#label-descriptions');
+    const initialWidth = (await button.boundingBox())!.width;
     for (let global = 0; global < 3; global++) {
-      assert.equal(await page.locator('#label-descriptions .tool-caption').textContent(), captions[global]);
+      assert.equal(await button.locator('.tool-caption').textContent(), captions[global]);
+      assert.equal((await button.boundingBox())!.width, initialWidth);
+      for (const attr of ['title', 'aria-label']) {
+        assert.equal(await button.getAttribute(attr), `すべてのピン：${names[global]}（クリックで切替）`);
+      }
       for (let series = 0; series < 3; series++) {
         await call('desk_execute', { operations: [{ kind: 'series_update', id: 'series-1', patch: { visibility: modes[series] } }] });
         const effective = Math.max(global, series);
@@ -79,7 +86,7 @@ test('global and series visibility compose in all nine combinations; thread prop
         assert.equal(await page.locator('[data-label-description]').count(), effective === 0 ? 2 : 0);
         assert.equal(await page.locator('[data-pin-thread]').count(), effective === 2 ? 0 : 1);
       }
-      await page.locator('#label-descriptions').click();
+      await button.click();
     }
     await call('desk_execute', { operations: [{ kind: 'series_update', id: 'series-1', patch: { visibility: 'all' } }] });
     await call('desk_select', { ids: ['a'] });

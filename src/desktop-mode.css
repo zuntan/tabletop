@@ -34,10 +34,6 @@ html[data-app-mode="desktop"] #desk-tabs .tool-caption { display:none; }
 html[data-app-mode="desktop"] #desk-tabs #zoom-reset { width:48px;min-width:48px;font-size:12px;font-variant-numeric:tabular-nums; }
 html[data-app-mode="desktop"] #desk-tabs #fit-controls { display:flex;gap:2px;flex:0 0 100px;width:100px;min-width:100px; }
 html[data-app-mode="desktop"] #desk-tabs #fit-controls > button { flex:0 0 32px;width:32px;min-width:32px; }
-html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root { inset:36px 8px auto auto;width:210px;padding:6px;border-radius:8px;box-shadow:0 5px 24px #0003; }
-html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-heading { display:none; }
-html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-item { display:flex;align-items:center;min-height:36px;margin:0;padding:7px 9px;font-size:12px;background:transparent;color:inherit;border-color:transparent; }
-html[data-app-mode="desktop"] #desk-menu-panel.desktop-menu-root .desk-menu-item:hover { background:var(--ui-input,#eff6ff);border-color:var(--ui-border,#cbd5e1); }
 html[data-app-mode="desktop"] #app { grid-template-rows:36px minmax(0,1fr) 40px auto; }
 html[data-app-mode="desktop"] #app main { height:auto;min-height:0;display:grid;grid-template-areas:"top top top" "left workspace right" "bottom bottom bottom";grid-template-columns:var(--desktop-left,0px) minmax(0,1fr) var(--desktop-right,296px);grid-template-rows:auto minmax(0,1fr) auto; }
 .desktop-dock-edge { display:flex;min-width:0;min-height:0;background:var(--ui-panel,#fff); }
@@ -88,29 +84,10 @@ html[data-app-mode="desktop"] nav :is(#line-input-open,#pin-series-menu,.station
 html[data-app-mode="desktop"] nav #authoring-tools :is(.number-presets > button,.format-current > button) { height:32px;min-height:32px;max-height:32px; }
 html[data-app-mode="desktop"] nav :is(.stationery-button,.stationery-menu) { display:inline-flex;align-items:center;justify-content:center;padding-top:2px;padding-bottom:2px; }
 
-html[data-app-mode="desktop"] nav :is(#line-input-open,#pin-series-menu,#format-open,#delete-style) { display:inline-flex;align-items:center;justify-content:center; }
-
-html[data-app-mode="desktop"] nav :is(.line-input-tools,.pin-series-tools,#stamp-controls,#sticker-toolbar) > button:first-child { border-top-right-radius:0;border-bottom-right-radius:0; }
-html[data-app-mode="desktop"] nav :is(.line-input-tools,.pin-series-tools,#stamp-controls,#sticker-toolbar) > button:nth-child(2) { border-top-left-radius:0;border-bottom-left-radius:0;border-left-width:0;margin-left:0; }
-html[data-app-mode="desktop"] nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
-html[data-app-mode="desktop"] nav #authoring-tools .format-control { flex-direction:row;align-items:center;gap:4px;flex-wrap:nowrap; }
-html[data-app-mode="desktop"] nav #authoring-tools label > span,
-html[data-app-mode="desktop"] nav #authoring-tools .format-control > small { white-space:nowrap; }
-html[data-app-mode="desktop"] nav :is(#default-width,#default-opacity) { height:32px; }
 html[data-app-mode="desktop"] nav #default-colors { gap:4px; }
 html[data-app-mode="desktop"] nav #default-colors .color-control { flex:none;gap:4px; }
 html[data-app-mode="desktop"] nav #default-colors .color-trigger { flex:0 0 40px;width:40px; }
 html[data-app-mode="desktop"] nav #default-colors .tone-color-row { min-width:86px; }
-/* Join related controls, rounding only the outside of each group. */
-html[data-app-mode="desktop"] nav #authoring-tools :is(.number-presets:has(> #default-width),.number-presets:has(> #default-opacity),.format-current) { gap:0; }
-html[data-app-mode="desktop"] nav :is(#default-width,#default-opacity) { border-top-right-radius:0;border-bottom-right-radius:0; }
-html[data-app-mode="desktop"] nav #authoring-tools .number-presets:has(> :is(#default-width,#default-opacity)) > button { border-radius:0 4px 4px 0;border-left-width:0; }
-html[data-app-mode="desktop"] nav #authoring-tools .format-current > button { border-radius:0; }
-html[data-app-mode="desktop"] nav #authoring-tools .format-current > button:first-child { border-radius:4px 0 0 4px; }
-html[data-app-mode="desktop"] nav #authoring-tools .format-current > button + button { border-left-width:0; }
-html[data-app-mode="desktop"] nav #authoring-tools .format-current > button:last-child { border-radius:0 4px 4px 0; }
-html[data-app-mode="desktop"] nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
-html[data-app-mode="desktop"] nav #authoring-tools .format-control { margin-left:8px; }
 /* Side docks stack captions above their controls to keep the panel narrow. */
 html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools label:has(:is(#default-width,#default-opacity)),
 html[data-app-mode="desktop"] .desktop-dock-panel:is([data-edge="left"],[data-edge="right"]) nav #authoring-tools .format-control { flex-direction:column;align-items:flex-start;gap:3px;margin-left:0; }

@@ -28,7 +28,7 @@ test('English MCP instructions select an existing Japanese completion stamp and 
     assert.equal(before.text,original);
     assert.deepEqual(before.stamp,{designId:'done_ja',text:'Reviewed',angle:-3});
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(()=>document.documentElement.lang==='ja');
     assert.deepEqual(await call('desk_stamp_patterns'),catalog);

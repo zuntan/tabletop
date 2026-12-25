@@ -18,7 +18,7 @@ test('two tabs keep their UI languages independent and round-trip an existing Ja
  };
  const language=async(page:Page,value:string)=>{
   await page.locator('#desk-menu').click();
-  await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+  await page.locator('#open-language-settings').click();
   await page.locator('#ui-language').selectOption(value);
   await page.waitForFunction(value=>document.documentElement.lang===value,value);
   await page.keyboard.press('Escape');

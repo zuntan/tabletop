@@ -30,7 +30,7 @@ Arrow keys move the selection. Shift+arrow resizes a single eligible rectangle. 
 
 With Snap enabled, movement follows the desk's snap interval. Add Alt to bypass snapping temporarily for fine adjustment. Text inputs keep their normal keyboard behavior while editing.
 
-Menu → Desk appearance controls grid appearance, grid spacing and snap divisions. Grid visibility and Snap on/off are separate settings.
+Menu → Desk settings → Grid & snap controls grid appearance, grid spacing and snap divisions. Grid visibility and Snap on/off are separate settings.
 
 ## Write
 
@@ -72,17 +72,23 @@ Fill, Outline, Text and line-width controls affect selected objects and creation
 
 Fill transparency affects background fill only: 0% is opaque and 100% is transparent. It does not fade text, outlines or an image's own pixels.
 
-Menu → Desk appearance controls the desk wallpaper, grid and origin markers. Menu → Language… changes UI language locally. Existing content is never automatically translated.
+Menu → Desk settings changes the appearance, grid, snapping and card fonts of the current desk. Changes take effect immediately and support Undo. Confirming **Use desk defaults** restores only the settings on the visible tab.
+
+Menu → Preferences lets you set defaults for new desks. Choose OK to store them in this browser. Existing desks keep their settings. On the General tab, enter a UI font name or leave the field empty to restore the system font. The UI font stays out of desk files.
+
+Menu → Language… changes the interface language locally. Existing content keeps its original language.
 
 Card body font switches all Markdown cards on the desk between sans-serif, serif and monospace. Enter a comma-separated priority list for each family, such as `"Noto Sans JP", Arial`, or leave it empty for the generic font. Code and the Markdown source editor always use the monospace list; the editing preview uses the body font. Text inside shapes and diagrams such as Mermaid is unaffected.
 
-Font settings are saved in the desk file and support Undo. Your last explicitly configured settings also become the defaults for new desks in the same browser; opening a saved desk uses that file's settings. Available fonts depend on the device. Changing fonts may change wrapping and the required card height.
+Desk files store card fonts. Until you set card fonts in Preferences, new desks inherit the most recently chosen card fonts in this browser. Loading a file keeps your defaults intact. Available fonts depend on the device. Changing fonts may change wrapping and the required card height.
 
 Tone offers preset dots, stars, triangles, diamonds, hearts and lines. Fill supplies the base color and outline supplies the marks. Fill transparency affects only the base. Choose the solid preset to remove the pattern; the format eyedropper also transfers tones.
 
 ## Copy and paste
 
 Use Ctrl/⌘+C, X and V to copy, cut and paste selected items; a Paste button is also available. Inside a text editor, these shortcuts act on text.
+
+Right-click the desk to copy selected items or paste at the pointer. Pasting aligns the upper-left corner of the group with the pointer, subject to grid snapping. In text selection mode, right-click the card body for Copy and Select All. Input fields and links keep the browser’s context menu.
 
 External text becomes a card; a single HTTP(S) URL becomes a link. Images and SVG can also be pasted. If browser clipboard access is unavailable, try Ctrl/⌘+V.
 
@@ -132,6 +138,12 @@ Use Undo/Redo, Ctrl/⌘+Z and Ctrl/⌘+Shift+Z. Human and AI edits share the sam
 - **Save as**: choose another destination and use it for subsequent saves.
 - **Download**: retrieve a desk file through your browser; its settings determine the destination.
 - **Load / Upload**: open a saved desk file.
+
+After a successful local save or load via MCP, the status bar shows the full path for the next Save. Download keeps this destination. Upload clears it.
+
+File → Recent desks opens the ten most recent files in the current tab. **Show all…** lists up to 30 entries. Choose an entry to open it, add a desk link or remove it from the history.
+
+To place a link to a different desk, use the arrow beside Link in the toolbar, choose **Add desk link**, then choose a recent file or specify a `.tabletop` file. Static Pages omits local paths, history and the option to create desk links.
 
 Desk files contain content, arrangement, appearance and embedded assets. They do not preserve Undo history or resume the exact current selection and camera position.
 

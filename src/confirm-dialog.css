@@ -8,6 +8,12 @@
 .confirm-dialog button:focus, .confirm-dialog button:focus-visible { background: var(--ui-hover,#edf3fa); color: var(--ui-text,#334155); outline: 2px solid #60a5fa; outline-offset: 3px; }
 .confirm-dialog .confirm-dialog-close { padding: 0 5px; border: 0; background: transparent; font-size: 23px; line-height: 1; }
 .confirm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.confirm-dialog-list {
+  display:grid; gap:5px; grid-template-columns:minmax(0,1fr);
+  max-height:clamp(72px,calc(100dvh - 254px),480px); overflow:auto; overscroll-behavior:contain;
+  padding:6px; margin:-6px -6px 12px; scroll-padding:6px;
+}
+.confirm-dialog-list button { text-align:left; overflow-wrap:anywhere; }
 .confirm-dialog .confirm-dialog-cancel { font-weight: 600; }
 .confirm-dialog .confirm-dialog-danger { color: #b45309; }
 :root[data-theme="dark"] .confirm-dialog .confirm-dialog-danger { color: #fdba74; }

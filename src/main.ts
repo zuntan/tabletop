@@ -1,9 +1,13 @@
+import {appearanceOperations} from './appearance-defaults';
+import {browserDefaults,readBrowserPreferences} from './browser-preferences';
+import {applyUiFont} from './ui-font';
 import {installContextMenu} from './desktop-context-menu';
 import {startDesktopNetwork,type Conflict} from './desktop-network';
 import {uiStorage} from './ui-storage';
 import {desktopAgents,type Agent} from './desktop-agents';
-import {preferences,appearanceOperations,initializePreferences,reloadPreferences,flushPreferences,watchStyle} from './desktop-preferences';
-import {bindPopup,linkOptions,recentItems,tr,type Item} from './desktop-menu';
+import {preferences,initializePreferences,reloadPreferences,flushPreferences,watchStyle} from './desktop-preferences';
+import {bindPopup,tr,type Item} from './desktop-menu';
+import {linkOptions,recentItems} from './desk-link-menu';
 import {pickDesktopFile} from './desktop-files';
 import {readDesktopLayout} from './desktop-layout';
 import {settingsSchema} from './settings';
@@ -134,7 +138,7 @@ import { createTextSelection } from './text-selection';
 import { createAiTextSelection } from './ai-text-selection';
 import { createActivityLed } from './activity-led';
 import { createDeskBackground } from './desk-background';
-import { fontFamilies, readFontDefaults, saveFontDefaults } from './desk-fonts';
+import { fontFamilies, saveFontDefaults } from './desk-fonts';
 import './activity-led.css';
 import { measureDeskText } from './text-measure';
 import './markdown.css';
@@ -175,8 +179,12 @@ import { createLockControls } from './lock-controls';
 import { drawLockedSelection } from './lock-drawing';
 
 const desktopConfig=desktopMode?await initializePreferences(true):undefined;
+const browserConfig=desktopMode?undefined:readBrowserPreferences();
+if(browserConfig)applyUiFont(browserConfig.uiFont);
 function newDeskSettings(){
-  const settings=initialSettings();if(desktopMode)Object.assign(settings,preferences().defaults);else settings.fonts=readFontDefaults();settings.series[0].name=t('creation:digits');
+  const settings=initialSettings();
+  Object.assign(settings,browserConfig?browserDefaults(browserConfig):preferences().defaults);
+  settings.series[0].name=t('creation:digits');
   try{Object.assign(settings.defaults,formatDefaults(readFormatMemory(uiStorage().getItem(formatStorageKey)).current));}catch{/* Local defaults are optional. */}
   return settings;
 }
@@ -219,7 +227,7 @@ ${toolMarkup}
 ${sidebarMarkup}
     </aside>
   </main>
-  <footer>${desktopMode?'<span id="desk-file-status"></span>':''}<span id="message" role="status" data-i18n="shell:ready"></span></footer>
+  <footer>${pagesMode?'':'<span id="desk-file-status" hidden></span>'}<span id="message" role="status" data-i18n="shell:ready"></span></footer>
   <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
 `;
 translateUi(app);
@@ -245,7 +253,7 @@ function updateHeaderLanguage() {
 updateHeaderLanguage();
 document.addEventListener(languageChangeEvent, updateHeaderLanguage);
 const canvas = app.querySelector<SVGSVGElement>('#canvas')!;
-if(desktopMode)installContextMenu(desktopError,(event,target)=>{
+installContextMenu(error=>notify(uiErrorMessage(error),true),(event,target)=>{
   if(!canvas.contains(target)||!canSwitchDesk())return;
   const generation=desk.documentGeneration,revision=desk.revision,epoch=sessionEpoch;
   const current=()=>sessionEpoch===epoch&&desk.documentGeneration===generation&&desk.revision===revision&&canSwitchDesk();
@@ -266,10 +274,10 @@ if(desktopMode)installContextMenu(desktopError,(event,target)=>{
   const selection=JSON.stringify(desk.selected());
   const valid=()=>current()&&!textSelection.isActive()&&JSON.stringify(desk.selected())===selection;
   return {
-    ...(id?{copy:()=>{if(valid())document.execCommand('copy');}}:{}),
+    ...(id||(!desktopMode&&desk.selected().length)?{copy:()=>{if(valid())document.execCommand('copy');}}:{}),
     paste:()=>{if(valid())return pasteFromToolbar(point);},
   };
-});
+},desktopMode?'application':'desk');
 const deskBackground = createDeskBackground(canvas);
 const originGuides=createOriginGuides(canvas,app.querySelector<HTMLElement>('#empty')!);
 const viewport = app.querySelector<SVGGElement>('#viewport')!;
@@ -481,7 +489,7 @@ formatGroup.append(...$('#authoring-tools').children);
 editActions.prepend($('#clipboard'));uiAttribute(editActions,'aria-label','messages:editActions');
 $('#authoring-tools').append(formatGroup,editActions,deskOptions);
 const wayfinderCreate=document.createElement('button');wayfinderCreate.id='wayfinder-create';wayfinderCreate.type='button';iconButton(wayfinderCreate,'',t('messages:wayfinder'));
-$('#pin-series-menu').after(wayfinderCreate);
+$('.pin-series-tools').after(wayfinderCreate);
 wayfinderCreate.onclick=()=>{if(!busy&&!editor.isActive())attempt(()=>newObject('wayfinder',{fill:'#dcfce7',fillOpacity:1,stroke:'#166534',text:t('creation:wayfinder')}));};
 const clipCreate=document.createElement('button');clipCreate.id='clip-create';iconButton(clipCreate, '', t('messages:clip'));uiAttribute(clipCreate,'title','messages:clipHint');
 clipCreate.onclick=()=>{if(!busy&&!editor.isActive())attempt(()=>{
@@ -508,27 +516,29 @@ const deskFiles=createDeskFileControls($('header'), desk, refreshLoadedDesk,
   createFileHost({base:()=>desk.filePath??document.baseURI,validatePath:(path,sessionId)=>{if(sessions.all().some(session=>session.desk.sessionId!==sessionId&&session.desk.filePath===path))throw Error(t('files:alreadyOpenPath'));},browser:request=>recovery.fileRequest(request)}),
   (path,name)=>newObject('link',{deskPath:path,text:name,width:360,height:72}),pagesMode,
   () => {objectAnimator.finish();return deskPng(desk,canvas,id=>pinDescriptionVisible(desk.get(id)));},{download:!desktopMode,desktop:desktopMode,openDesktopDocument:desktopMode?openDesktopDocument:undefined,prepareDocument:target=>{if(nativeComposition){notify(t('desktop:finishComposition'),true);return false;}if(target!==desk&&propertyEditor.isEditing()){notify(t('files:desktopSwitchBusy'),true);return false;}return propertyEditor.commitPending();},preview:format=>{objectAnimator.finish();return openDesktopExport(deskExportPreview(desk,canvas,id=>pinDescriptionVisible(desk.get(id)),format),format);},onSaved:()=>{deskTabs?.refresh();refreshFileStatus();}});
+if(!desktopMode&&!pagesMode)linkOptions($('[data-add=link]'),deskFiles.placeLink,error=>notify(uiErrorMessage(error),true),deskFiles.history);
 if(!desktopMode)createUiThemeButton($('header'));else watchStyle();
-const deskMenu = createDeskMenu($('header'), desk, patch => {
-  if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
-  attempt(() => execute([{ kind: 'background_update', patch }]));
-}, preview => {
-  const background = desk.settingsSnapshot().background;
-  deskBackground.update({ ...background, ...preview });
-}, () => {
-  if (busy || gesture || editor.isActive()) { notify(t('messages:finishExperiment'), true); return; }
-  void rasterPointedCard(desk, id => drawnNodes.get(id)).then(raster => openBhPreview(raster.dataUrl))
-    .catch(error => notify(uiErrorMessage(error), true));
-}, patch=>{
-  if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
-  attempt(()=>execute([{kind:'grid_update',patch}]));
-}, () => !busy && !gesture && !editor.isActive() && !identityControls.isEditing()
-  && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(), patch => {
-  if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
-  attempt(() => {
-    execute([{ kind: 'fonts_update', patch }]);
-    saveFontDefaults(desk.settingsSnapshot().fonts!);
-  });
+const deskMenu = createDeskMenu($('header'), {
+  desk,
+  canOpen(){
+    if(!canSwitchDesk()){notify(t('messages:finishSettings'),true);return false;}
+    textSelection.exit();return true;
+  },
+  apply(operations){
+    if (busy || gesture || editor.isActive()) { notify(t('messages:finishSettings'), true); deskMenu.refresh(); return; }
+    attempt(() => {
+      execute(operations);
+      if(operations.some(op=>op.kind==='fonts_update'))saveFontDefaults(desk.settingsSnapshot().fonts!);
+    });
+  },
+  preview:patch=>deskBackground.update({...desk.settingsSnapshot().background,...patch}),
+  bhPreview(){
+    if (busy || gesture || editor.isActive()) { notify(t('messages:finishExperiment'), true); return; }
+    void rasterPointedCard(desk, id => drawnNodes.get(id)).then(raster => openBhPreview(raster.dataUrl))
+      .catch(error => notify(uiErrorMessage(error), true));
+  },
+  canChangeLanguage:() => !busy && !gesture && !editor.isActive() && !identityControls.isEditing()
+    && !lineInput.isActive() && !doodleEditor.isActive() && !captureCamera.isActive() && !imageTrim?.isActive() && !isConfirmDialogOpen(),
 });
 let agents:ReturnType<typeof desktopAgents>|undefined;
 let objectFilterState=readObjectFilter(app);
@@ -969,10 +979,11 @@ function render(rebuild = true) {
   refreshHistory();
 }
 function refreshFileStatus(){
-  if(!desktopMode)return;
+  // A static page's URL is a link base, never an overwrite destination.
+  if(pagesMode)return;
   const status=$('#desk-file-status'),path=desk.filePath;
-  status.textContent=path??t('desktop:unsavedFile');
-  status.title=path??t('desktop:unsavedFile');
+  status.hidden=!desktopMode&&!path;
+  status.textContent=status.title=path??(desktopMode?t('desktop:unsavedFile'):'');
 }
 function refreshHistory(){
   refreshFileStatus();
@@ -1120,7 +1131,7 @@ function updatePinVisibilityButton() {
   const name = t(key);
   button.title = t('controls:pinsTitle', { name });
   button.setAttribute('aria-label', button.title);
-  uiText(button.querySelector('.tool-caption')!, key);
+  uiText(button.querySelector('.tool-caption')!, desktopMode ? key : `toolbar:compact.pinVisibility.${pinVisibility}`);
   button.dataset.pinVisibility = pinVisibility;
 }
 $('#label-descriptions').onclick = () => {
@@ -1602,6 +1613,7 @@ const requestEditor: RequestEditor = {
   prepare(method) {
     if (typeof method === 'string') activityLed.pulse(method);
     thinkingMode.assertAllowed(method);
+    if(deskMenu.isEditing()&&['load_document','text_select','text_list_set'].includes(method))throw new Error('Human editing in progress. Retry after it completes.');
     if(deskFiles.isBusy()&& !['summary','get','list','state','context','settings','selection','changes','file_saved','camera_get','ui_get'].includes(method))throw new Error('Human file operation in progress. No change was made.');
     if((nativeComposition||floating?.blocked()||desktopModal||isConfirmDialogOpen()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive())&&['pin_fit','execute','lock','undo','redo','select','point','load_document','fit','camera_move','wayfinder_start','ui_set','text_select','text_list_set'].includes(method))throw new Error('Human confirmation in progress. No change was made; wait for the user.');
     if (['fit', 'camera_move','wayfinder_start'].includes(method)) humanScroll.assertIdle();
@@ -1651,7 +1663,7 @@ const requestEditor: RequestEditor = {
     if (request.method === 'point') drawSelection();
     if (!animatedMove && ['pin_fit', 'execute', 'lock', 'undo', 'redo', 'select', 'load_document'].includes(request.method)) render();
     if (request.method === 'load_document') { bhDeletion.stop();partClipboard.clear(); if(desk.filePath)deskFiles.record(desk.filePath);fitView(desk.selected()); }
-    if(request.method==='file_saved'&&desk.filePath&&(!request.expectedGeneration||request.expectedGeneration===desk.documentGeneration))deskFiles.record(desk.filePath);
+    if(request.method==='file_saved'&&desk.filePath&&(!request.expectedGeneration||request.expectedGeneration===desk.documentGeneration)){deskFiles.record(desk.filePath);refreshFileStatus();}
   },
   report: error => notify(uiErrorMessage(error), true),
 };
@@ -1761,7 +1773,7 @@ function panFromOverview(center:{x:number;y:number},context:string){
   Object.assign(camera,next);cameraPanned();
 }
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera,{context:overviewContext,canStart:()=>canSwitchDesk(),move:(center,context)=>{try{panFromOverview(center,context);}catch(error){notify(uiErrorMessage(error),true);}}});
-if(desktopMode)$('#message').after($('#desk-file-status'));
+if(!pagesMode)$('#message').after($('#desk-file-status'));
 if(!desktopMode)createTopbarCollapse(app,()=>!busy&&!gesture&&!editor.isActive()&&!identityControls.isEditing()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!lineInput.isActive()&&!isConfirmDialogOpen(),()=>{stopCamera();drawSelection();editor.reposition();});
 render();
 
@@ -1782,10 +1794,10 @@ if(pagesMode){
 }
 
 /** Rebind shared controls synchronously; never run a callback against a half-switched session. */
-function canSwitchDesk(ignoreFloating=false){
+function canSwitchDesk(ignoreFloating=false):boolean{
   return !nativeComposition&&(ignoreFloating||!floating?.blocked())&&!desktopModal&&!busy&&!gesture&&!pendingRequests&&!pendingHumanTasks&&!pendingImagePicker&&!keyboardEdit&&!textSelection.isInteracting()
     &&!editor.isActive()&&!identityControls.isEditing()&&!propertyEditor.isEditing()&&!lineInput.isActive()
-    &&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!deskFiles.isBusy()
+    &&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!deskFiles.isBusy()&&!deskMenu.isEditing()
     &&!colorControls.isOpen()&&!propControls.isBusy()&&!textListPanel?.isBusy()&&!isConfirmDialogOpen();
 }
 function bindSession(id:string){

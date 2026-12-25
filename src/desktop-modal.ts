@@ -1,11 +1,13 @@
+import {restoreGroup,factory,type Group} from './appearance-defaults';
 import {installContextMenu} from './desktop-context-menu';
 import {networkInfo,certificate,listen,copyEndpoint,type Conflict,type Network} from './desktop-network';
 import {t,getUiLanguage,setUiLanguage,isUiLanguage} from './i18n';
 import {native} from './desktop-host';
 import {tr} from './desktop-menu';
-import {renderDeskAppearance,renderAbout} from './desk-menu';
+import {renderAbout} from './desk-menu';
+import {renderDeskAppearance} from './appearance-fields';
 import {initialSettings,type Settings} from './settings';
-import {validListenAddress,preferences,initializePreferences,savePreferences,prefsSchema,restoreGroup,factory,visual,type Group} from './desktop-preferences';
+import {validListenAddress,preferences,initializePreferences,savePreferences,prefsSchema,visual} from './desktop-preferences';
 import {installDesktopTextInput} from './desktop-text-input';
 import './style.css';
 import './ui-theme.css';
@@ -200,13 +202,11 @@ async function settings(){
  node('p',general,tr('外観とUIフォントは全ウィンドウでプレビューします。机上のカードには影響しません。','Preview applies to all windows, without changing desk objects.'));
  node('p',general,tr('外観・グリッド・フォントの各タブは、新しい机の基本設定です。','Appearance, grid and font defaults apply to new desks only.'));
  const connection=app?networkTab(await networkInfo()):undefined;
- const sync=renderDeskAppearance(body,{settingsSnapshot:()=>draft},patch=>{
+ const {sync}=renderDeskAppearance(body,{settingsSnapshot:()=>draft},patch=>{
    if(patch.wallpaper!==undefined)Object.assign(draft.background,{selectionColor:null,pointingColor:null});
    Object.assign(draft.background,patch);sync();
- },()=>{},patch=>{Object.assign(draft.grid,patch);sync();},patch=>{draft.fonts={...factory().fonts,...draft.fonts,...patch};sync();});
- const notes=body.querySelectorAll('.desk-menu-note');
- notes[1].textContent=tr('優先順にカンマ区切りで指定。空欄は標準です。','Enter font names in priority order, separated by commas. Leave blank for the default.');
- if(app){notes[2].remove();body.querySelector('#initial-focus-id')?.closest('label')?.remove();}
+ },()=>{},patch=>{Object.assign(draft.grid,patch);sync();},patch=>{draft.fonts={...factory().fonts,...draft.fonts,...patch};sync();},
+ {defaults:app,fontNote:t('menu:fontNames')});
  const valid=()=>[...body.querySelectorAll('input')].every(i=>i.reportValidity());
  const reset=button(footer,app?tr('初期値に戻す','Restore defaults'):tr('基本設定に戻す','Use desk defaults'),async()=>{
   if(section==='general'||section==='network')return;

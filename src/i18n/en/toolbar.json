@@ -111,6 +111,14 @@
     "caption": "Pin text",
     "description": "Hide pin descriptions"
   },
+  "compact": {
+    "reaction": "Reactions",
+    "pinVisibility": {
+      "all": "Pin text",
+      "pins": "Pins only",
+      "hidden": "Hide pins"
+    }
+  },
   "pinSettings": {
     "caption": "Pin setup",
     "description": "Pin settings"

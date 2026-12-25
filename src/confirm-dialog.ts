@@ -8,7 +8,7 @@ export const isConfirmDialogOpen=()=>!!dismiss||nativeConfirmationActive();
 export const cancelConfirmDialog=()=>dismiss?.();
 
 /** A single modal, with cancellation as the initial and dismissal action. */
-export function choiceDialog<T extends string>(options:{title:string;message:string;choices:readonly {value:T;label:string;danger?:boolean}[];cancel:T;input?:{label:string;value:string;onAccept:(value:string)=>boolean}}):Promise<T>{
+export function choiceDialog<T extends string>(options:{title:string;message:string;choices:readonly {value:T;label:string;danger?:boolean}[];cancel:T;list?:boolean;input?:{label:string;value:string;onAccept:(value:string)=>boolean}}):Promise<T>{
   // Never stack confirmations or queue an action the human has not seen.
   if(isConfirmDialogOpen())return Promise.resolve(options.cancel);
   const cancel=options.choices.find(c=>c.value===options.cancel);
@@ -23,9 +23,12 @@ export function choiceDialog<T extends string>(options:{title:string;message:str
   heading.append(title,close);
   const message=document.createElement('p');message.id='confirm-dialog-message';message.textContent=options.message;
   const actions=document.createElement('div');actions.className='confirm-dialog-actions';
+  // Keep the cancel action focused without scrolling a long list down to the last item.
+  const list=options.list?document.createElement('div'):undefined;
+  if(list)list.className='confirm-dialog-list';
   const input=options.input?document.createElement('input'):null;
   if(input){input.type='text';input.value=options.input!.value;input.setAttribute('aria-label',options.input!.label);input.className='confirm-dialog-input';}
-  dialog.append(heading,message);if(input)dialog.append(input);dialog.append(actions);
+  dialog.append(heading,message);if(input)dialog.append(input);if(list)dialog.append(list);dialog.append(actions);
   return new Promise<T>(resolve=>{
     let done=false;
     const finish=(value:T)=>{
@@ -39,7 +42,9 @@ export function choiceDialog<T extends string>(options:{title:string;message:str
       const button=document.createElement('button');button.type='button';button.textContent=choice.label;button.dataset.dialogChoice=choice.value;
       if(choice.danger)button.classList.add('confirm-dialog-danger');
       if(choice.value===options.cancel){button.autofocus=true;button.classList.add('confirm-dialog-cancel');}
-      button.onclick=()=>{if(choice.value!==options.cancel&&input&&!options.input!.onAccept(input.value)){input.focus();return;}finish(choice.value);};actions.append(button);return button;
+      button.onclick=()=>{if(choice.value!==options.cancel&&input&&!options.input!.onAccept(input.value)){input.focus();return;}finish(choice.value);};
+      (list&&choice.value!==options.cancel?list:actions).append(button);
+      return button;
     });
     close.onclick=()=>finish(options.cancel);
     dialog.addEventListener('cancel',event=>{event.preventDefault();finish(options.cancel);});

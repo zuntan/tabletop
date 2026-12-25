@@ -64,10 +64,11 @@ export function addPresetPalette(input: HTMLInputElement | HTMLSelectElement, va
   }
   input.before(wrapper); wrapper.append(input, menu);
   menu.disabled = input.disabled;
-  new MutationObserver(() => {
+  const observer = new MutationObserver(() => {
     menu.disabled = input.disabled;
     if (input.disabled || !menu.checkVisibility()) hide();
-  }).observe(input, { attributes: true, attributeFilter: ['disabled'] });
+  });
+  observer.observe(input, { attributes: true, attributeFilter: ['disabled'] });
   menu.onclick = event => {
     event.preventDefault();
     if (popup.matches(':popover-open')) { hide(); return; }
@@ -97,14 +98,22 @@ export function addPresetPalette(input: HTMLInputElement | HTMLSelectElement, va
     event.stopPropagation();
     if (event.key === 'Escape') { event.preventDefault(); hide(); menu.focus({ preventScroll: true }); }
   });
-  window.addEventListener('resize', hide);
-  document.addEventListener('scroll', event => {
+  function onScroll(event:Event) {
     if (!popup.matches(':popover-open') || event.target instanceof Node && popup.contains(event.target)) return;
     // A click can scroll the trigger into view before opening, with its scroll event delivered later.
     const anchor = menu.getBoundingClientRect();
     if (Math.abs(anchor.top - anchorTop) > 0.5 || Math.abs(anchor.left - anchorLeft) > 0.5) hide();
-  }, true);
-  return { menu, choices, popup, wrapper };
+  }
+  window.addEventListener('resize', hide);
+  document.addEventListener('scroll', onScroll, true);
+  function dispose(){
+    hide();
+    observer.disconnect();
+    window.removeEventListener('resize', hide);
+    document.removeEventListener('scroll', onScroll, true);
+    popup.remove();
+  }
+  return { menu, choices, popup, wrapper, dispose };
 }
 
 export function addFormNumberPresets(form: HTMLFormElement) {

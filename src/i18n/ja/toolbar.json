@@ -111,6 +111,14 @@
     "caption": "ピンとテキスト",
     "description": "ピンの説明文を隠す"
   },
+  "compact": {
+    "reaction": "ﾘｱｸｼｮﾝ",
+    "pinVisibility": {
+      "all": "ﾋﾟﾝﾃｷｽﾄ",
+      "pins": "ﾋﾟﾝのみ",
+      "hidden": "ﾋﾟﾝ非表示"
+    }
+  },
   "pinSettings": {
     "caption": "ピン設定",
     "description": "ピン設定"

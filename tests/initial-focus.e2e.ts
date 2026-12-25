@@ -11,7 +11,13 @@ test('Pages focuses saved or URL card using selection fit and shows a read-only 
    const initial=await page.locator('#viewport').getAttribute('transform');await page.locator('#fit-selection').click();await page.waitForFunction(initial=>document.querySelector('#viewport')?.getAttribute('transform')===initial,initial);
    assert.equal(await page.locator('[data-human-selection]').count(),1);
   }
-  await page.locator('#desk-menu').click();await page.getByRole('button',{name:'机の見た目…',exact:true}).click();assert.equal(await page.locator('#initial-focus-id').textContent(),'start');assert.equal(await page.locator('#initial-focus-id').evaluate(e=>e.tagName),'OUTPUT');
+  assert.equal(await page.locator('#desk-file-status,#desk-link-options,#recent-desks').count(),0);
+  assert.ok(await page.locator('#tab-connection').isHidden());
+  assert.equal(await page.locator('#sidebar [role="tab"]:visible').count(),5);
+  await page.locator('#desk-menu').click();await page.locator('#open-about').click();
+  assert.equal(await page.locator('.about-edition').innerText(),'ブラウザ版 MCPなし');
+  await page.keyboard.press('Escape');
+  await page.locator('#desk-menu').click();await page.getByRole('button',{name:'机の設定…',exact:true}).click();assert.equal(await page.locator('#initial-focus-id').textContent(),'start');assert.equal(await page.locator('#initial-focus-id').evaluate(e=>e.tagName),'OUTPUT');
   await page.goto(base+'/?desk=guide.tabletop&focus=missing');await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.includes('初期表示の対象が見つかりません'));assert.equal(await page.locator('[data-human-selection]').count(),0);assert.deepEqual(errors,[]);
  }finally{await browser.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });

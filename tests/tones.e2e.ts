@@ -96,7 +96,7 @@ test('new parts after Undo and future-default LOAD, pin series and desk referenc
   const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('tabletop.format-styles.v1')!).current);assert.equal(current.tone,undefined);
   await page.locator('#toolbar-tone').click();await page.locator('#tone-palette [data-tone="hearts"]').click();await page.keyboard.press('Escape');
   await call('desk_execute',{operations:[{kind:'series_add',series:{id:'extra',name:'Extra pins'}}]});assert.ok((await call('desk_settings')).series.some((s:any)=>s.id==='extra'));
-  await page.locator('#file-menu').click();await page.locator('#add-desk-link').click();await page.getByRole('textbox',{name:'机ファイルのパス',exact:true}).fill('/tmp/tone-reference.tabletop');await page.locator('[data-dialog-choice="accept"]').click();
+  await page.locator('#desk-link-options').click();await page.locator('[data-link-choice="desk"]').click();await page.locator('#add-desk-link').click();await page.getByRole('textbox',{name:'机ファイルのパス',exact:true}).fill('/tmp/tone-reference.tabletop');await page.locator('[data-dialog-choice="accept"]').click();
   await page.locator('.inline-editor').waitFor();await page.keyboard.press('Enter');
   objects=(await call('desk_state')).objects;const ref=objects.find((o:any)=>o.deskPath==='/tmp/tone-reference.tabletop');assert.ok(ref);assert.equal(ref.tone,undefined);
   const future=new Desk(),settings=future.settingsSnapshot();settings.defaults.tone='future-preset';future.replaceDocument({objects:[],settings});await writeFile(futurePath,await encodeDeskFile(future));

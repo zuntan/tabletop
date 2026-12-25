@@ -16,7 +16,7 @@ export function createStickerControls(form: HTMLElement, selected:()=>DeskObject
   const heading=document.createElement('legend');uiText(heading,'badges:sticker');
   const {button:repeat,menu:trigger}=stationerySplitButton('sticker');
   let last:{kind:'append';column:1|2;color:string;shape:StickerShape}={kind:'append',column:1,color:'#ef4444',shape:'circle'};
-  const showLastShape=()=>{const icon=stickerGlyph(last.shape);icon.setAttribute('width','18');icon.setAttribute('height','18');repeat.replaceChildren(icon);};
+  const showLastShape=()=>{const icon=stickerGlyph(last.shape);icon.setAttribute('width','18');icon.setAttribute('height','18');repeat.querySelector('svg')!.replaceWith(icon);};
   showLastShape();
   let repeated=false;
   const repeatTitle=()=>{repeat.title=repeated?t('badges:repeatSticker',{column:last.column,shape:stickerShapeName(last.shape),color:last.color}):t('badges:defaultSticker');};

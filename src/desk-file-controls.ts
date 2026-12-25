@@ -1,3 +1,4 @@
+import {headerMenu, recentMenu} from './browser-menus';
 import {uiStorage} from './ui-storage';
 import {pickDesktopFile} from './desktop-files';
 import { uiErrorMessage } from './i18n/errors';
@@ -26,7 +27,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   input.type = 'file'; input.accept = '.tabletop,.zip'; input.hidden = true; input.id = 'desk-file';
   const trigger=document.createElement('button');trigger.id='file-menu';trigger.type='button';trigger.className='file-menu-trigger';
   trigger.append(createIcon('folder-open',18),uiText(document.createElement('span'), 'files:menu'),createIcon('chevron-down',12));uiAttribute(trigger,'title','files:menu');uiAttribute(trigger,'aria-label','files:menu');trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
-  const menu=document.createElement('div');menu.id='file-menu-panel';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','files:operations');trigger.popoverTargetElement=menu;
+  const menu=document.createElement('div');menu.id='file-menu-panel';menu.popover='auto';menu.setAttribute('role','menu');uiAttribute(menu,'aria-label','files:operations');
   const pdf=document.createElement('button');pdf.id='open-desk-pdf';pdf.type='button';uiText(pdf,'files:openPdf');pdf.disabled=!exportPdf;
   const png=document.createElement('button');png.id='open-desk-png';png.type='button';uiText(png,'files:openPng');png.disabled=!exportPng;
   for(const [button,label]of [[save,'files:download'],[load,'files:upload'],[pdf,'files:openPdf'],[png,'files:openPng']] as const){
@@ -37,18 +38,15 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   const saveAs=document.createElement('button');saveAs.id='save-desk-as';uiText(saveAs,'files:saveAs');
   const normalLoad=document.createElement('button');normalLoad.id='load-desk';uiText(normalLoad,'files:loadNormal');
   const recent=document.createElement('button');recent.id='recent-desks';uiText(recent,'files:recent');
-  const deskLink=document.createElement('button');deskLink.id='add-desk-link';uiText(deskLink,'files:addLink');
-  for(const button of [normalSave,saveAs,normalLoad,recent,deskLink]){button.type='button';button.className='file-menu-item';button.setAttribute('role','menuitem');}
-  if(pages)for(const button of [normalSave,saveAs,normalLoad,recent,deskLink])button.hidden=true;
-  menu.prepend(normalSave,saveAs,normalLoad,recent,deskLink);
+  for(const button of [normalSave,saveAs,normalLoad,recent]){button.type='button';button.className='file-menu-item';button.setAttribute('role','menuitem');}
+  if(pages)for(const button of [normalSave,saveAs,normalLoad,recent])button.hidden=true;
+  if(!pages)menu.prepend(normalLoad,recent,document.createElement('hr'),normalSave,saveAs,document.createElement('hr'));
+  pdf.before(document.createElement('hr'));
   if(capabilities.desktop){save.hidden=true;load.hidden=true;}
   header.append(trigger,input);document.body.append(menu);
-  menu.addEventListener('toggle',()=>{const open=menu.matches(':popover-open');trigger.setAttribute('aria-expanded',String(open));if(open){normalSave.title=desk.filePath?t('files:savePath', { path: desk.filePath }):t('files:firstSave');const r=trigger.getBoundingClientRect();menu.style.left=`${Math.max(8,Math.min(r.left,innerWidth-226))}px`;menu.style.top=`${r.bottom+6}px`;}});
-  trigger.addEventListener('keydown',event=>{event.stopPropagation();if(event.key==='ArrowDown'){event.preventDefault();menu.showPopover();menu.querySelector<HTMLButtonElement>('button:not(:disabled):not([hidden])')?.focus();}});
-  menu.addEventListener('keydown',event=>{
-    event.stopPropagation();const items=[...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([hidden])')];
-    if(event.key==='Escape'){event.preventDefault();menu.hidePopover();trigger.focus();}
-    if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const current=items.indexOf(document.activeElement as HTMLButtonElement);const index=event.key==='Home'?0:event.key==='End'?items.length-1:(current+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;items[index]?.focus();}
+  if(!capabilities.desktop)headerMenu(trigger,menu);
+  menu.addEventListener('beforetoggle',()=>{
+    normalSave.title=desk.filePath?t('files:savePath', { path: desk.filePath }):t('files:firstSave');
   });
   const report = (text: string,error=false) => { const message=document.querySelector('#message')!;message.removeAttribute('data-i18n');message.textContent = text === FILE_EXISTS_MESSAGE ? t('messages:fileExists') : text;message.classList.toggle('error',error); };
   let saving=false,loading=false,normalBusy=false,picking=false;
@@ -129,17 +127,26 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(!path.endsWith('.tabletop')){report(t('files:deskLinkFormat'),true);return;}
     try{addDeskLink?.(path,name);}catch(error){report(uiErrorMessage(error),true);}
   }
-  deskLink.onclick=()=>{menu.hidePopover();if(normalBusy||!canLoad())return;if(capabilities.desktop){normalBusy=true;void pickDesktopFile('open',desk.filePath??'',t('files:linkLocation'),true).then(selected=>{if(selected&&canLoad())addReference(selected.path,selected.path.split(/[\\/]/).pop()??selected.path);}).catch(error=>report(uiErrorMessage(error),true)).finally(()=>{normalBusy=false;});return;}void askFilePath(t('files:linkLocation'),desk.filePath??'').then(path=>{if(path&&canLoad())addReference(path,path.split(/[\\/]/).pop()??path);}).catch(error=>report(String(error),true));};
-  recent.onclick=async()=>{
-    menu.hidePopover();if(normalBusy||!canLoad())return;
+  async function placeLink(path?:string){
+    if(normalBusy||!canLoad()||isConfirmDialogOpen())return;
+    const generation=desk.documentGeneration;
+    const value=path??await askFilePath(t('files:linkLocation'),desk.filePath??'');
+    if(value&&canLoad()&&generation===desk.documentGeneration)addReference(value,value.split(/[\\/]/).pop()??value);
+  }
+  if(!pages&&!capabilities.desktop)recentMenu(menu,recent,history,path=>loadPath(path),async()=>{
+    if(normalBusy||!canLoad())return;
     const entries=history.list();
-    const selected=await choiceDialog({title:t('files:recent'),message:entries.length?t('files:chooseRecent'):t('files:emptyRecent'),cancel:'cancel',choices:[...entries.map((e,i)=>({value:String(i),label:`${e.name||t('files:unnamed')} — ${e.path}`})),{value:'cancel',label:t('files:cancel')}]});
+    const selected=await choiceDialog({
+      title:t('files:recent'),message:entries.length?t('files:chooseRecent'):t('files:emptyRecent'),
+      list:entries.length>0,cancel:'cancel',
+      choices:[...entries.map((e,i)=>({value:String(i),label:`${e.name||t('files:unnamed')} — ${e.path}`})),{value:'cancel',label:t('files:cancel')}],
+    });
     if(selected==='cancel')return;const entry=entries[Number(selected)];if(!entry)return;
     const action=await choiceDialog({title:entry.name||t('files:recent'),message:entry.path,cancel:'cancel',choices:[{value:'open',label:t('files:open')},...(entry.path.endsWith('.tabletop')?[{value:'link',label:t('files:addLink')}]:[]),{value:'remove',label:t('files:removeRecent')},{value:'cancel',label:t('files:cancel')}]});
     if(action==='open')await loadPath(entry.path);
     if(action==='remove')history.remove(entry.path);
     if(action==='link'&&canLoad())addReference(entry.path,entry.name||entry.path);
-  };
+  });
   async function saveDownload(forSwitch=false){
     if(!downloadAllowed)throw new Error(t('files:fileAccessUnavailable'));
     if(saving)throw new Error(t('files:savingBusy'));
@@ -207,7 +214,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     finally { loading=false;load.disabled = false; }
   });
   return {
-    history,addReference,
+    history,addReference,placeLink,
     async saveForClose(target:Desk){if(normalBusy||loading||saving||!canLoad()||isConfirmDialogOpen())return null;normalBusy=true;try{return await saveNormal(false,target);}catch(error){report(t('files:saveFailed',{error:uiErrorMessage(error)}),true);return null;}finally{normalBusy=false;}},
     bindDesk(next: Desk) { desk=next; },
     open:loadPath,

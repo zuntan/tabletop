@@ -15,7 +15,7 @@ test('numeric preset menus preserve direct input, property drafts, pin series an
     await page.locator('#default-width').fill('1.5');
     await page.locator('#default-width').press('Tab');
     assert.equal((await call('desk_settings')).defaults.strokeWidth, 1.5);
-    await choose(page.locator('#authoring-tools'), '塗り透過（%）の候補', '100');
+    await choose(page.locator('#authoring-tools'), '塗り透過(%)の候補', '100');
     assert.equal((await call('desk_settings')).defaults.fillOpacity, 0);
     await call('desk_execute', { operations: [{ kind: 'add', object: { id: 'card', type: 'text', text: 'Memo' } }] });
     await call('desk_select', { ids: ['card'] });
@@ -34,7 +34,7 @@ test('numeric preset menus preserve direct input, property drafts, pin series an
     assert.equal(await properties.getByRole('button', { name: '線幅の候補', exact: true }).isDisabled(), true);
     const series = page.locator('#series-settings');
     await choose(series.locator('label').filter({ has: page.locator('[name="strokeWidth"]') }), '線幅の候補', '4');
-    await choose(series.locator('fieldset'), '塗り透過（%）の候補', '70');
+    await choose(series.locator('fieldset'), '塗り透過(%)の候補', '70');
     const settings = await call('desk_settings');
     assert.equal(settings.series[0].strokeWidth, 4);
     assert.ok(Math.abs(settings.series[0].thread.opacity - 0.3) < 1e-9);

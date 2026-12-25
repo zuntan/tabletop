@@ -36,7 +36,7 @@ Cross-origin hosting must permit browser access through CORS. Browsers may block
 
 A saved initial-focus card produces a view like selecting that card and pressing Fit selection immediately after startup.
 
-In the normal edition, ask AI to “Use this card as the initial view” or “Clear the initial view,” then save the desk. Desk appearance shows the registered ID read-only.
+In the normal edition, ask AI to “Use this card as the initial view” or “Clear the initial view,” then save the desk. Desk settings → Appearance shows the registered ID as a read-only field.
 
 To link to another card, pass its ID in `focus`:
 

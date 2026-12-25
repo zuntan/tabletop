@@ -1,7 +1,7 @@
 import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
 await initializePreferences();watchStyle();
-import {linkOptions} from './desktop-menu';
+import {linkOptions} from './desk-link-menu';
 import {createPanelTabs} from './panel-tabs';
 import type {DesktopPanel} from './desktop-docks';
 import {objectFilterIncludes,readObjectFilter,writeObjectFilter} from './object-filter';

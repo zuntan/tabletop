@@ -1,0 +1,58 @@
+#browser-settings {
+  box-sizing:border-box; width:510px; height:568px;
+  max-width:calc(100vw - 20px); max-height:calc(100dvh - 20px);
+  padding:0; border:1px solid var(--ui-border,#cbd5e1); border-radius:12px;
+  box-shadow:0 14px 48px #0f172a3d;
+  background:var(--ui-panel,#fff); color:var(--ui-text,#334155); font-size:13px;
+}
+#browser-settings[open] { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto auto; grid-template-columns:minmax(0,1fr); }
+#browser-settings::backdrop { background:#0f172a55; }
+#browser-settings :is(button:not([role=tab],.settings-primary),input[type=color],input[type=number]) {
+  color:var(--ui-text,#334155); background:var(--ui-input,#fff); border-color:var(--ui-border,#cbd5e1);
+}
+#browser-settings button:not([role=tab],.settings-primary):enabled:hover {
+  background:var(--ui-hover,#eff6ff); border-color:#60a5fa;
+}
+#browser-settings .desk-menu-heading { margin:0; padding:14px 18px 6px; }
+#browser-settings .settings-tabs {
+  display:flex; gap:4px; padding:0 14px; border-bottom:1px solid var(--ui-border,#cbd5e1); overflow:auto;
+}
+#browser-settings [role=tab] {
+  padding:9px 10px; flex:0 0 auto; font-size:13px; background:transparent; color:var(--ui-muted,#64748b);
+  border:0; border-bottom:2px solid transparent; border-radius:0;
+}
+#browser-settings [role=tab]:hover { background:var(--ui-input,#f1f5f9); color:inherit; }
+#browser-settings [role=tab][aria-selected=true] { color:inherit; font-weight:600; border-bottom-color:#3b82f6; }
+#browser-settings [role=tab]:focus-visible { outline-offset:-3px; }
+#browser-settings-body { padding:4px 20px 12px; overflow:auto; overscroll-behavior:contain; }
+#browser-settings #browser-settings-body label { font-size:12px; color:inherit; }
+#browser-settings #browser-settings-body .desk-menu-field { margin-top:11px; gap:5px; }
+#browser-settings #browser-settings-body .desk-menu-colors label { flex-direction:row; white-space:nowrap; flex:none; }
+#browser-settings #browser-settings-body input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; }
+#browser-settings #browser-settings-body .desk-menu-note { margin:9px 0 0; }
+#browser-settings #browser-settings-body #card-font-sample { padding:9px 12px; margin-top:8px; }
+#browser-settings #card-font-sample p { margin:0; }
+#browser-settings #browser-settings-body .line-style-picker { justify-self:start; }
+#browser-settings #browser-settings-body .line-style-picker button { min-width:52px; }
+#browser-settings #browser-settings-body .desk-menu-grid-controls select { width:auto; min-width:86px; }
+#browser-settings #ui-font-sample {
+  border:1px solid var(--ui-border,#cbd5e1); border-radius:6px; margin:14px 0; padding:14px;
+}
+#browser-settings .settings-actions {
+  padding:12px 18px 0; display:flex; align-items:center; justify-content:flex-end;
+  gap:8px; flex-wrap:wrap; border-top:1px solid var(--ui-border,#cbd5e1);
+}
+#browser-settings #settings-reset { margin-right:auto; }
+#browser-settings .settings-primary { background:#2563eb; color:#fff; border:1px solid #2563eb; min-width:74px; }
+#browser-settings .settings-primary:hover { background:#1d4ed8; }
+#browser-settings .settings-note { font-size:12px; line-height:1.5; color:var(--ui-muted,#64748b); margin:8px 18px 14px; }
+#browser-settings .settings-note.error { color:#b91c1c; }
+:root[data-theme=dark] #browser-settings .settings-note.error { color:#fda4af; }
+@media (max-width:450px) {
+  #browser-settings .settings-tabs { gap:0; padding:0 6px; }
+  #browser-settings [role=tab] { padding:9px 6px; font-size:12px; }
+  #browser-settings-body { padding:0 14px 14px; }
+  #browser-settings #browser-settings-body .desk-menu-colors { flex-wrap:wrap; }
+  #browser-settings .settings-actions { padding:10px 12px 0; gap:5px; }
+  #browser-settings .settings-actions button { font-size:12px; padding:7px; }
+}

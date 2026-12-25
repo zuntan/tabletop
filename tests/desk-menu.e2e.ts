@@ -9,7 +9,7 @@ test('desk menu edits shared appearance, previews opacity once per gesture, foll
     const menu = page.getByRole('button', { name: 'メニュー', exact: true });
     assert.equal(await page.locator('#file-menu + #desk-menu').count(), 1);
     await menu.click();
-    await page.getByRole('button', { name: '机の見た目…' }).click();
+    await page.getByRole('button', { name: '机の設定…' }).click();
     await page.getByRole('combobox', { name: '壁紙', exact: true }).selectOption('cutting-mat');
     const before = await call('desk_state'), camera = await call('desk_camera_get');
     const range = page.getByRole('slider', { name: '壁紙の不透明度' });
@@ -24,7 +24,7 @@ test('desk menu edits shared appearance, previews opacity once per gesture, foll
     await range.evaluate((node: HTMLInputElement) => { node.value = '0'; node.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#desk-surface').getAttribute('opacity'), '1');
-    await menu.click(); await page.getByRole('button', { name: '机の見た目…' }).click();
+    await menu.click(); await page.getByRole('button', { name: '机の設定…' }).click();
     const brightness = page.getByRole('slider', { name: '下地の明るさ' });
     assert.equal(await brightness.getAttribute('dir'), 'rtl');
     for (const [value, fill] of [['100', '#ffffff'], ['0', '#000000'], ['50', '#808080']]) {
@@ -43,10 +43,11 @@ test('desk menu edits shared appearance, previews opacity once per gesture, foll
     await page.getByRole('checkbox', { name: '選択枠を壁紙に合わせる', exact: true }).check();
     assert.equal((await call('desk_context')).settings.background.selectionColor, null);
     await call('desk_ui_set', { theme: 'dark' });
-    assert.equal(await page.locator('#desk-menu-panel').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(32, 41, 54)');
+    assert.equal(await page.locator('#browser-settings').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(32, 41, 54)');
     await page.keyboard.press('Escape');
     await menu.click(); await page.getByRole('button', { name: 'Tabletopについて…' }).click();
     const version=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
+    assert.equal(await page.locator('.about-edition').innerText(),'ブラウザ版（MCPあり）');
     const releaseLink=page.locator('a[href="https://github.com/zuntan/tabletop/releases"]');
     const releaseText=await releaseLink.innerText();
     assert.ok(releaseText===`Tabletop ${version}`||releaseText.startsWith(`Tabletop ${version} (`)&&/\([0-9a-f]{7,40}\)$/.test(releaseText));

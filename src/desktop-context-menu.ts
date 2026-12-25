@@ -11,6 +11,7 @@ type Action=()=>void|Promise<void>;
 export type ContextActions=Partial<Record<Command,Action|false>>;
 type Field=HTMLInputElement|HTMLTextAreaElement;
 const selectable='#desk-file-status,.approval dd,.agent-box strong,.agent-box code';
+const browserNative='a,input,textarea,select,button,[contenteditable]:not([contenteditable=false]),[data-markdown-link],[data-open-url],[data-open-desk],[data-open-media]';
 
 function fieldActions(field:Field,valid:()=>boolean):ContextActions {
   const editable=!field.readOnly;
@@ -44,8 +45,9 @@ function fieldActions(field:Field,valid:()=>boolean):ContextActions {
 }
 
 /** Keep focus and the native selection on the source, including inside modal dialogs. */
-export function installContextMenu(report:(error:unknown)=>void,desk?:(event:MouseEvent,target:Element)=>ContextActions|undefined){
-  document.documentElement.classList.add('has-context-menu');
+export function installContextMenu(report:(error:unknown)=>void,desk?:(event:MouseEvent,target:Element)=>ContextActions|undefined,scope:'application'|'desk'='application'){
+  const browser=scope==='desk';
+  if(!browser)document.documentElement.classList.add('has-context-menu');
   const menu=document.createElement('div');
   menu.id='desktop-context';menu.popover='manual';menu.setAttribute('role','menu');
   let active:HTMLButtonElement|undefined, composing=false, epoch=0;
@@ -72,6 +74,10 @@ export function installContextMenu(report:(error:unknown)=>void,desk?:(event:Mou
   window.addEventListener('mousedown',e=>{
     if(inside(e)){e.preventDefault();e.stopImmediatePropagation();}
     else if(e.button===2&&e.target instanceof Element){
+      if(browser){
+        if(e.target.closest('.markdown-text[data-text-selection]')&&!e.target.closest(browserNative))e.preventDefault();
+        return;
+      }
       // WebKitGTK can move the caret after dispatching contextmenu.
       if(e.target.closest('.markdown-text[data-text-selection],'+selectable)||
          (e.target===document.activeElement&&e.target.matches('input,textarea')))e.preventDefault();
@@ -91,13 +97,19 @@ export function installContextMenu(report:(error:unknown)=>void,desk?:(event:Mou
     active?.scrollIntoView({block:'nearest'});
   },true);
   window.addEventListener('contextmenu',e=>{
-    e.preventDefault();
+    if(!browser)e.preventDefault();
     close();
     const target=e.target;
     if(composing||!(target instanceof Element))return;
-    const field=target.closest<Field>('textarea,input:not([type]),input:is([type=text],[type=url],[type=search],[type=number],[type=email],[type=tel],[type=password])');
     let actions:ContextActions|undefined;
-    if(field&&!field.disabled){
+    const field=target.closest<Field>('textarea,input:not([type]),input:is([type=text],[type=url],[type=search],[type=number],[type=email],[type=tel],[type=password])');
+    if(browser){
+      // Leave links, native editing and touch selection to the browser. Only
+      // suppress its menu when the canvas actually offers an alternative.
+      if(e.defaultPrevented||target.closest(browserNative)||('pointerType' in e&&e.pointerType==='touch'))return;
+      actions=desk?.(e,target);
+      if(actions)e.preventDefault();
+    }else if(field&&!field.disabled){
       if(document.activeElement!==field)field.focus({preventScroll:true});
       const token=epoch;
       actions=fieldActions(field,()=>epoch===token&&!composing&&field===document.activeElement&&field.isConnected);

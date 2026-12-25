@@ -96,7 +96,7 @@ test('human thinking mode gates AI actions at receipt, preserves reads/editing a
     await call('desk_point', { ids: ['kept'] });
     assert.deepEqual((await call('desk_selection')).aiPointing, ['kept']);
     for(const id of ['reaction-controls','prop-controls','grid-snap','numbering-settings','label-descriptions'])assert.equal(await page.locator('#'+id).isVisible(),true);
-    assert.equal(await page.locator('#label-descriptions .tool-caption').textContent(), 'ピンとテキスト');
+    assert.equal(await page.locator('#label-descriptions .tool-caption').textContent(), 'ﾋﾟﾝﾃｷｽﾄ');
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

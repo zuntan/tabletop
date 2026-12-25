@@ -7,7 +7,7 @@ test('local UI language switches without changing the document, camera, selectio
   page.setDefaultTimeout(5000);
   const openLanguage = async () => {
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
   };
   try {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
@@ -69,7 +69,7 @@ test('language switching still works when browser preference storage is unavaila
   try {
     assert.equal(await page.locator('html').getAttribute('lang'), 'ja');
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('en');
     await page.waitForFunction(() => document.documentElement.lang === 'en');
     assert.equal(await page.locator('#undo').getAttribute('aria-label'), 'Undo');
@@ -88,7 +88,7 @@ test('English file dialogs cancel without changing the desk and follow a later l
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.deepEqual(await call('desk_state'), before);
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     await page.keyboard.press('Escape');
@@ -114,7 +114,7 @@ test('color palette and style labels follow the local language without repaintin
     await palette.getByRole('button', { name: 'Transparent (none)', exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     await page.keyboard.press('Escape');
@@ -140,7 +140,7 @@ test('new pin series use the creation language while existing series names survi
     assert.equal(before.settings.series.at(-1).name, 'Series 2');
     assert.equal(await page.locator('#series-fit').textContent(), 'Fit frame to text');
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     assert.equal(await page.locator('#series-fit').textContent(), '枠を文字にあわせる');
@@ -154,6 +154,8 @@ test('localized stationery explains Japanese artwork and preserves badge data wh
   const { page, call, close, errors } = await openTestDesk('ui-language-badges', undefined, undefined, 'en-US');
   page.setDefaultTimeout(5000);
   try {
+    assert.equal(await page.locator('#reaction-more .tool-caption').innerText(), 'Reactions');
+    assert.equal(await page.locator('#label-descriptions .tool-caption').innerText(), 'Pin text');
     await call('desk_execute', { operations: [{ kind: 'add', object: { id: 'note', type: 'text', text: '日本語の本文', x: 100, y: 100 } }] });
     await call('desk_select', { ids: ['note'] });
     await page.locator('#stamp-menu').click();
@@ -183,10 +185,12 @@ test('localized stationery explains Japanese artwork and preserves badge data wh
     assert.equal(note.stickers.items[0].shape, 'heart');
     assert.deepEqual(note.reactions, ['✔']);
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     assert.equal(await stamp.getAttribute('aria-label'), '済を押す');
+    assert.equal(await page.locator('#reaction-more .tool-caption').innerText(), 'ﾘｱｸｼｮﾝ');
+    assert.equal(await page.locator('#label-descriptions .tool-caption').innerText(), 'ﾋﾟﾝﾃｷｽﾄ');
     assert.equal(await page.locator('[data-reaction="✔"]').getAttribute('aria-label'), '✔ チェック');
     assert.deepEqual(await call('desk_state'), before);
     assert.deepEqual(errors, []);
@@ -212,7 +216,7 @@ test('English editing controls and connection display preserve drafts and local 
     await page.getByRole('textbox', { name: 'Bell note', exact: true }).fill('Keep this bell draft');
     await page.getByRole('button', { name: 'Keep the note and close', exact: true }).click();
     await page.locator('#desk-menu').click();
-    await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+    await page.locator('#open-language-settings').click();
     await page.locator('#ui-language').selectOption('ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     assert.equal(await page.locator('#connection-url').inputValue(), 'https://example.invalid/');
@@ -247,7 +251,7 @@ test('creation uses the current language and QR fallback refreshes without chang
   assert.match(decodeURIComponent((await popup.locator('img').getAttribute('src'))!.split(',')[1]),/>Too long<\/text>/);
   await popup.close();
   const before=await call('desk_state');
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');
   await page.waitForFunction(()=>document.documentElement.lang==='ja');
   await page.waitForFunction(()=>decodeURIComponent(document.querySelector('[data-id="overflow"] .qr-image')!.getAttribute('href')??'').includes('長すぎます'));
   assert.match((await call('desk_asset_read',{id:'overflow'})).svg,/>長すぎます<\/text>/);
@@ -280,7 +284,7 @@ test('camera, deletion and pin navigation labels switch without editing the sele
   await call('desk_select',{ids:['p1']});
   await page.getByRole('button',{name:'Go to next pin',exact:true}).waitFor();
   const pins=await call('desk_state');
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');
   await page.waitForFunction(()=>document.documentElement.lang==='ja');
   assert.equal(await page.locator('#pin-navigation [data-direction="next"]').getAttribute('aria-label'),'次のピンへ移動');
   assert.equal(await page.locator('#delete-eraser').textContent(),'まるっと消しゴムで削除');
@@ -300,7 +304,7 @@ test('English copy notices and standalone status survive language switching', {t
   try{
    await standalone.goto(`http://127.0.0.1:${port}/?connect=off`);
    await standalone.waitForFunction(()=>document.querySelector('#connection')?.textContent==='No AI connection (standalone desk)');
-   await standalone.locator('#desk-menu').click();await standalone.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await standalone.locator('#ui-language').selectOption('ja');
+   await standalone.locator('#desk-menu').click();await standalone.locator('#open-language-settings').click();await standalone.locator('#ui-language').selectOption('ja');
    await standalone.waitForFunction(()=>document.documentElement.lang==='ja');
    assert.equal(await standalone.locator('#connection').textContent(),'AI未接続（単独の机）');
    assert.match(await standalone.locator('#connection-detail').textContent()??'',/アップロード／ダウンロード/);
@@ -319,7 +323,7 @@ test('automatic launch names use the initial language and explicit names stay li
   await ja.goto(`http://127.0.0.1:${port}/?connect=off&newDeskName=Untitled(2)&newDeskNameAuto=1`);
   await ja.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='無題(2)');
   assert.equal(new URL(ja.url()).searchParams.has('newDeskName'),false);assert.equal(new URL(ja.url()).searchParams.has('newDeskNameAuto'),false);
-  await ja.locator('#desk-menu').click();await ja.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await ja.locator('#ui-language').selectOption('en');
+  await ja.locator('#desk-menu').click();await ja.locator('#open-language-settings').click();await ja.locator('#ui-language').selectOption('en');
   await ja.waitForFunction(()=>document.documentElement.lang==='en');assert.equal(await ja.locator('#desk-name').textContent(),'無題(2)');
   await en.goto(`http://127.0.0.1:${port}/?connect=off&newDeskName=Untitled(3)&newDeskNameAuto=1`);
   await en.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Untitled(3)');
@@ -343,7 +347,7 @@ test('connection diagnostics and released details use the UI language without ex
   assert.deepEqual(await call('desk_state'),before);
   await call('desk_release',{confirm:true});
   await page.waitForFunction(()=>document.querySelector('#connection-detail')?.textContent?.startsWith('The AI connection was released'));
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');
   await page.waitForFunction(()=>document.documentElement.lang==='ja');
   assert.match(await page.locator('#connection-detail').textContent()??'',/^AIとの接続を解放しました/);
   assert.equal((await page.locator('[data-id="kept"] .markdown-text').textContent())?.trim(),'Stay here');assert.equal(sockets,0);assert.deepEqual(errors,[]);
@@ -367,7 +371,7 @@ test('object control labels keep user text literal and translated drawing hints 
   await call('desk_execute',{operations:[{kind:'update',id:ruler.id,patch:{rulerMode:'center',rulerMaterial:'bamboo'}}]});
   const rulerTitle=page.locator(`[data-id="${ruler.id}"] [data-ruler-body] > title`);assert.equal(await rulerTitle.textContent(),'Ruler: Equal centers · Bamboo · 0 cards');
   const before=await call('desk_state');
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');await page.waitForFunction(()=>document.documentElement.lang==='ja');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');await page.waitForFunction(()=>document.documentElement.lang==='ja');
   assert.equal(await page.locator('[data-open-media="pic"]').getAttribute('aria-label'),`画像を別タブで開く：${name}`);
   assert.equal(await page.locator('[data-open-media="pic"] b').count(),0);
   assert.equal(await page.locator('[data-open-desk="desk"]').getAttribute('aria-label'),'机を開く：Example');
@@ -388,7 +392,7 @@ test('shared validation translates human errors but keeps MCP diagnostics Englis
   await page.locator('#file-create').click();
   await page.waitForFunction(()=>document.querySelector('#message')?.textContent?.startsWith('Pins, props and wayfinders cannot go in a clear folder.'));
   assert.deepEqual(await call('desk_state'),before);
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');await page.waitForFunction(()=>document.documentElement.lang==='ja');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');await page.waitForFunction(()=>document.documentElement.lang==='ja');
   await page.locator('#desk-menu').click();await page.locator('#file-create').click();
   await page.waitForFunction(()=>document.querySelector('#message')?.textContent==='ピン・小物・道しるべはクリアファイルに入れられません。選択から外してください');
   const ja=await invalid();assert.equal(ja.isError,true);assert.deepEqual(ja.content,en.content);
@@ -403,7 +407,7 @@ test('shape and text-fitting palette headings follow a language switch',{timeout
   await call('desk_select',{ids:['shape']});
   const before=await call('desk_state');
   await page.locator('#desk-menu').click();
-  await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();
+  await page.locator('#open-language-settings').click();
   await page.locator('#ui-language').selectOption('en');await page.keyboard.press('Escape');
   await page.locator('[data-add="rect"]').click();
   await page.getByRole('dialog',{name:'Shapes choices',exact:true}).waitFor();
@@ -424,7 +428,7 @@ test('raster web placeholders use the UI language without rewriting the web card
   const before=await call('desk_state');
   await call('desk_raster',{ids:['web']});
   assert.ok(await page.evaluate(()=>(window as any).rasterCopies.some((s:string)=>s.includes('Web page (page content is not captured)'))));
-  await page.locator('#desk-menu').click();await page.locator('#desk-menu-panel > .desk-menu-item').nth(1).click();await page.locator('#ui-language').selectOption('ja');await page.keyboard.press('Escape');
+  await page.locator('#desk-menu').click();await page.locator('#open-language-settings').click();await page.locator('#ui-language').selectOption('ja');await page.keyboard.press('Escape');
   await page.evaluate(()=>(window as any).rasterCopies=[]);
   await call('desk_raster',{ids:['web']});
   assert.ok(await page.evaluate(()=>(window as any).rasterCopies.some((s:string)=>s.includes('Web資料（ページ内容の画像化は対象外）'))));
