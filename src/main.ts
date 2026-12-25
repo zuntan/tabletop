@@ -307,7 +307,7 @@ const cancelWayfinding=(reason:WayfinderStopReason='human')=>{wayfinderTravel.ca
 const wayfinderMarker=svg('g',{'pointer-events':'none','aria-hidden':'true','data-wayfinder-marker':''});viewport.append(wayfinderMarker);
 const objectAnimator = new ObjectMoveAnimator();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
+const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraZoomed();});
 const wheelPan = new WheelPan(()=>({...camera}),next=>{Object.assign(camera,next);cameraPanned();});
 // Chromium emits Ctrl+wheel for trackpad pinch without a physical Ctrl key.
 let physicalControl=false;
@@ -573,6 +573,14 @@ function cameraPanned() {
   floating?.refresh();
 }
 
+function cameraZoomed() {
+  $('#zoom-reset .tool-icon').textContent = zoomCaption(camera.zoom);
+  refreshPinPresentation('zoom');
+  positionCamera();
+  drawSelectionOverlays(undefined, renderedScene);
+  floating?.refresh();
+}
+
 function cameraChanged() {
   const {background, grid} = desk.settingsSnapshot();
   deskBackground.update(background);
@@ -602,12 +610,17 @@ function pinDescriptionVisible(object: DeskObject) { return pinMode(object) === 
 function connectorForView(object: DeskObject): DeskObject {
   return connectedObjectForView(object,renderedScene,camera.zoom);
 }
-function refreshPinPresentation() {
+function refreshPinPresentation(change: 'scene' | 'zoom' = 'scene') {
   renderedRounding = buildJunctionRounding(renderedScene.map(connectorForView));
   for (const object of renderedScene) {
+    const pinCallout = object.callout?.binding && renderedById.get(object.callout.binding.objectId)?.type === 'label';
+    // Ordinary decorations inherit the viewport scale. Redraw the entire group of
+    // badges together when one is fixed so their paint order never changes.
+    if (change === 'zoom' && !pinCallout && object.type !== 'label' && !isConnector(object)
+      && !object.reactionFixed && !object.stickers?.fixed) continue;
     const node = drawnNodes.get(object.id);
     if (!node) continue;
-    if (object.callout?.binding && renderedById.get(object.callout.binding.objectId)?.type === 'label') {
+    if (pinCallout) {
       const path = node.querySelector('.text-callout');
       const visual = connectorForView(object);
       path?.setAttribute('d', calloutPath(visual)); drawCalloutLeader(node, visual);
@@ -743,7 +756,6 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   }
   textListPanel?.refresh();
   alignmentPanel?.refresh();floating?.refresh();
-  const colors = frameColors(desk.settingsSnapshot().background);
   $<HTMLButtonElement>('#clear-ai-pointing').disabled = desk.pointed().length === 0;
   const fit = $('#fit'),count=desk.selected().length,fitSelection=$<HTMLButtonElement>('#fit-selection'),fitWidth=$<HTMLButtonElement>('#fit-width');
   uiAttribute(fit,'title','shell:fitAll');uiAttribute(fit,'aria-label','shell:fitAll');
@@ -755,6 +767,11 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   uiAttribute(fitWidth,'title','shell:fitWidthTitle');uiAttribute(fitWidth,'aria-label','shell:fitWidthTitle');
   uiText(fitWidth.querySelector('.tool-caption')!,'shell:fitWidthCaption');
   uiText(operationHint,textSelection.isActive()?(textSelection.blocksWheel()?'shell:touchTextSelectionHint':'shell:textSelectionHint'):'shell:operationHint');
+  drawSelectionOverlays(preview, scene);
+}
+
+function drawSelectionOverlays(preview?: DeskObject[], scene?: DeskObject[]) {
+  const colors = frameColors(desk.settingsSnapshot().background);
   overlays.replaceChildren();
   const selected = preview ?? desk.selected().map(id => scene?.find(object=>object.id===id) ?? desk.get(id));
   updateNavigation(selected.length === 1 ? selected[0] : undefined, scene ?? renderedScene);
@@ -821,7 +838,9 @@ function renderDecorations(ids:string[]){
     if(!node)continue;
     const source=object.cutout?node.querySelector<SVGGElement>('[data-cutout-source]'):node;
     if(source)drawStamp(source,object.cutout?cutoutSourceObject(object):object,compactStamp(id));
-    drawReactions(node,object,pinDescriptionVisible(object),camera.zoom);drawStickers(node,object,camera.zoom);
+    drawReactions(node,object,pinDescriptionVisible(object),camera.zoom);
+    updateQrCardLayout(node,object,camera.zoom);
+    drawStickers(node,object,camera.zoom);
   }
   renderedScene=renderedScene.map(object=>updates.get(object.id)??object);
   $('#revision').textContent=`rev. ${desk.revision}`;
