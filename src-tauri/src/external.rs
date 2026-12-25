@@ -55,7 +55,8 @@ fn validate_url(value: &str) -> Result<String, String> {
 }
 #[tauri::command]
 pub async fn desktop_open_url(window: tauri::WebviewWindow, url: String) -> Result<(), String> {
-    let permitted = window.label() == "main" || window.label()=="ai-management"
+    let permitted = window.label() == "main"
+        || window.label() == "ai-management"
         || window
             .state::<crate::panels::Panels>()
             .0
@@ -65,10 +66,11 @@ pub async fn desktop_open_url(window: tauri::WebviewWindow, url: String) -> Resu
     if !permitted {
         return Err("Unexpected window".into());
     }
-    if window.label()!="ai-management" && window
-        .state::<crate::shell::NativeModal>()
-        .0
-        .load(std::sync::atomic::Ordering::SeqCst)
+    if window.label() != "ai-management"
+        && window
+            .state::<crate::shell::NativeModal>()
+            .0
+            .load(std::sync::atomic::Ordering::SeqCst)
     {
         return Err("A modal window is open".into());
     }

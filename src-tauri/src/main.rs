@@ -3,40 +3,40 @@
     windows_subsystem = "windows"
 )]
 
-mod connection_target;
+#[cfg(feature = "desktop")]
+mod agents;
 #[cfg(feature = "desktop")]
 mod config;
-#[cfg(feature = "desktop")]
-mod window_layout;
-#[cfg(feature = "desktop")]
-mod identity;
-#[cfg(feature = "desktop")]
-mod network;
-#[cfg(all(feature="desktop",target_os="macos"))]
-mod mac_quit;
+mod connection_target;
 #[cfg(feature = "desktop")]
 mod desktop_files;
 #[cfg(feature = "desktop")]
-mod file_dialog;
-#[cfg(feature = "desktop")]
 mod external;
 mod file_common;
-mod mcp_transfer;
+#[cfg(feature = "desktop")]
+mod file_dialog;
+#[cfg(feature = "desktop")]
+mod identity;
+#[cfg(all(feature = "desktop", target_os = "macos"))]
+mod mac_quit;
 mod mcp;
+mod mcp_transfer;
 #[cfg(feature = "desktop")]
 mod message_box;
+#[cfg(feature = "desktop")]
+mod network;
 #[cfg(feature = "desktop")]
 mod panel_frame;
 #[cfg(feature = "desktop")]
 mod panels;
 #[cfg(feature = "desktop")]
+mod popup;
+#[cfg(feature = "desktop")]
 mod preview;
 #[cfg(feature = "desktop")]
 mod shell;
-#[cfg(feature="desktop")]
-mod popup;
-#[cfg(feature="desktop")]
-mod agents;
+#[cfg(feature = "desktop")]
+mod window_layout;
 
 fn main() {
     if let Err(error) = run() {
