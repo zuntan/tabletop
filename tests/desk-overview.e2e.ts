@@ -35,3 +35,31 @@ test('low-zoom footer warns about islands; two-rectangle overview opens without 
   assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('a map drag between the zoom and overview frames starts at the current camera', {timeout:30_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('map-camera-sync');
+ try{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('#overview-toggle').click();
+  const map=page.locator('#overview-map');
+  await map.waitFor({state:'visible'});
+  const box=(await map.boundingBox())!;
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  // Deliver the last off-center zoom just before pointer capture. The map
+  // has not painted its next frame yet, but the camera already moved.
+  await map.evaluate(node=>node.addEventListener('pointerdown',()=>{
+    const canvas=document.querySelector('#canvas')!,r=canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-600,clientX:r.right-20,clientY:r.bottom-20}));
+  },{once:true,capture:true}));
+  await page.mouse.down();
+  const before=await call('desk_camera_get');
+  assert.ok(before.zoom>1);
+  await page.mouse.move(x+3,y);await page.mouse.up();
+  const after=await call('desk_camera_get');
+  assert.equal(after.zoom,before.zoom);
+  assert.ok(after.center.x>before.center.x);
+  assert.ok(Math.abs(after.center.y-before.center.y)<.001,'horizontal drag must not jump vertically');
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

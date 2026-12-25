@@ -18,10 +18,16 @@ test('overview switches corners, floats, follows the owner and restores after hi
   const deadline=Date.now()+5000;while(true){try{await wd('/status');break;}catch(error){if(Date.now()>deadline)throw error;await delay(40);}}
   session=(await wd('/session',{capabilities:{alwaysMatch:{'webkitgtk:browserOptions':{binary}}}})).sessionId;
   await until("return document.querySelector('#connection')?.getAttribute('data-i18n')==='files:desktopReady';");main=await wd(`/session/${session}/window`);formatBackup=await js("return localStorage.getItem('tabletop.format-styles.v1');");haveBackup=true;
-  async function place(value:string){await click('#overview-placement');await until("return document.querySelector('#overview-placement-menu').matches(':popover-open');");assert.deepEqual(await js("return [...document.querySelectorAll('#overview-placement-menu [data-tool-placement]')].map(b=>b.dataset.toolPlacement);"),['top-left','bottom-right','float','hidden']);await click(`[data-tool-placement=${value}]`);}
+  async function place(value:string,keyboard=false){
+   if(keyboard){
+    await js("document.querySelector('#overview-placement').focus();return true;");
+    await wd(`/session/${session}/actions`,{actions:[{type:'key',id:'overview-keyboard',actions:[{type:'keyDown',value:'\uE00D'},{type:'keyUp',value:'\uE00D'}]}]});
+    await wd(`/session/${session}/actions`,undefined,'DELETE');
+   }else await click('#overview-placement');
+   await until("return document.querySelector('#overview-placement-menu').matches(':popover-open');");assert.deepEqual(await js("return [...document.querySelectorAll('#overview-placement-menu [data-tool-placement]')].map(b=>b.dataset.toolPlacement);"),['top-left','bottom-right','float','hidden']);await click(`[data-tool-placement=${value}]`);}
   async function dragMap(){const p=await js("const m=document.querySelector('#overview-map'),p=new DOMPoint(82,56).matrixTransform(m.getScreenCTM());return{x:p.x*devicePixelRatio,y:p.y*devicePixelRatio,dx:20*devicePixelRatio,dy:10*devicePixelRatio};");await wd(`/session/${session}/actions`,{actions:[{type:'pointer',id:'map-drag',parameters:{pointerType:'mouse'},actions:[{type:'pointerMove',origin:'viewport',x:Math.round(p.x),y:Math.round(p.y)},{type:'pointerDown',button:0},{type:'pointerMove',origin:'viewport',duration:200,x:Math.round(p.x+p.dx),y:Math.round(p.y+p.dy)},{type:'pointerUp',button:0}]}]});await wd(`/session/${session}/actions`,undefined,'DELETE');}
   const revision=await js("return document.querySelector('#revision').textContent;");
-  await place('top-left');await until("return !document.querySelector('#overview-panel').hidden;");
+  await place('top-left',true);await until("return !document.querySelector('#overview-panel').hidden;");
   assert.equal(await js("return document.querySelector('#desk-overview').dataset.corner;"),'top-left');
   await place('bottom-right');
   assert.equal(await js("return document.querySelector('#desk-overview').dataset.corner;"),'bottom-right');
@@ -39,9 +45,12 @@ test('overview switches corners, floats, follows the owner and restores after hi
   assert.equal(await js("return document.querySelectorAll('#overview-map rect').length;"),2);
   assert.equal(await js("return getComputedStyle(document.querySelector('[data-overview-all]')).display==='none';"),false);
   await at('main');const floatCamera=await js("return {transform:document.querySelector('#viewport').getAttribute('transform'),zoom:document.querySelector('#zoom-reset').textContent,revision:document.querySelector('#revision').textContent};");
+  const expanded=()=>js("return document.querySelector('#overview-toggle').getAttribute('aria-expanded');");
+  assert.equal(await expanded(),'true','floating map is open, although the embedded panel is hidden');
   await at('overview');await dragMap();await delay(200);await at('main');
   await until(`return document.querySelector('#viewport').getAttribute('transform')!==${JSON.stringify(floatCamera.transform)};`);
   assert.equal(await js("return document.querySelector('#zoom-reset').textContent;"),floatCamera.zoom);assert.equal(await js("return document.querySelector('#revision').textContent;"),floatCamera.revision);
+  assert.equal(await expanded(),'true','camera changes must not collapse the floating map indicator');
   await at('overview');
   const before=await js("return document.querySelector('[data-overview-all]').getAttribute('width');");
   await js("return window.__TAURI__.event.listen('desktop-panel-state',e=>window.__lastMapContext=e.payload.context).then(()=>true);");

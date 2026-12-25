@@ -74,3 +74,16 @@ test('zoom buttons animate, accumulate clicks and keyboard activation, and reset
   assert.deepEqual(await call('desk_state'),state);assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('Space activates each focused zoom button', {timeout:25_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('zoom-space');
+ try{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for(const [id,zoom] of [['zoom-in',1.25],['zoom-reset',1],['zoom-out',.8]] as const){
+   await page.locator('#'+id).focus();
+   await page.keyboard.press('Space');
+   near((await call('desk_camera_get')).zoom,zoom);
+  }
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

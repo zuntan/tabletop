@@ -5,6 +5,7 @@ import {createIcon} from './icons';
 import {t,languageChangeEvent} from './i18n';
 import {createOverviewPlacementMenu,type OverviewPlacement} from './overview-placement-menu';
 import type {createDeskOverview} from './desk-overview';
+import type {OverviewSnapshot} from './desk-overview-map';
 
 /** Map mirror; bounds flow out and validated camera-only drag intents flow back. */
 export function createDesktopOverview(overview:ReturnType<typeof createDeskOverview>,hooks:{context:()=>string;pan:(center:{x:number;y:number},context:string)=>void;canMove:()=>boolean;report:(error:unknown)=>void}){
@@ -16,8 +17,8 @@ export function createDesktopOverview(overview:ReturnType<typeof createDeskOverv
  const choices=createOverviewPlacementMenu(menu,value=>{void change(value).catch(hooks.report);});
  menu.addEventListener('beforetoggle',event=>{if((event as ToggleEvent).newState==='open'){choices.update(placement);choices.position(button);}});
  menu.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(menu.matches(':popover-open'))));
- function display(){overview.setDisplay(placement!=='hidden'&&placement!=='float',corner);overview.toggle.setAttribute('aria-expanded',String(placement!=='hidden'));button.title=t('desktop:dock');button.setAttribute('aria-label',t('desktop:dock'));}
- async function publish(force=false){if(!instance||!ready)return;const snapshot=overview.snapshot();if(!snapshot)return;const data={snapshot,context:hooks.context(),corner,language:document.documentElement.lang,theme:document.documentElement.dataset.theme??'light'};const key=JSON.stringify(data);if(!force&&key===signature)return;const current=instance;try{await api.core.invoke('desktop_panel_publish',{panel:'overview',instance:current,payload:{...data,instance:current,serial:++serial}});if(instance===current)signature=key;}catch(error){if(instance===current)hooks.report(error);}}
+ function display(){overview.setDisplay(placement!=='hidden',corner,placement==='float');button.title=t('desktop:dock');button.setAttribute('aria-label',t('desktop:dock'));}
+ async function publish(force=false,view?:OverviewSnapshot){if(!instance||!ready)return;const snapshot=view??overview.snapshot();if(!snapshot)return;const data={snapshot,context:hooks.context(),corner,language:document.documentElement.lang,theme:document.documentElement.dataset.theme??'light'};const key=JSON.stringify(data);if(!force&&key===signature)return;const current=instance;try{await api.core.invoke('desktop_panel_publish',{panel:'overview',instance:current,payload:{...data,instance:current,serial:++serial}});if(instance===current)signature=key;}catch(error){if(instance===current)hooks.report(error);}}
  async function close(){if(!instance)return;const current=instance;await api.core.invoke('desktop_panel_close',{panel:'overview',instance:current,force:true});if(instance===current){instance=undefined;ready=false;signature='';}}
  async function change(value:OverviewPlacement){
   if(busy||!hooks.canMove())throw Error(t('files:desktopSwitchBusy'));
@@ -28,7 +29,7 @@ export function createDesktopOverview(overview:ReturnType<typeof createDeskOverv
   }finally{busy=false;}
  }
  overview.toggle.onclick=()=>{void change(placement==='hidden'?last:'hidden').catch(hooks.report);};
- overview.subscribe(()=>{void publish();});document.addEventListener(languageChangeEvent,()=>{display();void publish(true);});
+ overview.subscribe(view=>{void publish(false,view);});document.addEventListener(languageChangeEvent,()=>{display();void publish(true);});
  new MutationObserver(()=>{void publish(true);}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
  const connected=(async()=>{
   await api.event.listen<{panel:string;instance:string}>('desktop-panel-ready',event=>{if(event.payload.panel==='overview'&&event.payload.instance===instance){ready=true;void publish(true);}});

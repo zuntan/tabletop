@@ -449,6 +449,10 @@ const captureButton=document.createElement('button');captureButton.id='camera-ca
 captureButton.onclick=()=>{if(busy||gesture||editor.isActive()||identityControls.isEditing()||doodleEditor.isActive()||captureCamera.isActive()||imageTrim?.isActive()||lineInput.isActive()||isConfirmDialogOpen())return;stopCamera();void captureCamera.open();};
 $('#numbering-settings').after($('#label-descriptions'));
 $('main').append($('.toolbar-view'));
+// A focused view control consumes Space as a button. On the canvas it starts a pan.
+$('.toolbar-view').addEventListener('keydown',event=>{
+  if(event.code==='Space'&&event.target instanceof HTMLButtonElement)event.stopPropagation();
+});
 const activityLed = createActivityLed($('footer'));
 const centerViewButton=document.createElement('button');centerViewButton.id='view-center';centerViewButton.type='button';
 iconButton(centerViewButton,'',t('messages:originCenter'));$('#fit-controls').after(centerViewButton);
