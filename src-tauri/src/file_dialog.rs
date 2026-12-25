@@ -67,8 +67,14 @@ pub async fn desktop_file_choose(
     if window.label() != "main" {
         return crate::preview::grant_save(&window, path, native_confirmed).await;
     }
+    let disk_version = if native_confirmed {
+        let file = crate::file_common::fingerprint(std::path::Path::new(path))?;
+        Some(crate::file_common::disk_version(file.as_ref()))
+    } else {
+        None
+    };
     Ok(Some(
-        json!({"path":path,"overwriteConfirmed":native_confirmed}),
+        json!({"path":path,"overwriteConfirmed":native_confirmed,"diskVersion":disk_version}),
     ))
 }
 #[cfg(target_os = "linux")]

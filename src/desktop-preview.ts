@@ -1,10 +1,11 @@
 import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
-await initializePreferences();watchStyle();
+await initializePreferences();watchStyle({followLanguage:true});
 import {previewFilename} from './preview-labels';
 import {native} from './desktop-host';
 import {createIcon} from './icons';
 import {t,isUiLanguage,setUiLanguage} from './i18n';
+import {uiAttribute,type UiKey} from './i18n/dom';
 import {dataBytes} from './binary-envelope';
 import {randomUuid} from './portable-crypto';
 import {nativeModalReady,clearNativeModal,nativeConfirmationActive} from './native-message-box';
@@ -14,10 +15,20 @@ const language=new URLSearchParams(location.search).get('language');if(isUiLangu
 const root=document.querySelector('#preview')!;
 root.innerHTML=`<main id="preview-viewport"><div id="preview-stage"><img id="preview-image" alt=""></div></main><footer><span id="preview-status" role="status"></span><div id="preview-controls" role="toolbar"><button id="preview-copy"></button><button id="preview-save"></button><button id="preview-external"></button><button id="preview-minus"></button><span id="preview-zoom"></span><button id="preview-plus"></button><button id="preview-fit"></button><button id="preview-actual">100%</button></div></footer>`;
 const element=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T;
-element('preview-controls').setAttribute('aria-label',t('desktop:previewControls'));
-for(const [id,key,icon]of [['copy','previewCopy','clipboard'],['save','previewSave','device-floppy'],['external','previewExternal','arrow-up-right'],['fit','previewFit','maximize']] as const){const button=element('preview-'+id),label=t(`desktop:${key}` as const);button.replaceChildren(createIcon(icon,16));button.title=label;button.setAttribute('aria-label',label);}
-for(const [id,key,icon]of [['minus','zoomOut','minus'],['plus','zoomIn','plus']] as const){const button=element('preview-'+id),label=t(`shell:${key}` as const);button.replaceChildren(createIcon(icon,16));button.title=label;button.setAttribute('aria-label',label);}
-element('preview-actual').title=t('desktop:previewActual');element('preview-actual').setAttribute('aria-label',t('desktop:previewActual'));
+uiAttribute(element('preview-controls'),'aria-label','desktop:previewControls');
+function labelControl(id:string,key:UiKey,icon?:Parameters<typeof createIcon>[0]){
+ const button=element('preview-'+id);
+ if(icon)button.replaceChildren(createIcon(icon,16));
+ uiAttribute(button,'title',key);
+ uiAttribute(button,'aria-label',key);
+}
+labelControl('copy','desktop:previewCopy','clipboard');
+labelControl('save','desktop:previewSave','device-floppy');
+labelControl('external','desktop:previewExternal','arrow-up-right');
+labelControl('fit','desktop:previewFit','maximize');
+labelControl('minus','shell:zoomOut','minus');
+labelControl('plus','shell:zoomIn','plus');
+labelControl('actual','desktop:previewActual');
 
 const status=element('preview-status'),api=native(),view=element('preview-viewport'),stage=element('preview-stage'),image=element<HTMLImageElement>('preview-image');
 let blob:Blob,format:PreviewFormat,name='',busy=false,zoom=1,fit=true;

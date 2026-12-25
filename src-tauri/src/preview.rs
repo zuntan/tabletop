@@ -271,6 +271,7 @@ pub async fn desktop_preview_upload(
                 &name,
                 tauri::WebviewUrl::App(format!("preview.html?language={language}").into()),
             )
+            .browser_accelerator_keys(false)
             .title(title)
             .visible(false)
             .inner_size(960.0, 720.0)

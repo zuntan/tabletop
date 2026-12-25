@@ -8,7 +8,7 @@ import {desktopAgents,type Agent} from './desktop-agents';
 import {preferences,initializePreferences,reloadPreferences,flushPreferences,watchStyle} from './desktop-preferences';
 import {bindPopup,tr,type Item} from './desktop-menu';
 import {linkOptions,recentItems} from './desk-link-menu';
-import {pickDesktopFile} from './desktop-files';
+import {pickDesktopFile,rememberDesktopFile} from './desktop-files';
 import {readDesktopLayout} from './desktop-layout';
 import {settingsSchema} from './settings';
 import {textPrefix} from './text-prefix';
@@ -1559,6 +1559,13 @@ async function pasteFromToolbar(at?:Point) {
 $('#image').onclick = () => {if(!canSwitchDesk())return;pendingImagePicker=true;$<HTMLInputElement>('#file').click();};
 $<HTMLInputElement>('#file').addEventListener('cancel',()=>{pendingImagePicker=false;});
 $<HTMLInputElement>('#file').onchange = event => {pendingImagePicker=false;const input = event.target as HTMLInputElement;void addFiles([...input.files ?? []]);input.value='';};
+// The desktop WebView routes native file drops to HTML. Only the workspace
+// imports images. Dropping a file elsewhere must not navigate away from the desk.
+if (desktopMode) for (const type of ['dragover','drop'] as const) {
+  document.addEventListener(type, event => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+}
 $('#workspace').addEventListener('dragover', event => { event.preventDefault(); });
 $('#workspace').addEventListener('drop', event => { event.preventDefault(); if (!busy) void addFiles([...event.dataTransfer?.files ?? []]); });
 // Some Linux browsers emit paste before auxclick, after pointerup has ended the pan.
@@ -1827,11 +1834,11 @@ function showDesktopTab(next:Desk){
   if(next.filePath)deskFiles.record(next.filePath);
   if(next.filePath||next.hasUnsavedChanges())fitView([]);
 }
-function openDesktopDocument(document:unknown,path:string){
+function openDesktopDocument(document:unknown,path:string,diskVersion:string){
   if(!canSwitchDesk())throw Error(t('files:desktopSwitchBusy'));
   const target=agents?.canReuseTab()?desk:new Desk(newDeskSettings());
   target.replaceDocument(document);
-  target.filePath=path;
+  rememberDesktopFile(target,path,diskVersion);
   if(target!==desk)return showDesktopTab(target);
   deskFiles.record(path);
   refreshLoadedDesk();

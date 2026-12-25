@@ -1,6 +1,6 @@
 import {headerMenu, recentMenu} from './browser-menus';
 import {uiStorage} from './ui-storage';
-import {pickDesktopFile} from './desktop-files';
+import {pickDesktopFile,desktopFileVersion,rememberDesktopFile} from './desktop-files';
 import { uiErrorMessage } from './i18n/errors';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
 import { FILE_EXISTS_MESSAGE, isFileExistsError } from './file-errors';
@@ -16,7 +16,7 @@ import { createIcon } from './icons';
 import { headerIcon } from './header-icon';
 import { confirmAction, confirmUnsavedChanges, isConfirmDialogOpen } from './confirm-dialog';
 
-export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;openDesktopDocument?:(document:unknown,path:string)=>void;onSaved?:()=>void;prepareDocument?:(target:Desk)=>boolean;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
+export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh: () => void, canLoad: () => boolean, exportPdf?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, remote?:(request:unknown)=>Promise<any>, addDeskLink?:(path:string,name:string)=>void, pages=false, exportPng?: () => Promise<{bytes:Uint8Array;revision:number;webCount:number}>, capabilities:{download?:boolean;desktop?:boolean;openDesktopDocument?:(document:unknown,path:string,diskVersion:string)=>void;onSaved?:()=>void;prepareDocument?:(target:Desk)=>boolean;preview?:(format:'pdf'|'png')=>Promise<{revision:number;webCount:number}>}={}) {
   const save = document.createElement('button');
   const downloadAllowed=capabilities.download!==false;
   save.disabled=!downloadAllowed;
@@ -53,7 +53,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
   let storage:ReturnType<typeof uiStorage>|null=null;try{storage=uiStorage();}catch{}
   const history=new DeskFileHistory(storage);
   const snapshot=(target:Desk)=>({sessionId:target.sessionId,revision:target.revision,generation:target.documentGeneration,settings:target.settingsSnapshot()});
-  async function saveNormal(as=false,target=desk){
+  async function saveNormal(as=false,target=desk):Promise<number|null>{
     if(capabilities.prepareDocument&&!capabilities.prepareDocument(target))return null;
     if(!remote)throw new Error(t('files:needMcp'));
     const generation=target.documentGeneration;
@@ -64,16 +64,43 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
     if(target.documentGeneration!==generation)throw new Error(t('files:switchedSaving'));
     const overwrite=!!(selected?.overwriteConfirmed||!as&&target.filePath);
     const saved=snapshot(target);const bytes=await encodeDeskFile(target);
-    const archive=capabilities.desktop?{bytes,sessionId:target.sessionId}:{snapshot:{sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)}};let result;
-    try{result=await remote({action:'save',path,overwrite,...archive});}
-    catch(error){
-      if(!overwrite&&isFileExistsError(error)){
-        if(!await confirmAction(t('files:overwriteTitle'),t('files:overwriteMessage', { path }),t('files:overwrite')))return null;
-        if(target.documentGeneration!==generation||target.revision!==saved.revision)throw new Error(t('files:changedConfirmSaving'));
-        result=await remote({action:'save',path,overwrite:true,...archive});
-      }else throw error;
+    const unchanged=()=>{
+      if(target.documentGeneration!==generation||target.revision!==saved.revision)throw new Error(t('files:changedConfirmSaving'));
+    };
+    let result;
+    if(capabilities.desktop){
+      const archive={action:'save',path,bytes,sessionId:target.sessionId};
+      const known=!as&&!!target.filePath;
+      const expected=(known?desktopFileVersion(target,path):selected?.diskVersion)??'missing';
+      result=await remote({...archive,overwrite,expected});
+      if(result.conflict){
+        const choice=known?await choiceDialog({
+          title:t('files:externalChangeTitle'),message:t('files:externalChangeMessage',{path}),cancel:'cancel',
+          choices:[{value:'overwrite',label:t('files:overwrite'),danger:true},
+            {value:'saveAs',label:t('files:saveAsTitle')},{value:'cancel',label:t('files:cancel')}],
+        }):await confirmAction(t('files:overwriteTitle'),t('files:overwriteMessage',{path}),t('files:overwrite'))?'overwrite':'cancel';
+        if(choice==='cancel')return null;
+        unchanged();
+        if(choice==='saveAs')return saveNormal(true,target);
+        // Consent covers only the version that was displayed for confirmation.
+        result=await remote({...archive,overwrite:true,expected:result.diskVersion});
+        if(result.conflict)throw new Error(t('files:changedDuringOverwrite'));
+      }
+    }else{
+      const archive={action:'save',path,snapshot:{sessionId:saved.sessionId,revision:saved.revision,generation:saved.generation,archiveDataUrl:bytesDataUrl(bytes)}};
+      try{result=await remote({...archive,overwrite});}
+      catch(error){
+        if(overwrite||!isFileExistsError(error))throw error;
+        if(!await confirmAction(t('files:overwriteTitle'),t('files:overwriteMessage',{path}),t('files:overwrite')))return null;
+        unchanged();
+        result=await remote({...archive,overwrite:true});
+      }
     }
-    if(target.documentGeneration===generation){target.filePath=result.path;target.markSaved(saved.revision);history.record(result.path,saved.settings.name);capabilities.onSaved?.();}
+    if(target.documentGeneration===generation){
+      if(capabilities.desktop)rememberDesktopFile(target,result.path,result.diskVersion);
+      else target.filePath=result.path;
+      target.markSaved(saved.revision);history.record(result.path,saved.settings.name);capabilities.onSaved?.();
+    }
     report(t('files:saved', { path: result.path }));return saved.revision;
   }
   async function authorizeSwitch(){
@@ -104,7 +131,7 @@ export function createDeskFileControls(header: HTMLElement, desk: Desk, refresh:
         if(desk.filePath===result.path)return;
         // All reads and validation are complete. Allow the synchronous tab switch.
         normalBusy=false;
-        capabilities.openDesktopDocument(result.document,result.path);
+        capabilities.openDesktopDocument(result.document,result.path,result.diskVersion);
       }else{
         desk.replaceDocument(result.document);desk.filePath=result.path;
         history.record(result.path,desk.settingsSnapshot().name);refresh();

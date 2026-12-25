@@ -1,6 +1,7 @@
 //! Bounded archive transfer and atomic replacement. Format validation stays shared in TypeScript.
 use crate::file_common::{
-    error, fingerprint, replace, resolve, resolve_types, Fingerprint, CHUNK, EXISTS, MAX,
+    disk_version, error, fingerprint, replace, resolve, resolve_types, Fingerprint, CHUNK, EXISTS,
+    MAX,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Deserialize;
@@ -25,7 +26,7 @@ fn token() -> String {
     )
 }
 struct Temp {
-    file: File,
+    file: Option<File>,
     temp: PathBuf,
     target: PathBuf,
     total: u64,
@@ -35,6 +36,7 @@ struct Temp {
 }
 impl Drop for Temp {
     fn drop(&mut self) {
+        self.file.take();
         let _ = fs::remove_file(&self.temp);
     }
 }
@@ -76,6 +78,7 @@ pub enum Operation {
     },
     BeginSave {
         path: String,
+        expected: Option<String>,
         overwrite: bool,
         total: u64,
     },
@@ -108,6 +111,10 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
         slot.take();
     }
     let pdf = matches!(&op, Operation::BeginPdf { .. });
+    let expected = match &op {
+        Operation::BeginSave { expected, .. } => expected.clone(),
+        _ => None,
+    };
     match op {
         Operation::AgentPath { path, pdf } => {
             let mut target = PathBuf::from(&path);
@@ -193,6 +200,7 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
             total,
         }
         | Operation::BeginSave {
+            expected: _,
             path,
             overwrite,
             total,
@@ -209,6 +217,13 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                 resolve(&path, None, true)?
             };
             let original = fingerprint(&target)?;
+            if let Some(expected) = expected {
+                let version = disk_version(original.as_ref());
+                if expected != version {
+                    // Do not hold the transfer slot or create a file while the user decides.
+                    return Ok(json!({"conflict":true,"diskVersion":version}));
+                }
+            }
             if original.is_some() && !overwrite {
                 return Err(EXISTS.into());
             }
@@ -248,12 +263,14 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                 id: id.clone(),
                 touched: Instant::now(),
                 stream: Stream::Write(Temp {
-                    file,
+                    file: Some(file),
                     temp,
                     target,
                     total,
                     written: 0,
-                    overwrite,
+                    // A deleted destination must still be created exclusively, even
+                    // if the user previously approved replacing an older version.
+                    overwrite: overwrite && original.is_some(),
                     original,
                 }),
             });
@@ -318,7 +335,11 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                     {
                         return Err("Invalid file chunk".into());
                     }
-                    w.file.write_all(&bytes).map_err(error)?;
+                    w.file
+                        .as_mut()
+                        .ok_or("Closed transfer")?
+                        .write_all(&bytes)
+                        .map_err(error)?;
                     w.written += bytes.len() as u64;
                     Some(json!({"written":w.written}))
                 }
@@ -326,7 +347,13 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                     if w.written != w.total {
                         return Err("Incomplete file transfer".into());
                     }
-                    w.file.sync_all().map_err(error)?;
+                    // Close before sampling the new version (last-write time settles on close).
+                    w.file
+                        .take()
+                        .ok_or("Closed transfer")?
+                        .sync_all()
+                        .map_err(error)?;
+                    let written = fingerprint(&w.temp)?.ok_or("Missing temporary file")?;
                     let current = fingerprint(&w.target)?;
                     if current != w.original {
                         return Err(if !w.overwrite && current.is_some() {
@@ -340,7 +367,9 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                     if let Ok(dir) = File::open(w.target.parent().unwrap()) {
                         let _ = dir.sync_all();
                     }
-                    return Ok(json!({"path":w.target.to_string_lossy(),"bytes":w.total}));
+                    return Ok(
+                        json!({"path":w.target.to_string_lossy(),"bytes":w.total,"diskVersion":disk_version(Some(&written))}),
+                    );
                 }
                 (
                     Stream::Read {
@@ -370,7 +399,7 @@ fn dispatch(slot: &mut Option<Transfer>, op: Operation) -> Result<Value, String>
                     if read != total || fingerprint(path)?.as_ref() != Some(original) {
                         return Err("The file changed during loading".into());
                     }
-                    return Ok(json!({}));
+                    return Ok(json!({"diskVersion":disk_version(Some(original))}));
                 }
                 _ => return Err("Unexpected file transfer operation".into()),
             };
@@ -474,7 +503,7 @@ pub(crate) fn save_export_target(selected: ExportTarget, bytes: &[u8]) -> Result
         options.mode(0o600);
     }
     let mut output = Temp {
-        file: options.open(&temp).map_err(error)?,
+        file: Some(options.open(&temp).map_err(error)?),
         temp,
         target,
         total: bytes.len() as u64,
@@ -482,8 +511,11 @@ pub(crate) fn save_export_target(selected: ExportTarget, bytes: &[u8]) -> Result
         overwrite,
         original,
     };
-    output.file.write_all(bytes).map_err(error)?;
-    output.file.sync_all().map_err(error)?;
+    {
+        let mut file = output.file.take().ok_or("Closed export")?;
+        file.write_all(bytes).map_err(error)?;
+        file.sync_all().map_err(error)?;
+    }
     if fingerprint(&output.target)? != output.original {
         return Err("The destination changed during saving".into());
     }
@@ -566,6 +598,7 @@ mod tests {
         let id = dispatch(
             &mut slot,
             Operation::BeginSave {
+                expected: None,
                 path: name.clone(),
                 overwrite: false,
                 total: 4,
@@ -583,12 +616,17 @@ mod tests {
             },
         )
         .unwrap();
-        dispatch(&mut slot, Operation::Commit { id }).unwrap();
+        let saved = dispatch(&mut slot, Operation::Commit { id }).unwrap();
+        assert_eq!(
+            saved["diskVersion"],
+            disk_version(fingerprint(&path).unwrap().as_ref())
+        );
         assert_eq!(fs::read(&path).unwrap(), b"test");
         assert_eq!(
             dispatch(
                 &mut slot,
                 Operation::BeginSave {
+                    expected: None,
                     path: name.clone(),
                     overwrite: false,
                     total: 4
@@ -600,6 +638,7 @@ mod tests {
         let id = dispatch(
             &mut slot,
             Operation::BeginSave {
+                expected: None,
                 path: name.clone(),
                 overwrite: true,
                 total: 4,
@@ -631,6 +670,58 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn detect_edits_before_and_during_overwrite_confirmation() {
+        let root = std::env::temp_dir().join(format!("tabletop-conflict-{}", token()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("m.tabletop");
+        let mut slot = None;
+        let save = |expected: &str| Operation::BeginSave {
+            path: path.to_string_lossy().into_owned(),
+            expected: Some(expected.to_owned()),
+            overwrite: true,
+            total: 4,
+        };
+        fs::write(&path, b"external").unwrap();
+        let first = dispatch(&mut slot, save("missing")).unwrap();
+        assert_eq!(first["conflict"], true);
+        assert!(slot.is_none());
+        let seen = first["diskVersion"].as_str().unwrap();
+        fs::write(&path, b"edited again").unwrap();
+        let changed = dispatch(&mut slot, save(seen)).unwrap();
+        assert_eq!(changed["conflict"], true);
+        assert_ne!(changed["diskVersion"], seen);
+        assert_eq!(fs::read(&path).unwrap(), b"edited again");
+        assert!(slot.is_none());
+        fs::remove_file(&path).unwrap();
+        let removed = dispatch(&mut slot, save(changed["diskVersion"].as_str().unwrap())).unwrap();
+        assert_eq!(removed["diskVersion"], "missing");
+        assert_eq!(removed["conflict"], true);
+        assert!(slot.is_none());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        let recreate = dispatch(&mut slot, save("missing")).unwrap();
+        assert!(matches!(
+            slot.as_ref().map(|t| &t.stream),
+            Some(Stream::Write(w)) if !w.overwrite
+        ));
+        let id = recreate["id"].as_str().unwrap().to_owned();
+        dispatch(
+            &mut slot,
+            Operation::Write {
+                id: id.clone(),
+                data: STANDARD.encode(b"ours"),
+            },
+        )
+        .unwrap();
+        fs::write(&path, b"created elsewhere").unwrap();
+        assert_eq!(
+            dispatch(&mut slot, Operation::Commit { id }).unwrap_err(),
+            EXISTS
+        );
+        assert_eq!(fs::read(&path).unwrap(), b"created elsewhere");
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+    #[test]
     fn concurrent_change_abort_and_bounds_preserve_destination() {
         let root = std::env::temp_dir().join(format!("tabletop-files-test-{}", token()));
         fs::create_dir(&root).unwrap();
@@ -642,6 +733,7 @@ mod tests {
             dispatch(
                 slot,
                 Operation::BeginSave {
+                    expected: None,
                     path: name.clone(),
                     overwrite: true,
                     total: 4,
@@ -686,6 +778,7 @@ mod tests {
         assert!(dispatch(
             &mut slot,
             Operation::BeginSave {
+                expected: None,
                 path: name,
                 overwrite: true,
                 total: MAX + 1

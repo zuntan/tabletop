@@ -196,6 +196,16 @@ test('native editor keeps shared rendering, field Undo and document Undo',{timeo
     assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),0);
     await js("document.getElementById('desk-tab-'+arguments[0]).click();return true;",[secondTab]);
     assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
+    // Keep file drops outside the desk from navigating the WebView.
+    const dropImage=(selector:string)=>js(`
+      const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+      const data=new DataTransfer();data.items.add(new File([bytes],'dropped.png',{type:'image/png'}));
+      return ['dragover','drop'].map(type=>document.querySelector(arguments[0]).dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data})));
+    `,[selector]);
+    assert.deepEqual(await dropImage('#desk-tab-new'),[false,false]);
+    assert.equal(await js("return document.querySelectorAll('#objects > [data-id]').length;"),2);
+    assert.deepEqual(await dropImage('#workspace'),[false,false]);
+    await until("return document.querySelectorAll('#objects > [data-id]').length===3;");
     // Close a background dirty tab; Cancel must retain both documents.
     await js("document.querySelector('[data-session-id=\"'+arguments[0]+'\"] .desk-tab-close').click();return true;",[firstTab]);
     await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open);");

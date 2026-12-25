@@ -60,6 +60,44 @@ test('native file dialogs save, reopen and preserve data on cancellation and fai
   await add('Second card');await shortcut('s');await saved();assert.equal((await decodeDeskFile(await readFile(a))).objects.length,2);assert.equal((await chooser()).open,false,'Save to known path does not open a chooser');
   await menu('#save-desk-as');await choose(b);await confirm('cancel');await titlePath(a);assert.equal((await readFile(b)).toString(),'existing file');
   await menu('#save-desk-as');await choose(b);await confirm('confirm');await saved();await titlePath(b);assert.equal((await decodeDeskFile(await readFile(b))).objects.length,2);
+  // Preserve another editor's changes since our last save, including changes during confirmation.
+  const conflict=async()=>{
+   await until("return window.__TAURI__.core.invoke('desktop_message_box_probe').then(v=>v.open&&v.choices.some(c=>c.value==='saveAs'));");
+   const box=await js("return window.__TAURI__.core.invoke('desktop_message_box_probe');");
+   assert.equal(box.defaultCancel,true);
+   assert.deepEqual(box.choices.map((c:{value:string})=>c.value),['overwrite','saveAs','cancel']);
+  };
+  await add('Local after other writer');
+  await writeFile(b,'External change');
+  await shortcut('s');await conflict();await confirm('cancel');
+  assert.equal(await dirty(),true);assert.equal((await readFile(b)).toString(),'External change');
+  await shortcut('s');await conflict();await confirm('saveAs');await choose();
+  assert.equal(await dirty(),true);await titlePath(b);
+  await shortcut('s');await conflict();
+  await writeFile(b,'Second external change');
+  await confirm('overwrite');
+  await until("return document.querySelector('#message').classList.contains('error');");
+  assert.equal((await readFile(b)).toString(),'Second external change');assert.equal(await dirty(),true);
+  await shortcut('s');await conflict();await confirm('overwrite');await saved();
+  assert.equal((await decodeDeskFile(await readFile(b))).objects.length,3);
+  // An explicit overwrite records the new version and normal save works again.
+  await js("document.querySelector('#message').textContent='';return true;");
+  await shortcut('s');await until("return document.querySelector('#message').textContent.includes("+JSON.stringify(b)+");");
+  await click('.desk-tab.active .desk-tab-close');
+  await until("return document.querySelectorAll('#objects > [data-id]').length===0;");
+  await shortcut('o');await choose(b);await titlePath(b);
+  await add('After reopening');
+  const external=await readFile(b),copy=join(directory,'copy.tabletop');
+  await writeFile(b,'Changed since load');
+  await click('.desk-tab.active .desk-tab-close');await confirm('save');await conflict();await confirm('cancel');
+  assert.equal(await dirty(),true);await titlePath(b);
+  await shortcut('s');await conflict();await confirm('saveAs');await choose(copy);await titlePath(copy);await saved();
+  assert.equal((await decodeDeskFile(await readFile(copy))).objects.length,4);
+  assert.equal((await readFile(b)).toString(),'Changed since load');
+  await writeFile(b,external);
+  await click('.desk-tab.active .desk-tab-close');
+  await until("return document.querySelectorAll('#objects > [data-id]').length===0;");
+  await shortcut('o');await choose(b);await titlePath(b);
   const tabCount=()=>js("return document.querySelectorAll('.desk-tab').length;");
   const activeId=()=>js("return document.querySelector('.desk-tab.active').dataset.sessionId;");
   const previous=await activeId();

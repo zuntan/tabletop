@@ -139,6 +139,7 @@ pub async fn desktop_panel_open(
         &name,
         tauri::WebviewUrl::App(url.into()),
     ))
+    .browser_accelerator_keys(false)
     .title(title)
     .inner_size(width, height)
     .min_inner_size(220.0, 160.0)

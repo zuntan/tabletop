@@ -145,13 +145,18 @@ export async function setDesktopTheme(theme:Visual['theme']){
  await savePreferences({...stored,theme});
  return desktopTheme();
 }
-export function watchStyle(){
+export function watchStyle({followLanguage=false}={}){
  const media=matchMedia('(prefers-color-scheme: dark)');
  visual(preferences());
  media.addEventListener('change',()=>visual(current));
  void native().event.listen('desktop-settings-changed',event=>{
    const style=styleSchema.safeParse(event.payload);
    if(style.success){Object.assign(stored,style.data);visual(stored);}
+   // Detached previews have no owner packets to update their language.
+   if(followLanguage){
+     const language=(event.payload as {language?:unknown}|null)?.language;
+     if(isUiLanguage(language)&&getUiLanguage()!==language)void setUiLanguage(language);
+   }
  });
  void native().event.listen('desktop-preview-style',event=>{
   const parsed=styleSchema.safeParse(event.payload);

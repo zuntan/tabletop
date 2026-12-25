@@ -2,7 +2,7 @@ import {Desk, type Request} from './model';
 import type {DeskSession,DeskSessions} from './desk-sessions';
 import {native} from './desktop-host';
 import {desktopTransfer} from './desktop-transfer';
-import {createDesktopFileHost} from './desktop-files';
+import {createDesktopFileHost,rememberDesktopFile} from './desktop-files';
 import {decodeDeskFile,encodeDeskFile} from './desk-file';
 import {assetMime} from './asset-format';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
@@ -117,11 +117,12 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
       // Check ownership after all asynchronous reads. Explicit blank opens always add a tab.
       if(op.method==='open'&&(!document||!canReuseTab())){
         const next=hooks.create();
-        if(document){next.replaceDocument(document,'agent-01');next.filePath=file.path;}
+        if(document){next.replaceDocument(document,'agent-01');rememberDesktopFile(next,file.path,file.diskVersion);}
         hooks.show(next);
         return {...next.summary(),...extras};
       }
       const result=await hooks.execute(target,{method:'load_document',document,confirm:true,expectedSessionId:sessionId,expectedRevision:revision,actor:op.method==='open'?'agent-01':op.actor,filePath:file.path});
+      rememberDesktopFile(desk,file.path,file.diskVersion);
       return {...result as object,...extras,filename:op.method==='load'?op.filename:undefined};
     }
     case 'save': {
@@ -130,9 +131,9 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
       const path=await reference(op);
       await check();
       const count=desk.summary().count,bytes=await encodeDeskFile(desk);
-      const saved=await host({action:'save',path,overwrite:op.overwrite??false,bytes,sessionId});
+      const {diskVersion,...saved}=await host({action:'save',path,overwrite:op.overwrite??false,bytes,sessionId});
       const updated=desk.documentGeneration===generation&&desk.markSaved(revision);
-      if(updated){desk.filePath=saved.path;hooks.saved();}
+      if(updated){rememberDesktopFile(desk,saved.path,diskVersion);hooks.saved();}
       return {...saved,sessionId,revision,count,formatVersion:1,filename:op.filename,browserSavedState:updated?'updated':'unchanged'};
     }
     case 'asset_import':return importImage(op,desk,apply);
@@ -157,7 +158,7 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
         return {...meta,mimeType:'application/pdf',byteLength:bytes.length};
       }
       const saved=await host({action:'save',pdf:true,path,sessionId,bytes,overwrite:op.overwrite??false});
-      return {...meta,...saved,mimeType:'application/pdf'};
+      return {...meta,path:saved.path,bytes:saved.bytes,mimeType:'application/pdf'};
     }
   }
 }

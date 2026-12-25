@@ -47,6 +47,19 @@ test('independent export previews preserve snapshots, copy images and save origi
   await js("const button=document.createElement('button');button.id='clipboard-test';button.textContent='Restore';button.style.cssText='position:fixed;left:0;top:0;width:200px;height:100px;z-index:1000';button.onclick=()=>{navigator.clipboard.read().then(async items=>{window.__copiedImage=items.some(i=>i.types.includes('image/png'));if(window.__oldClipboard.length)await navigator.clipboard.write(window.__oldClipboard);window.__clipboardRestored=true;}).catch(e=>window.__clipboardRestored=String(e));};document.body.append(button);return true;");
   await trustedClick('#clipboard-test');await until('return !!window.__clipboardRestored;');assert.equal(await js('return window.__copiedImage;'),true);assert.equal(await js('return window.__clipboardRestored;'),true);await js("document.querySelector('#clipboard-test').remove();return true;");
   await click('#preview-actual');assert.equal(await js("return document.querySelector('#preview-zoom').textContent;"),'100%');await click('#preview-minus');assert.equal(await js("return document.querySelector('#preview-zoom').textContent;"),'83%');await click('#preview-fit');
+  // Update labels in an open preview without recreating its image or zoom.
+  const initialLanguage=await js('return document.documentElement.lang;');
+  const imageView=()=>js("return [document.querySelector('#preview-image').src,document.querySelector('#preview-zoom').textContent];");
+  const beforeLanguage=await imageView();
+  for(const language of [initialLanguage==='ja'?'en':'ja',initialLanguage]){
+   await wd(`/session/${session}/window`,{handle:main});
+   await js("return window.__TAURI__.core.invoke('desktop_config_change',{change:{kind:'settings',initialize:false,patch:{language:arguments[0]}}});",[language]);
+   await wd(`/session/${session}/window`,{handle:pngHandle});
+   await until(`return document.documentElement.lang===${JSON.stringify(language)};`);
+   const label=language==='ja'?'画像をコピー':'Copy image';
+   assert.deepEqual(await js("const b=document.querySelector('#preview-copy');return [b.title,b.getAttribute('aria-label')];"),[label,label]);
+   assert.deepEqual(await imageView(),beforeLanguage);
+  }
   const png=join(directory,'snapshot.png');await click('#preview-save');await wd(`/session/${session}/window`,{handle:main});await choose(png);await wd(`/session/${session}/window`,{handle:pngHandle});await until("return document.querySelector('#preview-status').textContent.includes('snapshot.png');");assert.equal((await readFile(png)).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   const original=await readFile(png);await click('#preview-save');await wd(`/session/${session}/window`,{handle:main});await choose(png);await confirm('cancel');assert.deepEqual(await readFile(png),original);
   await wd(`/session/${session}/window`,{handle:pngHandle});await click('#preview-save');await wd(`/session/${session}/window`,{handle:main});await choose();await wd(`/session/${session}/window`,{handle:pngHandle});

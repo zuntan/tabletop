@@ -17,7 +17,7 @@ import {samePanelStamp,type PanelPacket,type PanelAction} from './desktop-panel-
 import type {ControlDesk} from './control-desk';
 import {randomUuid} from './portable-crypto';
 import {t,setUiLanguage,isUiLanguage,getUiLanguage} from './i18n';
-import {translateUi} from './i18n/dom';
+import {translateUi,uiAttribute,uiText,type UiKey} from './i18n/dom';
 import {installDesktopTextInput} from './desktop-text-input';
 import {toolMarkup,sidebarMarkup} from './editor-markup';
 import {groupToolbar,iconButton} from './toolbar';
@@ -55,17 +55,17 @@ let inputInstalled=false;
 async function mountPanel(role:DesktopPanel,app:HTMLElement){
 const bar=document.createElement('div');bar.id='floating-panel-heading';
 const title=document.createElement('span');bar.append(title);
-const placement=document.createElement('button');placement.type='button';placement.id='floating-panel-placement';placement.setAttribute('aria-label',t('desktop:dock'));placement.setAttribute('aria-haspopup','menu');placement.setAttribute('aria-expanded','false');
+const placement=document.createElement('button');placement.type='button';placement.id='floating-panel-placement';uiAttribute(placement,'aria-label','desktop:dock');placement.setAttribute('aria-haspopup','menu');placement.setAttribute('aria-expanded','false');
 const placementMenu=document.createElement('div');placementMenu.id='floating-panel-menu';placementMenu.popover='auto';placementMenu.setAttribute('role','menu');
-placement.append(createIcon('chevron-down',12));placement.title=t('desktop:dock');placement.popoverTargetElement=placementMenu;
-for(const edge of role==='tools'?['top','bottom','left','right']:['left','right']){const button=document.createElement('button');button.type='button';button.dataset.dockEdge=edge;button.setAttribute('role','menuitem');button.textContent=t(`desktop:${edge}` as 'desktop:left');button.onclick=()=>{placementMenu.hidePopover();void close(edge);};placementMenu.append(button);}
-const hidePanel=document.createElement('button');hidePanel.type='button';hidePanel.dataset.panelHide='';hidePanel.setAttribute('role','menuitem');hidePanel.textContent=t('desktop:hide');hidePanel.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'hide'});});};placementMenu.append(hidePanel);
+placement.append(createIcon('chevron-down',12));uiAttribute(placement,'title','desktop:dock');placement.popoverTargetElement=placementMenu;
+for(const edge of role==='tools'?['top','bottom','left','right']:['left','right']){const button=document.createElement('button');button.type='button';button.dataset.dockEdge=edge;button.setAttribute('role','menuitem');uiText(button,`desktop:${edge}` as 'desktop:left');button.onclick=()=>{placementMenu.hidePopover();void close(edge);};placementMenu.append(button);}
+const hidePanel=document.createElement('button');hidePanel.type='button';hidePanel.dataset.panelHide='';hidePanel.setAttribute('role','menuitem');uiText(hidePanel,'desktop:hide');hidePanel.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'hide'});});};placementMenu.append(hidePanel);
 placementMenu.addEventListener('toggle',()=>placement.setAttribute('aria-expanded',String(placementMenu.matches(':popover-open'))));
 placement.addEventListener('click',()=>{const rect=placement.getBoundingClientRect();placementMenu.style.left=`${Math.max(4,rect.right-156)}px`;placementMenu.style.top=`${rect.bottom+2}px`;});
 bar.append(placement);app.append(placementMenu);
 const body=document.createElement('div');body.id='floating-panel-body';
 const status=document.createElement('p');status.id='floating-panel-status';status.setAttribute('role','status');app.append(bar,body,status);
-const discard=document.createElement('button');discard.id='floating-discard';discard.type='button';discard.textContent=t('desktop:discardInput');discard.hidden=true;app.append(discard);
+const discard=document.createElement('button');discard.id='floating-discard';discard.type='button';uiText(discard,'desktop:discardInput');discard.hidden=true;app.append(discard);
 let filePicking=false,discarding=false,confirmingClose=false,commitFailed=false,failures=0,editEpoch=0;
 let state:PanelPacket,initialized=false,composing=0,pending=0,editing=false,lastSession='',latest:PanelPacket|undefined;
 let refreshView=()=>{},clearView=()=>{},closePalettes=()=>{},hasDrafts=()=>false,localTab=(_id:string)=>{};
@@ -87,11 +87,14 @@ function accept(packet:PanelPacket){if(packet.panel!==role||packet.instance!==in
  if(contextChanged){for(const popup of document.querySelectorAll<HTMLElement>(':popover-open'))popup.hidePopover();closePalettes();}
  state=packet;
  document.documentElement.dataset.theme=packet.theme;
- if(getUiLanguage()!==packet.language)void setUiLanguage(packet.language).then(()=>{translateUi(app);refreshView();});
+ if(getUiLanguage()!==packet.language)void setUiLanguage(packet.language).then(()=>{translateUi(app);refreshHeading();refreshTabs();updatePlacement();refreshView();});
  if(!initialized){initialized=true;initialize();}else if(contextChanged){clearView();}
- title.textContent=t(`desktop:${role}` as 'desktop:tools');document.title=roles.length>1?t('desktop:panelGroup'):title.textContent;
+ refreshHeading();
  updatePlacement();refreshView();if(packet.activeTab)receiveVisible(packet.activeTab);app.dataset.panelReady='true';document.body.dataset.panelReady='true';document.body.dataset.ownerRevision=String(state.stamp.revision);document.body.dataset.selectedType=selected().length===1?selected()[0].type:selected().length?'mixed':'none';
  if(!changed&&!contextChanged&&draft?.node.isConnected){draft.node.value=draft.value;if(draft.start!==null&&draft.end!==null){try{draft.node.setSelectionRange(draft.start,draft.end);}catch{}}}
+}
+function refreshHeading(){
+ title.textContent=t(`desktop:${role}` as 'desktop:tools');document.title=roles.length>1?t('desktop:panelGroup'):title.textContent;
 }
 function updatePlacement(){
  if(placementMenu.matches(':popover-open'))return;
@@ -126,7 +129,7 @@ const facades=new Map<string,ControlDesk>();
 function desk():ControlDesk{const key=state.stamp.session+':'+state.stamp.generation;const old=facades.get(key);if(old)return old;const value:ControlDesk={get:id=>{const value=state.scene.find(object=>object.id===id);if(!value)throw Error('The object was removed');return structuredClone(value);},snapshot:()=>structuredClone(state.scene),selected:()=>state.selected.slice(),settingsSnapshot:()=>structuredClone(state.settings),listSettings:()=>structuredClone(state.series),get revision(){return state.stamp.revision;}};facades.set(key,value);return value;}
 const selected=()=>state.selected.map(id=>state.scene.find(object=>object.id===id)!).filter(Boolean);
 function element<T extends HTMLElement=HTMLElement>(selector:string){return app.querySelector<T>(selector)!;}
-function toolButton(id:string,icon:Parameters<typeof createIcon>[0],label:string){const button=document.createElement('button');button.id=id;button.type='button';button.append(id==='forward'?document.createTextNode('↑'):id==='backward'?document.createTextNode('↓'):createIcon(icon));button.title=label;button.setAttribute('aria-label',label);button.onclick=()=>tool(id);return button;}
+function toolButton(id:string,icon:Parameters<typeof createIcon>[0],label:UiKey){const button=document.createElement('button');button.id=id;button.type='button';button.append(id==='forward'?document.createTextNode('↑'):id==='backward'?document.createTextNode('↓'):createIcon(icon));uiAttribute(button,'title',label);uiAttribute(button,'aria-label',label);button.onclick=()=>tool(id);return button;}
 function initialize(){
  const view=desk();lastSession=state.stamp.session;
  if(role==='alignment'){
@@ -174,15 +177,15 @@ function initializeTools(view:ControlDesk){
   finally{filePicking=false;editing=false;await send({kind:'editing',value:false}).catch(report);}
  };
  const parts=element('.toolbar-parts');
- for(const[id,icon,key]of [['wayfinder-create','directions','wayfinder'],['clip-create','paperclip','clip'],['file-create','file-lock','clearFolder'],['ruler-create','ruler-2','ruler'],['doodle-create','pencil','doodle'],['cutout-create','scissors','cutout'],['image-trim','photo','trim']] as const)parts.append(toolButton(id,icon,t(key==='trim'?'editing:trim.title':`messages:${key}` as 'messages:clip')));
+ for(const[id,icon,key]of [['wayfinder-create','directions','wayfinder'],['clip-create','paperclip','clip'],['file-create','file-lock','clearFolder'],['ruler-create','ruler-2','ruler'],['doodle-create','pencil','doodle'],['cutout-create','scissors','cutout'],['image-trim','photo','trim']] as const)parts.append(toolButton(id,icon,key==='trim'?'editing:trim.title':`messages:${key}` as 'messages:clip'));
  const formatArea=element('#authoring-tools');
- for(const[id,icon,key]of [['front','arrow-bar-to-up','front'],['forward','arrow-up-right','forward'],['backward','arrow-back-up','backward'],['back','arrow-bar-to-down','back'],['delete-animated','x','animatedDelete'],['mouse-lock','lock','lock'],['grid-snap','grid-dots','snap'],['label-descriptions','list-numbers','pinText'],['camera-capture','camera','camera']] as const)formatArea.append(toolButton(id,icon,t(['lock','snap','pinText'].includes(key)?`toolbar:${key}.description` as 'toolbar:lock.description':`messages:${key}` as 'messages:front')));
+ for(const[id,icon,key]of [['front','arrow-bar-to-up','front'],['forward','arrow-up-right','forward'],['backward','arrow-back-up','backward'],['back','arrow-bar-to-down','back'],['delete-animated','x','animatedDelete'],['mouse-lock','lock','lock'],['grid-snap','grid-dots','snap'],['label-descriptions','list-numbers','pinText'],['camera-capture','camera','camera']] as const)formatArea.append(toolButton(id,icon,['lock','snap','pinText'].includes(key)?`toolbar:${key}.description` as 'toolbar:lock.description':`messages:${key}` as 'messages:front'));
  const stamps=document.createElement('div'),reactions=document.createElement('div'),stickers=document.createElement('div'),props=document.createElement('div'),dummy=document.createElement('form');dummy.hidden=true;const propertyControls=document.createElement('div');propertyControls.hidden=true;propertyControls.append(dummy);body.append(propertyControls);stamps.id='stamp-controls';stickers.id='sticker-toolbar';reactions.id='reaction-controls';props.id='prop-controls';parts.append(stamps,stickers,reactions,props);
  const stamp=createStampControls(stamps,selected,operations,{memory:()=>state.stampMemory,press:(designId,dated)=>{void submit({kind:'stamp',designId,dated});},date:dated=>{void submit({kind:'stampDate',dated});}}),reaction=createReactionControls(reactions,selected,operations),sticker=createStickerControls(dummy,selected,operations,report,stickers,{memory:()=>state.stickerMemory,commit:action=>{void submit({kind:'sticker',action});}});
  createPropControls(props,(preset,src)=>submit({kind:'create',type:'prop',extra:{src,text:preset.name,width:preset.width,height:preset.height}}),report,()=>{const opened={...state.stamp};return()=>samePanelStamp(opened,state.stamp);});
  // Drawing modes still act on the owner's canvas; only their menu is local.
- const lineMenu=document.createElement('select');lineMenu.id='floating-line-mode';lineMenu.setAttribute('aria-label',t('actions:lineInput'));
- for(const[value,label]of [['','actions:lineInput'],['continuous','actions:continuous'],['free','actions:free']] as const)lineMenu.append(new Option(t(label),value));
+ const lineMenu=document.createElement('select');lineMenu.id='floating-line-mode';uiAttribute(lineMenu,'aria-label','actions:lineInput');
+ for(const[value,label]of [['','actions:lineInput'],['continuous','actions:continuous'],['free','actions:free']] as const)lineMenu.append(uiText(new Option('',value),label));
  lineMenu.onchange=()=>{if(lineMenu.value)tool(`line-${lineMenu.value}`);lineMenu.value='';};element('[data-add=line]').after(lineMenu);
  // Keep the controls following the format section together, starting at pin settings.
  const options=document.createElement('div');options.className='toolbar-options-group';
@@ -211,7 +214,7 @@ function initializeInspector(view:ControlDesk){
  const size=createReactionSizeControls(form,selected,operations,report);
  const sticker=createStickerControls(form,selected,operations,report,document.createElement('div'),{memory:()=>state.stickerMemory,commit:action=>{void submit({kind:'sticker',action});}});
  const lock=createLockControls(element('#grid-snap'),form,()=>{const objects=[...new Set(state.selected.flatMap(id=>fileGroup(state.scene,id).map(object=>object.id)))].map(id=>view.get(id));operations(lockOperations(objects,lockSelectionState(objects).nextLocked));});
- const cutout=document.createElement('div');cutout.id='cutout-status';const caption=document.createElement('span'),toggle=document.createElement('button'),copy=document.createElement('button');toggle.id='cutout-toggle';copy.id='cutout-copy-image';toggle.type=copy.type='button';copy.textContent=t('editing:copyImage');toggle.onclick=()=>tool('cutout-toggle');copy.onclick=()=>{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){report(t('editing:clipboardUnsupported'));return;}const png=send({kind:'cutoutCopy'}).then(value=>{const result=value as {dataUrl:string;width:number;height:number};return new Blob([new Uint8Array(dataBytes(result.dataUrl)).buffer],{type:'image/png'});});void navigator.clipboard.write([new ClipboardItem({'image/png':png})]).catch(report);};cutout.append(caption,toggle,copy);form.after(cutout);
+ const cutout=document.createElement('div');cutout.id='cutout-status';const caption=document.createElement('span'),toggle=document.createElement('button'),copy=document.createElement('button');toggle.id='cutout-toggle';copy.id='cutout-copy-image';toggle.type=copy.type='button';uiText(copy,'editing:copyImage');toggle.onclick=()=>tool('cutout-toggle');copy.onclick=()=>{if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){report(t('editing:clipboardUnsupported'));return;}const png=send({kind:'cutoutCopy'}).then(value=>{const result=value as {dataUrl:string;width:number;height:number};return new Blob([new Uint8Array(dataBytes(result.dataUrl)).buffer],{type:'image/png'});});void navigator.clipboard.write([new ClipboardItem({'image/png':png})]).catch(report);};cutout.append(caption,toggle,copy);form.after(cutout);
  let listKey='',historyKey='';
  for(const id of ['front','back','delete','card-fit-text','text-measure'])element<HTMLButtonElement>('#'+id).onclick=()=>tool(id);
  for(const control of form.querySelectorAll<HTMLButtonElement>('[data-link-display],[data-wayfinder-mode]'))control.onclick=()=>{const field=form.elements.namedItem(control.dataset.linkDisplay?'linkDisplay':'wayfinderMode') as HTMLSelectElement;field.value=control.dataset.linkDisplay??control.dataset.wayfinderMode!;field.dispatchEvent(new Event('change',{bubbles:true}));};

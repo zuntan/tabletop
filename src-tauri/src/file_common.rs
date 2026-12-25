@@ -16,6 +16,24 @@ pub(crate) struct Fingerprint {
     modified: Option<SystemTime>,
     identity: (u64, u64),
 }
+// An opaque, in-memory comparison value. Decimal strings keep nanoseconds and file IDs
+// intact across webviews where JavaScript numbers would round large integers.
+#[cfg(feature = "desktop")]
+pub(crate) fn disk_version(file: Option<&Fingerprint>) -> String {
+    let Some(file) = file else {
+        return "missing".into();
+    };
+    let modified = file
+        .modified
+        .map(|time| match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(time) => time.as_nanos() as i128,
+            Err(before) => -(before.duration().as_nanos() as i128),
+        });
+    format!(
+        "{}:{modified:?}:{}:{}",
+        file.size, file.identity.0, file.identity.1
+    )
+}
 pub(crate) fn fingerprint(path: &Path) -> Result<Option<Fingerprint>, String> {
     match fs::metadata(path) {
         Ok(m) => {

@@ -116,6 +116,7 @@ async fn desktop_modal_open(
             "ai-management",
             tauri::WebviewUrl::App(format!("modal.html?language={language}").into()),
         )
+        .browser_accelerator_keys(false)
         .title(title)
         .enable_clipboard_access()
         .visible(false)
