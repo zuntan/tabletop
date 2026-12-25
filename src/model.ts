@@ -3,6 +3,7 @@ import { DeskError } from './desk-errors';
 import { orderObjects } from './stack-order';
 import {partialInputSchema} from './partial-input-schema';
 import {equalValue} from './value-equality';
+import {cardView, copySnapshot, storeSnapshot, type CardOrigin, type Snapshot, type StoredCard} from './desk-snapshot';
 import {MAX_ASSET_BYTES,MAX_OBJECTS} from './data-limits';
 import {reactionPlacements} from './reaction-layout';
 import {pdfExportFields} from './pdf-export';
@@ -158,16 +159,15 @@ export const mcpBatchSchema = batchSchema.extend({ snap: batchSchema.shape.snap.
 export type DeskObject = z.infer<typeof objectSchema>;
 export type Operation = z.infer<typeof operationSchema>;
 export type Batch = z.input<typeof batchSchema>;
-export type Change = {
+export type Change<Card = DeskObject> = {
   revision: number;
   operation: 'batch' | 'undo' | 'redo';
   actor: string;
   timestamp: string;
   targets: string[];
   settings?: { before: Settings; after: Settings };
-  details: { id: string; before?: DeskObject; after?: DeskObject; beforeIndex?: number; afterIndex?: number }[];
+  details: { id: string; before?: Card; after?: Card; beforeIndex?: number; afterIndex?: number }[];
 };
-type Snapshot = DeskObject[];
 type Entry = { replacement?:boolean; before: Snapshot; after: Snapshot; beforeSettings: Settings; afterSettings: Settings; actor: string; targets: string[] };
 
 function validateObject(object: unknown): DeskObject {
@@ -216,17 +216,17 @@ export class Desk {
   constructor(settings?: Settings) { if (settings) this.settings = settingsSchema.parse(settings); }
   private undoStack: Entry[] = [];
   private redoStack: Entry[] = [];
-  private changes: Change[] = [];
+  private changes: Change<StoredCard>[] = [];
   private selection: string[] = [];
   private aiPointing: string[] = [];
   pointer: { x: number; y: number } | null = null;
 
-  snapshot(): Snapshot { return structuredClone(this.objects); }
+  snapshot(): DeskObject[] { return copySnapshot(this.objects); }
   settingsSnapshot(): Settings { return structuredClone(this.settings); }
   listSettings() {
     const settings = this.settingsSnapshot();
     return { ...settings, series: settings.series.map(series => {
-      const labels = this.objects.filter(object => object.type === 'label' && object.seriesId === series.id);
+      const labels = this.objects.filter(({data}) => data.type === 'label' && data.seriesId === series.id).map(cardView);
       const next = nextNumber(labels, series);
       return { ...series, count: labels.length, max: labels.reduce((max, label) => Math.max(max, label.number ?? 0), 0),
         next, nextText: formatNumber(series.format, next) };
@@ -234,26 +234,27 @@ export class Desk {
   }
   pointed(): string[] { return [...this.aiPointing]; }
   point(ids: string[]) {
-    const valid = new Set(this.objects.map(object => object.id));
+    const valid = new Set(this.objects.map(card => card.data.id));
     if (ids.some(id => !valid.has(id))) throw new Error('Unknown pointing ID');
     this.aiPointing = [...new Set(ids)];
     return { ids: this.pointed() };
   }
   selected(): string[] { return [...this.selection]; }
   select(ids: string[]) {
-    const valid = new Set(this.objects.map(o => o.id));
+    const valid = new Set(this.objects.map(card => card.data.id));
     if (ids.some(id => !valid.has(id))) throw new Error('Unknown selection ID');
     this.selection = [...new Set(ids)];
     return { ids: this.selected() };
   }
   summary() {
     const types: Record<string, number> = {};
-    for (const object of this.objects) types[object.type] = (types[object.type] ?? 0) + 1;
+    for (const {data} of this.objects) types[data.type] = (types[data.type] ?? 0) + 1;
     return { sessionId: this.sessionId, deskId: this.deskId, name: this.settings.name, revision: this.revision, count: this.objects.length,
       types, canUndo: this.undoStack.length > 0, canRedo: this.redoStack.length > 0 };
   }
   list() {
-    return this.objects.map((object, zIndex) => {
+    return this.objects.map((card, zIndex) => {
+      const object = cardView(card);
       const { src, ...published } = publishObject(object);
       return { ...published, zIndex, ...this.imageGeometry.describe(object),
         ...(src ? { asset: { source: src.startsWith('data:') ? 'embedded' : src, length: src.length } } : {}) };
@@ -261,18 +262,20 @@ export class Desk {
   }
 
   get(id: string) {
-    const object = this.objects.find(o => o.id === id);
-    if (!object) throw new Error(`Unknown object: ${id}`);
-    return structuredClone(object);
+    const card = this.objects.find(o => o.data.id === id);
+    if (!card) throw new Error(`Unknown object: ${id}`);
+    return copySnapshot([card])[0];
   }
   getChanges(since: number, limit = 100) {
     if (!Number.isInteger(since) || since < 0 || since > this.revision) throw new Error('Invalid revision for this session');
     const changes = this.changes.filter(c => c.revision > since).slice(0, limit);
     return { sessionId: this.sessionId, currentRevision: this.revision,
       nextRevision: changes.at(-1)?.revision ?? since, hasMore: this.revision > (changes.at(-1)?.revision ?? since),
-      changes: changes.map(c => ({ ...c, details: c.details.map(d => ({ ...d,
-        before: d.before ? this.metadata(d.before) : undefined,
-        after: d.after ? this.metadata(d.after) : undefined,
+      changes: changes.map(c => ({ ...c, targets: [...c.targets],
+        ...(c.settings ? {settings: structuredClone(c.settings)} : {}),
+        details: c.details.map(d => ({ ...d,
+        before: d.before ? this.metadata(cardView(d.before)) : undefined,
+        after: d.after ? this.metadata(cardView(d.after)) : undefined,
       })) })) };
   }
   private metadata(object: DeskObject) {
@@ -283,9 +286,9 @@ export class Desk {
     const document = z.object({ objects: z.array(objectSchema).max(MAX_OBJECTS), settings: settingsSchema }).strict().parse(input);
     if (new Set(document.objects.map(object => object.id)).size !== document.objects.length) throw new Error('Duplicate object ID');
     if (new Set(document.settings.series.map(series => series.id)).size !== document.settings.series.length) throw new Error('Duplicate series ID');
-    const after = groupPinLayers(resolveConnections(materializeLabels(document.objects.map(validateObject), document.settings)).map(validateObject));
-    const before = this.snapshot(), beforeSettings = this.settingsSnapshot();
-    const targets = [...new Set([...before, ...after].map(object => object.id))];
+    const after = storeSnapshot(groupPinLayers(resolveConnections(materializeLabels(document.objects.map(validateObject), document.settings)).map(validateObject)));
+    const before = this.objects, beforeSettings = this.settingsSnapshot();
+    const targets = [...new Set([...before, ...after].map(card => card.data.id))];
     this.undoStack.push({ replacement:true, before, after, beforeSettings, afterSettings: document.settings, actor, targets });
     this.redoStack = [];
     this.commit(after, before, 'batch', actor, targets, document.settings);
@@ -294,18 +297,22 @@ export class Desk {
     if(unsaved)this.savedRevision=-1;else this.markSaved(this.revision);
     return this.summary();
   }
-  /** Internal keyboard-preview commit. Only geometry updates may share immutable snapshots. */
+  /** Internal keyboard-preview commit. Only geometry updates may skip validation of unchanged objects. */
   commitGeometry(input:Batch){return this.execute(input,true);}
   execute(input: Batch, geometryOnly=false) {
     const batch = batchSchema.parse(input);
     if(geometryOnly && batch.operations.some(op=>op.kind!=='update'||Object.keys(op.patch).some(key=>!['x','y','x2','y2','width','height','attachment','attachmentAnchor','callout','startBinding','endBinding','startJunction','endJunction','clipMembers','rulerMembers'].includes(key))))throw new Error('Geometry updates only');
     if (batch.expectedRevision !== undefined && batch.expectedRevision !== this.revision) throw new Error('Revision conflict: refresh before editing');
-    // Validation and connection resolution create owned objects below. Prior committed
-    // objects are immutable here; avoid duplicating every embedded image for a nudge.
-    const before = geometryOnly ? this.objects : this.snapshot();
+    // This lookup belongs to one batch, never to a desk or an ID across documents.
+    const origins = new Map<string, CardOrigin>();
+    const before = this.objects.map(card => {
+      const view = cardView(card);
+      if (card.asset || geometryOnly) origins.set(view.id, {card, view});
+      return view;
+    });
     const beforeSettings = this.settingsSnapshot();
     const afterSettings = this.settingsSnapshot();
-    let after = geometryOnly ? this.objects.slice() : this.snapshot();
+    let after = geometryOnly ? before.slice() : this.snapshot();
     const placement = createGridPlacement(batch, before, value => objectSchema.parse(value));
     for (const inputOperation of batch.operations) {
       const normalized = placement.normalize(inputOperation, materializeLabels(after, afterSettings), afterSettings);
@@ -360,7 +367,10 @@ export class Desk {
           after = after.map(object => ids.has(object.id) ? { ...object, locked: operation.patch.locked } : object);
         }
       }
-      if (operation.kind === 'delete') after.splice(index, 1);
+      if (operation.kind === 'delete') {
+        origins.delete(operation.id);
+        after.splice(index, 1);
+      }
       if (operation.kind === 'reorder') {
         const object = after[index];
         const group = object.type === 'label' ? after.filter(item => item.type === 'label' && item.seriesId === object.seriesId) : fileGroup(after,object.id);
@@ -384,10 +394,10 @@ export class Desk {
       && equalValue(beforeSettings,afterSettings)) return result();
     const targets = [...new Set(batch.operations.flatMap(op => op.kind === 'order' ? op.ids : op.kind === 'add' ? op.object.id
       : op.kind === 'desk_rename' ? 'name' : op.kind === 'initial_view_update' ? 'initialFocusId' : op.kind === 'grid_update' ? 'grid' : op.kind === 'background_update' ? 'background' : op.kind === 'fonts_update' ? 'fonts' : op.kind === 'defaults_update' ? 'defaults' : op.kind === 'series_add' ? op.series.id : op.id))];
-    const entry = { before, after, beforeSettings, afterSettings, actor: batch.actor, targets };
+    const entry = { before: this.objects, after: storeSnapshot(after, origins), beforeSettings, afterSettings, actor: batch.actor, targets };
     this.undoStack.push(entry);
     this.redoStack = [];
-    this.commit(after, before, 'batch', batch.actor, targets, afterSettings,geometryOnly);
+    this.commit(entry.after, entry.before, 'batch', batch.actor, targets, afterSettings);
     return result();
   }
   undo(actor = 'human') {
@@ -406,22 +416,22 @@ export class Desk {
     this.commit(entry.after, this.objects, 'redo', actor, entry.targets, entry.afterSettings);
     return this.summary();
   }
-  private commit(after: Snapshot, before: Snapshot, operation: Change['operation'], actor: string, targets: string[], settings: Settings, owned=false) {
+  private commit(after: Snapshot, before: Snapshot, operation: Change['operation'], actor: string, targets: string[], settings: Settings) {
     const settingsChange = equalValue(this.settings,settings) ? undefined
       : { before: this.settingsSnapshot(), after: structuredClone(settings) };
     this.settings = structuredClone(settings);
-    const oldMap = new Map(before.map((o, i) => [o.id, { object: o, index: i }]));
-    const newMap = new Map(after.map((o, i) => [o.id, { object: o, index: i }]));
+    const oldMap = new Map(before.map((o, i) => [o.data.id, { object: o, index: i }]));
+    const newMap = new Map(after.map((o, i) => [o.data.id, { object: o, index: i }]));
     const details = [...new Set([...oldMap.keys(), ...newMap.keys()])].flatMap(id => {
       const old = oldMap.get(id), next = newMap.get(id);
       if (equalValue(old,next)) return [];
       return [{ id, before: old?.object, after: next?.object, beforeIndex: old?.index, afterIndex: next?.index }];
     });
-    this.objects = owned ? after : structuredClone(after);
+    this.objects = after;
     this.selection = this.selection.filter(id => newMap.has(id));
     this.aiPointing = this.aiPointing.filter(id => newMap.has(id));
-    this.changes.push(structuredClone({ revision: ++this.revision, operation, actor,
-      timestamp: new Date().toISOString(), targets, details, ...(settingsChange ? { settings: settingsChange } : {}) }));
+    this.changes.push({ revision: ++this.revision, operation, actor,
+      timestamp: new Date().toISOString(), targets, details, ...(settingsChange ? { settings: settingsChange } : {}) });
   }
 }
 

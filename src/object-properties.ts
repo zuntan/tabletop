@@ -33,5 +33,5 @@ export function objectPropertyNames(object: DeskObject): readonly (keyof DeskObj
 /** Publish meaningful fields, including explicit zero/default values. Never mutate runtime state. */
 export function publishObject(object: DeskObject): PublishedObject {
   return Object.fromEntries(objectPropertyNames(object).filter(key => object[key] !== undefined)
-    .map(key => [key, structuredClone(object[key])])) as PublishedObject;
+    .map(key => [key, key === 'src' ? object.src : structuredClone(object[key])])) as PublishedObject;
 }

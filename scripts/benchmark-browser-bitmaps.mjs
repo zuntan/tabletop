@@ -12,9 +12,9 @@ import {respondToConfirm} from '../tests/confirm-response.ts';
 
 const [kind, arg] = process.argv.slice(2);
 const undoDelayMs = kind === 'cycle' ? Number(arg ?? 0) : 0;
-assert.ok(process.platform === 'linux' && ['desk', 'distinct', 'repeated', 'cycle'].includes(kind) &&
+assert.ok(process.platform === 'linux' && ['desk', 'distinct', 'repeated', 'cycle', 'history'].includes(kind) &&
   Number.isSafeInteger(undoDelayMs) && undoDelayMs >= 0,
-  'Usage: node --import tsx scripts/benchmark-browser-bitmaps.mjs desk [FILE] | distinct | repeated | cycle [DELAY_MS]');
+  'Usage: node --import tsx scripts/benchmark-browser-bitmaps.mjs desk [FILE] | distinct | repeated | cycle [DELAY_MS] | history');
 
 // Reproducible 512 × 384 RGB input, with enough entropy to keep encoded sizes comparable.
 function png(seed) {
@@ -38,10 +38,11 @@ function png(seed) {
 async function fixture() {
   if (kind === 'desk') return readFile(resolve(arg ?? 'docs_devel/v0.6.0.tabletop'));
   const desk = new Desk(), first = png(1);
-  const objects = Array.from({length: kind === 'cycle' ? 12 : 48}, (_, i) => ({
+  const objects = Array.from({length: kind === 'cycle' || kind === 'history' ? 12 : 48}, (_, i) => ({
     id: 'sample-' + i, type: 'image', x: (i % 8) * 130, y: Math.floor(i / 8) * 112,
     width: 125, height: 108, src: i === 0 || kind === 'repeated' ? first : png(i + 1),
   }));
+  if (kind === 'history') objects.push({id:'note', type:'text', text:'0', x:0, y:250});
   desk.replaceDocument({objects, settings: desk.settingsSnapshot()});
   return encodeDeskFile(desk);
 }
@@ -130,6 +131,23 @@ async function measure(path, objects) {
       await delay(1250);
     });
     await sample('settled');
+    if (kind === 'history') {
+      // Ten commits to a different card. Keep all images visible and all Undo entries alive.
+      await peak('editPeakMiB', async () => {
+        for (let i = 1; i <= 10; i++) {
+          await call('desk_execute', {operations:[{kind:'update', id:'note', patch:{text:String(i)}}]});
+        }
+        await delay(700);
+      });
+      await sample('edited');
+      assert.equal(result.edited.created, result.settled.created);
+      const note = async () => (await call('desk_get', {id:'note'})).text;
+      assert.equal(await note(), '10');
+      await call('desk_undo');
+      assert.equal(await note(), '9');
+      await call('desk_redo');
+      assert.equal(await note(), '10');
+    }
     if (kind === 'cycle') {
       result.undoDelayMs = undoDelayMs;
       const operations = objects.map(o => ({kind: 'delete', id: o.id}));
