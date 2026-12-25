@@ -23,6 +23,8 @@ export function headerMenu(trigger:HTMLButtonElement,menu:HTMLElement){
     else window.removeEventListener('resize',position);
   });
   trigger.addEventListener('keydown',event=>{
+    // The trigger regains focus on dismissal. Let desk shortcuts work immediately.
+    if(!menu.matches(':popover-open')&&event.key!=='ArrowDown'&&event.key!=='ArrowUp'&&event.code!=='Space'&&event.key!=='Enter')return;
     event.stopPropagation();
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();

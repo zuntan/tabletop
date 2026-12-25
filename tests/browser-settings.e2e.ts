@@ -141,3 +141,29 @@ test('closing settings releases both numeric preset palettes and their global li
     assert.deepEqual(errors,[]);
   }finally{await session.detach();await close();}
 });
+
+test('desk shortcuts resume as soon as the header menus and settings are closed', {timeout:25_000},async()=>{
+  const {page,call,close,errors}=await openTestDesk('browser-header-shortcuts');
+  try{
+    await call('desk_execute',{operations:[{kind:'add',object:{id:'note',type:'text',text:'History'}}]});
+    const dialog=await settings(page,'desk');
+    await dialog.locator('.settings-primary').click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.activeElement?.id),'desk-menu');
+    await page.keyboard.press('Control+z');
+    assert.equal((await call('desk_summary')).count,0);
+    const file=page.locator('#file-menu');
+    await file.click();
+    await page.keyboard.press('Control+y');
+    assert.equal((await call('desk_summary')).count,0,'open menu holds the shortcuts');
+    await file.click();
+    await page.keyboard.press('Control+y');
+    assert.equal((await call('desk_summary')).count,1);
+    await page.keyboard.press('Space');
+    assert.equal(await file.evaluate(el=>(el as HTMLButtonElement).popoverTargetElement?.matches(':popover-open')),true);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await file.evaluate(el=>(el as HTMLButtonElement).popoverTargetElement?.contains(document.activeElement)),true);
+    assert.deepEqual(errors,[]);
+  }finally{await close();}
+});
