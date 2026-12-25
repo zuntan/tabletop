@@ -38,6 +38,39 @@ test('wheel pan preserves the scene and selection while the grid, wallpaper and 
   } finally { await close(); }
 });
 
+test('animated zoom keeps lines, callouts and their selection handles bound to a fixed-size pin', {timeout: 30000}, async () => {
+  const { page, call, close, errors } = await openTestDesk('viewport-anchors');
+  try {
+    const binding = {objectId: 'pin', anchor: 'center'};
+    await call('desk_execute', {operations: [
+      {kind: 'label_add', id: 'pin', seriesId: 'series-1', x: 560, y: 185},
+      {kind: 'add', object: {id: 'edge', type: 'line', x: 30, y: 40, endBinding: binding}},
+      {kind: 'add', object: {id: 'note', type: 'text', x: 100, y: 150, width: 240, height: 120,
+        text: '注釈', callout: {style: 'leader', x: 578, y: 209, binding}}},
+    ]});
+    await call('desk_camera_move', {center: {x: 340, y: 200}, zoom: 1, durationMs: 0});
+    await call('desk_select', {ids: ['note']});
+    const state = await call('desk_state');
+    for (const [button, caption] of [['#zoom-in', '125%'], ['#zoom-out', '100%']]) {
+      await page.locator(button).click();
+      await page.waitForFunction(value => document.querySelector('#zoom-reset .tool-icon')?.textContent === value, caption);
+      const errorsPx = await page.evaluate(() => {
+        const pin = document.querySelector('[data-id="pin"] .pin-frame')!.getBoundingClientRect();
+        const line = document.querySelector<SVGLineElement>('[data-id="edge"] .connector-hit')!;
+        const end = new DOMPoint(line.x2.baseVal.value, line.y2.baseVal.value).matrixTransform(line.getScreenCTM()!);
+        const ends = ['.callout-leader-dot', '[data-callout-tip="note"]'].map(selector => {
+          const dot = document.querySelector<SVGCircleElement>(selector)!;
+          return new DOMPoint(dot.cx.baseVal.value, dot.cy.baseVal.value).matrixTransform(dot.getScreenCTM()!);
+        });
+        return [end, ...ends].map(p => Math.hypot(p.x - pin.x - pin.width / 2, p.y - pin.y - pin.height / 2));
+      });
+      assert.ok(errorsPx.every(px => px < .02), JSON.stringify(errorsPx));
+    }
+    assert.deepEqual(await call('desk_state'), state);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
 test('zoom keeps Markdown ranges and scalable decorations while updating fixed badges, QR margins and handles', {timeout: 30000}, async () => {
   const { page, call, close, errors } = await openTestDesk('viewport-zoom');
   try {
