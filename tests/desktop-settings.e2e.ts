@@ -346,6 +346,15 @@ test('app settings, desk defaults, About, agent approval, assignment and isolati
   await clients.pop()!.close();
   await until(async()=>!(await assignedBadge()));
   assert.notEqual((await openCopy('suspended')).deskId,reserved.deskId);
+  // No tab switch or dock action should be needed to translate the current layout.
+  const language=(await js("return document.documentElement.lang"))==='ja'?'en':'ja';
+  await modal(3);
+  await js("document.querySelector('option[value=ja]').parentElement.value=arguments[0];return true;",[language]);
+  await back('#actions .primary');
+  await until(async()=>await js("return document.documentElement.lang")===language);
+  const panels=language==='ja'?'パネル配置':'Panel placement';
+  assert.deepEqual(await js("const b=document.querySelector('[data-dock-menu-edge=right]');return [document.querySelector('[data-panel-tab=search]').textContent,b.title,b.getAttribute('aria-label')];"),
+   [language==='ja'?'検索':'Search',panels,panels]);
  }finally{
   for(const c of clients)await c.close();
   if(session){await wd('/window',{handle:main}).catch(()=>{});await js("return window.__TAURI__.core.invoke('desktop_close')").catch(()=>{});await wd('',undefined,'DELETE').catch(()=>{});}

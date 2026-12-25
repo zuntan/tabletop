@@ -79,12 +79,14 @@ function accept(packet:PanelPacket){if(packet.panel!==role||packet.instance!==in
  if(latest&&packet.serial<=latest.serial)return;
  if(composing){latest=packet;return;}
  const active=document.activeElement;
- const draft=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement?{node:active,value:active.value,start:active.selectionStart,end:active.selectionEnd}:undefined;
+ // Search tracks its own in-flight edits. Restoring every focused field here would undo an explicit clear.
+ const draft=role!=='search'&&body.contains(active)&&(active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement)?{node:active,value:active.value,start:active.selectionStart,end:active.selectionEnd}:undefined;
  const changed=!!state&&(state.stamp.session!==packet.stamp.session||state.stamp.epoch!==packet.stamp.epoch||state.stamp.generation!==packet.stamp.generation);
  const contextChanged=state&&(state.stamp.session!==packet.stamp.session||state.stamp.epoch!==packet.stamp.epoch||state.stamp.generation!==packet.stamp.generation||state.stamp.selection!==packet.stamp.selection);
  // Image selection holds an operation lease, not an inspector text draft.
  if(contextChanged&&(editing&&!filePicking||hasDrafts()||commitFailed)){latest=packet;report(t('editing:changedDraft'));return;}
  if(contextChanged){for(const popup of document.querySelectorAll<HTMLElement>(':popover-open'))popup.hidePopover();closePalettes();}
+ if(changed||state?.search?.active!==packet.search?.active)queryTarget=undefined;
  state=packet;
  document.documentElement.dataset.theme=packet.theme;
  if(getUiLanguage()!==packet.language)void setUiLanguage(packet.language).then(()=>{translateUi(app);refreshHeading();refreshTabs();updatePlacement();refreshView();});
@@ -104,21 +106,37 @@ function updatePlacement(){
  for(const target of targets){const button=document.createElement('button');button.type='button';button.dataset.groupChoice=target;button.textContent=t('desktop:joinPanel',{name:t(`desktop:${target}` as 'desktop:search')});button.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'group',target:target as DesktopPanel});});};placementMenu.append(button);}
  if((state.members?.length??1)>1){const b=document.createElement('button');b.type='button';b.dataset.groupChoice='detach';b.textContent=t('desktop:detachPanel');b.onclick=()=>{placementMenu.hidePopover();void prepare().then(ok=>{if(ok)submit({kind:'detach'});});};placementMenu.append(b);}
 }
-function send(action:PanelAction,target=state?.stamp,accepted?:(packet:PanelPacket)=>void):Promise<unknown>{
+function send(request:PanelAction|(()=>PanelAction),target=state?.stamp,accepted?:(packet:PanelPacket)=>void):Promise<unknown>{
  if(!state)return Promise.reject(Error('The panel is not ready'));
  const stamp={...target};
  const result=queue.then(()=>new Promise((resolve,reject)=>{
+  const action=typeof request==='function'?request():request;
   const id=randomUuid();const timer=setTimeout(()=>{waiting.delete(id);reject(Error('The operation timed out. Check the desk before trying again.'));},15000);
   waiting.set(id,{resolve,reject,timer,accepted});
   void api.core.invoke('desktop_panel_request',{request:{panel:role,instance,id,stamp,deadline:Date.now()+15000,action}}).catch(error=>{clearTimeout(timer);waiting.delete(id);reject(error);});
  }));queue=result.then(()=>{},()=>{});return result;
 }
+let queryTarget:{listNumber:number;listId:string|null}|undefined;
+function sendPanelAction(action:PanelAction){
+ if(action.kind!=='search'||action.action==='tab'||!state.search)return send(action);
+ const index=state.search.active,listNumber=index+1,listId=state.search.lists[index].listId;
+ // A row click or clear always addresses the result the user saw.
+ if(action.action!=='draft'&&action.action!=='search')return send({...action,listNumber,listId});
+ // Keystrokes queued behind Enter follow only our own successful search.
+ // An external replacement must still fail the owner's stale-list check.
+ if(!queryTarget||queryTarget.listNumber!==listNumber||queryTarget.listId!==listId)queryTarget={listNumber,listId};
+ const target=queryTarget;
+ return send(()=>({...action,...target}),state.stamp,packet=>{
+  if(action.action!=='search'||packet.search?.active!==index)return;
+  const result=packet.search.lists[index];
+  if(result.mode==='search')target.listId=result.listId; // An empty query clears the list to null.
+ });
+}
 function isMutation(action:PanelAction){return ['operations','create','format','stamp','sticker','files'].includes(action.kind);}
 function submit(action:PanelAction):Promise<void>{
  if(discarding)return Promise.resolve();
- if(action.kind==='search'&&action.action!=='tab'&&state.search){action={...action,listNumber:state.search.active+1,listId:state.search.lists[state.search.active].listId};}
  pending++;body.setAttribute('aria-busy','true');
- const result=send(action).then(()=>{if(isMutation(action)&&!hasDrafts()){commitFailed=false;discard.hidden=true;}status.hidden=!commitFailed;}).catch(error=>{failures++;if(isMutation(action)){commitFailed=true;discard.hidden=false;}report(error);throw error;}).finally(()=>{pending--;body.setAttribute('aria-busy',String(pending>0));queueMicrotask(endEdit);});
+ const result=sendPanelAction(action).then(()=>{if(isMutation(action)&&!hasDrafts()){commitFailed=false;discard.hidden=true;}status.hidden=!commitFailed;}).catch(error=>{failures++;if(isMutation(action)){commitFailed=true;discard.hidden=false;}report(error);throw error;}).finally(()=>{pending--;body.setAttribute('aria-busy',String(pending>0));queueMicrotask(endEdit);});
  void result.catch(()=>{});return result;
 }
 
@@ -230,7 +248,7 @@ function initializeInspector(view:ControlDesk){
   const link=element<HTMLAnchorElement>('#open-url');link.hidden=!state.inspectorPresentation.url;if(state.inspectorPresentation.url)link.href=state.inspectorPresentation.url;
   const target=objects.length===1?objects[0]:undefined;cutout.hidden=!target?.cutout;caption.textContent=t('editing:cutoutConfigured');toggle.textContent=target?.cutout?.enabled?'ON':'OFF';toggle.setAttribute('aria-pressed',String(!!target?.cutout?.enabled));copy.hidden=!target?.cutout?.enabled;copy.disabled=target?.type==='web';
   writeObjectFilter(body,state.filter);
-  const nextListKey=JSON.stringify([state.scene.map(object=>[object.id,object.type,object.text,object.seriesId]),state.selected,state.filter,state.settings.series,state.stamp.generation,getUiLanguage()]);
+  const nextListKey=JSON.stringify([state.scene.map(object=>[object.id,object.type,object.text,object.seriesId,!!object.deskPath,object.clipMembers,object.fileMembers]),state.selected,state.filter,state.settings.series,state.stamp.generation,getUiLanguage()]);
   if(nextListKey!==listKey){listKey=nextListKey;const objectList=element('#object-list');objectList.replaceChildren();const listed=state.scene.slice().reverse().filter(object=>objectFilterIncludes(object,state.scene,state.filter));for(const object of listed){
    const row=document.createElement('button');row.type='button';row.className='object-row';row.classList.toggle('active',state.selected.includes(object.id));const type=object.deskPath?t('tools:deskLink'):object.type==='label'?t('tools:pinsTitle',{name:state.settings.series.find(series=>series.id===object.seriesId)?.name??object.seriesId}):t(`tools:objects.${object.type}`);row.textContent=`${type} · ${object.text?.slice(0,22)||object.id}`;
    row.onclick=event=>submit({kind:'select',id:object.id,add:event.ctrlKey||event.shiftKey});objectList.append(row);
@@ -245,14 +263,20 @@ function initializeInspector(view:ControlDesk){
 function initializeSearch(){
  const view=createTextListView(body,index=>submit({kind:'search',action:'tab',number:index+1}),false);
  const {input,form,clear}=view;
- input.oninput=()=>submit({kind:'search',action:'draft',query:input.value});
+ let pendingDrafts=0;
+ const finishDraft=()=>{pendingDrafts--;};
+ input.oninput=()=>{
+  pendingDrafts++;
+  void submit({kind:'search',action:'draft',query:input.value}).then(finishDraft,finishDraft);
+ };
  form.onsubmit=event=>{event.preventDefault();submit({kind:'search',action:'search',query:input.value});};
  clear.onclick=()=>submit({kind:'search',action:'clear'});
  let last='';
  refreshView=()=>{
   const snapshot=state.search;if(!snapshot)return;
   const list=snapshot.lists[snapshot.active];
-  if(document.activeElement!==input)input.value=list.draftQuery;
+  // Do not rewind a later keystroke on an earlier reply, or move the caret on an unchanged value.
+  if(!composing&&!pendingDrafts&&input.value!==list.draftQuery)input.value=list.draftQuery;
   const key=JSON.stringify([getUiLanguage(),snapshot.active,list,snapshot.existing]);if(last===key)return;last=key;
   view.updateStatus(list,snapshot.active);
   view.paintRows(list,index=>submit({kind:'search',action:'choose',number:index+1}));

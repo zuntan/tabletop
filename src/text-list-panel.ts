@@ -11,7 +11,6 @@ type Hooks={
   node:(id:string)=>SVGGElement|undefined;
   objects:()=>DeskObject[];
   ready:()=>boolean;
-  show:()=>void;
   focus:(id:string)=>Promise<unknown>|undefined;
   cancelFocus:()=>void;
   controls:{generation:()=>number;exit:()=>void;activate:(id:string,host:HTMLElement,range?:Range)=>void};
@@ -40,14 +39,22 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     navigationRun++;
     if(navigationOwner){navigationOwner=undefined;hooks.cancelFocus();}
   }
-  function clearOwnedText(list?:ListState){
-    if(!textOwner||list&&textOwner.list!==list)return;
+  function ownText(list:ListState,range:Range){
+    textOwner={list,generation:hooks.controls.generation(),
+      startNode:range.startContainer,startOffset:range.startOffset,endNode:range.endContainer,endOffset:range.endOffset};
+  }
+  function selectionListId(){
+    if(!textOwner)return;
     const selection=getSelection(),range=selection?.rangeCount===1?selection.getRangeAt(0):undefined;
     // In-mode Ctrl+A, dragging or native keyboard selection can change the range
     // without entering a new selection mode. Only clear the original row range.
     if(textOwner.generation===hooks.controls.generation()&&range&&
       range.startContainer===textOwner.startNode&&range.startOffset===textOwner.startOffset&&
-      range.endContainer===textOwner.endNode&&range.endOffset===textOwner.endOffset)hooks.controls.exit();
+      range.endContainer===textOwner.endNode&&range.endOffset===textOwner.endOffset)return textOwner.list.listId??undefined;
+  }
+  function clearOwnedText(list?:ListState){
+    if(!textOwner||list&&textOwner.list!==list)return;
+    if(selectionListId())hooks.controls.exit();
     textOwner=undefined;
   }
   function invalidate(list:ListState){
@@ -118,8 +125,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       const doc=readOne(item.id,false);
       if(doc.kind!=='text'||doc.text.slice(item.start,item.end)!==item.original||item.end>doc.text.length)return;
       let range:Range;try{range=doc.map!.range(item.start,item.end);}catch{return;}
-      hooks.controls.activate(item.id,doc.host!,range);textOwner={list,generation:hooks.controls.generation(),
-        startNode:range.startContainer,startOffset:range.startOffset,endNode:range.endContainer,endOffset:range.endOffset};
+      hooks.controls.activate(item.id,doc.host!,range);ownText(list,range);
     }catch(error){
       if(run===navigationRun&&!(error instanceof Error&&error.message.startsWith('Camera animation cancelled:')))hooks.report(t('controls:search.focusFailed'),true);
     }finally{if(run===navigationRun)navigationOwner=undefined;}
@@ -163,6 +169,12 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       lists=state?.lists??Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));tokens=state?.tokens??new Map();
       rows.length=0;lastRevision=-1;needsPaint=true;
     },
+    // Keep only the list ID across tab switches. DOM points belong to the newly rendered card.
+    selectionListId,
+    restoreSelectionOwner(listId:string,id:string,range:Range){
+      const list=current();
+      if(list.listId===listId&&list.items[list.active]?.id===id)ownText(list,range);
+    },
     refresh,
     read(ids:string[]){
       refresh();const documents=ids.map(id=>{const doc=readOne(id);return{id:doc.id,kind:doc.kind,text:doc.text,length:doc.text.length,
@@ -203,7 +215,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
       cancelNavigation();hooks.controls.exit();textOwner=undefined;
       invalidate(list);Object.assign(list,{items:next,active:-1,truncated:false,mode:'custom',query:null,title:value.title!,
         listId:randomUuid(),createdRevision:desk.revision});
-      activeIndex=value.listNumber-1;paint();hooks.show();
+      activeIndex=value.listNumber-1;paint();
       return{...stamp(),listNumber:list.listNumber,count:list.items.length,listId:list.listId,createdRevision:list.createdRevision};
     },
   };

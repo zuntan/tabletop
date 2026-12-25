@@ -11,6 +11,7 @@ export class DeskSession {
   readonly clipboard=new PartClipboard();
   pinVisibility:PinVisibility='all';
   textSelection:TextSelectionSnapshot|undefined;
+  textSelectionListId?:string;
   bitmaps?:SceneBitmaps;
   constructor(readonly desk:Desk){}
 }

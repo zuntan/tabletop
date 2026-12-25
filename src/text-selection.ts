@@ -131,6 +131,7 @@ export function createTextSelection(canvas: SVGSVGElement, options: {
       }
       if(!host.isConnected||!options.enter(snapshot.id))return;
       enterMode(snapshot.id,host,snapshot.input,range);
+      return range;
     },
     generation: () => generation,
     isInteracting: () => !!pending || heldPointer !== undefined || nativePointers.size > 0,

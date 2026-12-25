@@ -1109,7 +1109,6 @@ app.addEventListener('sidebar-change',()=>{alignmentPanel?.refresh();drawSelecti
 textListPanel=createTextListPanel($('#panel-search'),desk,{
   node:id=>drawnNodes.get(id),objects:()=>renderedScene,
   ready:()=>!busy&&!gesture&&!textSelection.isInteracting()&&!editor.isActive()&&!identityControls.isEditing()&&!lineInput.isActive()&&!doodleEditor.isActive()&&!captureCamera.isActive()&&!imageTrim?.isActive()&&!isConfirmDialogOpen()&&!deskFiles.isBusy(),
-  show:()=>sidebarControls.show('search'),
   focus:id=>{desk.select([id]);render(false);return fitView([id],{});},
   cancelFocus:()=>cameraAnimator.cancel('Text list changed'),
   controls:textSelection,report:notify,
@@ -1687,6 +1686,7 @@ const requestEditor: RequestEditor = {
 
 // Keep tab switching blocked while decoding archives or awaiting presentation.
 async function handleDeskRequest(target: DeskSession, request: Request | {method:'clipboard_read'; token:string}): Promise<unknown> {
+  let result:unknown;
   pendingRequests++;
   try {
     if (target !== sessions.active) {
@@ -1709,8 +1709,16 @@ async function handleDeskRequest(target: DeskSession, request: Request | {method
         return {...result as object, missingAssets:warnings};
       }
     }
-    return await executeDeskRequest(target, request, requestEditor);
+    result=await executeDeskRequest(target, request, requestEditor);
   } finally { pendingRequests--; }
+  // Revealing a hidden dock (or restoring its floating window) needs an idle editor.
+  if(request.method==='text_list_set'){
+    try{
+      if(request.action==='set')sidebarControls.show('search');
+      floating?.refresh();
+    }catch(error){requestEditor.report(error);}
+  }
+  return result;
 }
 async function connect(token: string, port: string, manual = false, host = '127.0.0.1', current=()=>true) {
   if (manual && (recovery.hasPairing() || desk.summary().count > 0) && !await confirmAction(t('messages:switchConnectionTitle'),t('messages:switchConnectionMessage'),t('messages:switchConnection'))) return;
@@ -1821,6 +1829,7 @@ function bindSession(id:string){
   const next=sessions.get(id);if(next===sessions.active)return true;
   if(!canSwitchDesk()){notify(t('files:desktopSwitchBusy'),true);return false;}
   const old=sessions.active;old.pinVisibility=pinVisibility;old.textSelection=textSelection.snapshot();
+  old.textSelectionListId=textListPanel?.selectionListId();
   stopCamera();bhDeletion.stop();wayfinderRun++;stampPressSerial++;clearTimeout(stampPressTimer);stampPressIds.clear();
   textSelection.exit();navigation=undefined;alignmentClick=undefined;
   for(const popup of document.querySelectorAll<HTMLElement>(':popover-open'))popup.hidePopover();
@@ -1832,7 +1841,10 @@ function bindSession(id:string){
   previousObjectListSelection='';pendingObjectListSelection=false;updatePinVisibilityButton();render();
   notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
   const selection=next.textSelection,host=selection?drawnNodes.get(selection.id)?.querySelector<HTMLElement>('.markdown-text'):undefined;
-  if(selection&&host)textSelection.restore(selection,host);
+  if(selection&&host&&desk.selected().length===1&&desk.selected()[0]===selection.id){
+    const range=textSelection.restore(selection,host);
+    if(range&&next.textSelectionListId)textListPanel?.restoreSelectionOwner(next.textSelectionListId,selection.id,range);
+  }
   return true;
 }
 function showDesktopTab(next:Desk){
@@ -2017,6 +2029,8 @@ async function applyFloatingAction(action:PanelAction,panel:DesktopPanel){
  if(action.kind==='inspectorTab'){if(panel!=='inspector')throw Error('Unexpected panel action');sidebarControls.show(action.tab);render(false);return;}
  if(action.kind==='select'){
   if(panel!=='inspector')throw Error('Unexpected panel action');desk.get(action.id);
+  // A click in a second WebView never reaches the main window's pointerdown handler.
+  textSelection.exit();
   const selected=desk.selected();desk.select(action.add?selected.includes(action.id)?selected.filter(id=>id!==action.id):[...selected,action.id]:[action.id]);render(false);focusHumanSelection();return;
  }
  if(action.kind==='files'){
