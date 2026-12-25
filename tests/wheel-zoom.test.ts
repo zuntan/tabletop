@@ -42,3 +42,30 @@ test('vertical wheel pan accumulates in screen pixels, reverses, and cancels wit
  pan.scroll(-60,true);near(view.y,stopped.y+60);assert.equal(frames.size,0);
  pan.scroll(NaN);assert.equal(frames.size,0);
 });
+
+test('zoom rendering hints last only for intermediate frames, including cancellation and instant zoom', () => {
+  const s = setup(), anchor = {x: 120, y: 75}, changes: boolean[] = [];
+  s.zoom.onMotionChange = active => changes.push(active);
+  s.zoom.zoom(2, anchor, true);
+  s.zoom.zoom(2, anchor);
+  s.zoom.stop();
+  assert.deepEqual(changes, []);
+  s.zoom.zoom(1.25, anchor);
+  s.tick(16);
+  s.zoom.zoom(1.25, anchor);
+  s.tick(32);
+  assert.deepEqual(changes, [true]);
+  s.tick(300);
+  assert.deepEqual(changes, [true, false]);
+  s.zoom.zoom(.8, anchor);
+  s.tick(316);
+  s.zoom.stop();
+  s.zoom.stop();
+  s.tick(600);
+  assert.deepEqual(changes, [true, false, true, false]);
+  s.zoom.zoom(2, anchor);
+  s.tick(616);
+  s.zoom.zoom(.5, anchor, true);
+  assert.deepEqual(changes, [true, false, true, false, true, false]);
+  assert.equal(s.frames.size, 0);
+});

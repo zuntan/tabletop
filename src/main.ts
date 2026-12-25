@@ -2001,7 +2001,9 @@ document.addEventListener(languageChangeEvent, () => { translateUi(app); updateP
 // Desktop lifetime belongs to the application, independently of future MCP peers.
 if(desktopMode)void startDesktopHost({
   context:()=>`${desk.sessionId}:${desk.documentGeneration}:${sessionEpoch}`,
-  ready:()=>{render(false);uiText($('#connection'),'files:desktopReady');
+  ready:platform=>{
+    if(platform==='linux') wheelZoom.onMotionChange = active => objectsLayer.toggleAttribute('data-wheel-zoom', active);
+    render(false);uiText($('#connection'),'files:desktopReady');
     document.addEventListener('desktop-config-error',e=>desktopError((e as CustomEvent).detail));
     if(desktopConfig?.warnings.length)desktopError(desktopConfig.warnings.join(' '));
   },

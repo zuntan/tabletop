@@ -170,3 +170,7 @@ html[data-app-mode="desktop"] #desktop-port {
   font:inherit; font-variant-numeric:tabular-nums;
 }
 html[data-app-mode="desktop"] #desktop-port:hover:not(:disabled) { border-color:var(--ui-border,#cbd5e1); color:var(--ui-text,#1e3a5f); }
+
+/* WebKitGTK: avoid recomputing hinted SVG glyphs at each intermediate scale.
+   Keep Markdown, idle text and exported documents on the normal rendering path. */
+#canvas #objects[data-wheel-zoom] text { text-rendering: geometricPrecision; }

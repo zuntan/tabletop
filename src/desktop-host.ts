@@ -38,7 +38,7 @@ export function native():NativeApi{
   return api;
 }
 export async function startDesktopHost(options:{
-  ready:()=>void;canClose:()=>Promise<boolean>;setClosing:(closing:boolean)=>void;
+  ready:(platform:string)=>void;canClose:()=>Promise<boolean>;setClosing:(closing:boolean)=>void;
   beforeClose?:()=>Promise<unknown>;report:(error:unknown)=>void;context?:()=>unknown
 }){
   const api=native();let closing=false;
@@ -58,7 +58,7 @@ export async function startDesktopHost(options:{
   });
   const info=await api.core.invoke<{platform:string}>('desktop_ready');
   if(info.platform==='linux')installDesktopTextInput(document,options.report,options.context);
-  options.ready();
+  options.ready(info.platform);
 }
 
 export const openDesktopDialog=(title:string,data:unknown)=>native().core.invoke('desktop_modal_open',{language:document.documentElement.lang,title,data});

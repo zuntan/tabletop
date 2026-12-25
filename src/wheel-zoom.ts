@@ -36,6 +36,14 @@ export class WheelPan {
 
 /** Retarget one short zoom chase; inputs accumulate against the target, not the lagging view. */
 export class WheelZoom {
+ /** Optional rendering hint, only while the camera is between zoom levels. */
+ onMotionChange?: (active:boolean)=>void;
+ private moving=false;
+ private motion(active:boolean){
+  if(this.moving===active)return;
+  this.moving=active;
+  this.onMotionChange?.(active);
+ }
  private frame:number|undefined;
  private target:number|undefined;
  private anchor:Point={x:0,y:0};
@@ -43,7 +51,7 @@ export class WheelZoom {
  private previous=0;
  private inputTime=0;
  constructor(private read:()=>Camera,private apply:(camera:Camera)=>void,private clock:Clock={now:()=>performance.now(),request:cb=>requestAnimationFrame(cb),cancel:id=>cancelAnimationFrame(id)}){}
- stop(){if(this.frame!==undefined)this.clock.cancel(this.frame);this.frame=undefined;this.target=undefined;}
+ stop(){if(this.frame!==undefined)this.clock.cancel(this.frame);this.frame=undefined;this.target=undefined;this.motion(false);}
  zoom(factor:number,anchor:Point,instant=false){
   const current=this.read();
   this.target=clampDeskZoom((this.target??current.zoom)*factor);
@@ -57,9 +65,9 @@ export class WheelZoom {
   this.frame=undefined;if(this.target===undefined)return;
   const target=this.target,current=this.read().zoom;
   const gap=Math.log(target/current),elapsed=Math.max(0,time-this.previous);this.previous=time;
-  if(Math.abs(gap)<.0001||time-this.inputTime>=220){this.target=undefined;this.present(target);return;}
+  if(Math.abs(gap)<.0001||time-this.inputTime>=220){this.stop();this.present(target);return;}
   const next=clampDeskZoom(current*Math.exp(gap*(1-Math.exp(-elapsed/45))));
-  try{this.present(next);}catch(error){this.stop();throw error;}
+  try{this.motion(true);this.present(next);}catch(error){this.stop();throw error;}
   this.frame=this.clock.request(timestamp=>this.tick(timestamp));
  }
 }
