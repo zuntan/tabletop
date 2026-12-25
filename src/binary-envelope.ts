@@ -2,7 +2,13 @@ import { DeskError } from './desk-errors';
 import {MAX_ASSET_BYTES,MAX_MANIFEST_BYTES,MAX_DESK_BYTES} from './data-limits';
 
 const encoder=new TextEncoder(),decoder=new TextDecoder();
-export function dataBytes(value:string){const text=value.slice(value.indexOf(',')+1).replace(/\s/g,'');const decoded=atob(text);return Uint8Array.from(decoded,c=>c.charCodeAt(0));}
+export function dataBytes(value: string) {
+  const decoded = atob(value.slice(value.indexOf(',') + 1).replace(/\s/g, ''));
+  // Write into the final buffer directly. Uint8Array.from can materialize the entire string as an array.
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
+  return bytes;
+}
 export function bytesDataUrl(bytes:Uint8Array,mime='application/octet-stream'){
  let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return `data:${mime};base64,${btoa(text)}`;
 }

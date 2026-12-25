@@ -52,7 +52,9 @@ test('real stdio MCP server relays tools to a browser state and rejects unauthor
     assert.equal((await callTestTool(client, { name: 'desk_summary' })).isError, true);
     assert.equal((await fetch(origin)).status, 200);
     const response = await fetch(origin);
-    assert.ok(response.headers.get('content-security-policy')?.includes("object-src 'none'"));
+    const policy = response.headers.get('content-security-policy')!;
+    assert.ok(policy.includes("object-src 'none'"));
+    assert.deepEqual(policy.split(';').filter(d => d.split(/\s+/).includes('blob:')).map(d => d.trim().split(/\s+/)[0]), ['img-src']);
     await rejectConnection(`ws://127.0.0.1:${port}/bridge?token=bad`, origin, 403);
     await rejectConnection(`ws://127.0.0.1:${port}/bridge?token=${token}`, 'https://evil.example', 403);
     ws = (await pairPeer(`ws://127.0.0.1:${port}/bridge?token=${token}`, origin)).ws;

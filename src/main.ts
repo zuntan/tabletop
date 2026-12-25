@@ -277,7 +277,11 @@ const dots = canvas.querySelector('#dots')!;
 const objectsLayer = app.querySelector<SVGGElement>('#objects')!;
 const overlays = app.querySelector<SVGGElement>('#overlays')!;
 const drawnNodes = new Map<string, SVGGElement>();
-let useBitmapUrls = false;
+// Browser (including Pages) and WebKitGTK share the same per-desk bitmap cache.
+// Other desktop webviews keep their existing path pending platform tests.
+let useBitmapUrls = !desktopMode;
+// Chrome can retain decoded copies for every new URL during repeated delete/Undo.
+const bitmapUndoGraceMs = desktopMode ? 0 : 1500;
 let renderedScene: DeskObject[] = [];
 const pinSeriesMap = new Map<string, Series>();
 let renderedRounding = buildJunctionRounding([]);
@@ -719,7 +723,7 @@ function drawObjectRaw(object: DeskObject) {
       // SVG stays in an image context, never inserted as executable markup.
       const image = svg('image', { y: IMAGE_TITLE_HEIGHT, width: w, height: h - IMAGE_TITLE_HEIGHT, preserveAspectRatio: 'xMidYMid meet' });
       const src = object.doodle ? doodleSource(object.doodle,w,Math.max(1,h-IMAGE_TITLE_HEIGHT)) : object.src!;
-      if (useBitmapUrls && object.type === 'image') (sessions.active.bitmaps ??= new SceneBitmaps()).display(image, src);
+      if (sessions.active.bitmaps && object.type === 'image') sessions.active.bitmaps.display(image, src);
       else image.setAttribute('href', src);
       group.append(image);
     }
@@ -869,10 +873,11 @@ function render(rebuild = true) {
     textSelection.exit();
     objectsLayer.replaceChildren(); drawnNodes.clear();
     const objects = desk.snapshot(); renderedScene = objects;
-    sessions.active.bitmaps?.retain(objects);
+    if (useBitmapUrls) sessions.active.bitmaps ??= new SceneBitmaps();
+    sessions.active.bitmaps?.retain(objects, bitmapUndoGraceMs);
     renderedById.clear(); for (const object of objects) renderedById.set(object.id, object);
     renderedRounding = buildJunctionRounding(objects.map(connectorForView));
-    desk.imageGeometry.observe(objects);
+    desk.imageGeometry.observe(objects, undefined, sessions.active.bitmaps);
     objects.forEach(drawObject);
     drawPinThreads(objects);
   }

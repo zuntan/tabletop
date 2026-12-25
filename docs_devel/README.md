@@ -6,6 +6,7 @@
 
 - [現在の作業机と復元先](current-desk.md)
 - [v0.6.0のスクロールとズームの比較](viewport-performance.md)
+- [ブラウザ版の画像カードとメモリの比較](browser-bitmap-memory.md)
 - [公開情報・Aboutの記録](public-info-and-license.md)
 - [第三者ライセンスと配布通知](third-party-licenses.md)
 - [MCPから読める操作説明書](../docs/help/README.md)

@@ -14,7 +14,11 @@ test('Pages serves from a repository subpath, opens a URL without MCP, and keeps
   {kind:'add',object:{id:'mermaid',type:'mermaid',mermaidSource:'graph LR; A-->B',x:600}},
   {kind:'add',object:{id:'other',type:'link',text:'Other desk',deskPath:'other.tabletop',x:800,y:400}},
  ]});const bytes=await encodeDeskFile(guide);
- const other=new Desk();other.execute({operations:[{kind:'desk_rename',name:'Other product'},{kind:'add',object:{id:'other-note',type:'text',text:'other'}}]});const otherBytes=await encodeDeskFile(other);
+ const other=new Desk();other.execute({operations:[
+  {kind:'desk_rename',name:'Other product'},{kind:'add',object:{id:'other-note',type:'text',text:'other'}},
+  {kind:'add',object:{id:'photo',type:'image',x:450,width:120,height:120,
+   src:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='}},
+ ]});const otherBytes=await encodeDeskFile(other);
  const rulerDesk=new Desk();rulerDesk.execute({operations:[{kind:'add',object:{id:'ruler-note',type:'text',text:'Static ruler'}},{kind:'add',object:{id:'static-ruler',type:'ruler',x:0,y:0,width:36,height:480,rulerMaterial:'steel',rulerMode:'gap',rulerMembers:[{id:'ruler-note',side:'after'}]}}]});const rulerBytes=await encodeDeskFile(rulerDesk);
  const root=resolve('dist-pages'),requests:string[]=[];const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
  const server=createServer(async(req,res)=>{const path=new URL(req.url!,'http://localhost').pathname;requests.push(path);try{
@@ -48,7 +52,10 @@ test('Pages serves from a repository subpath, opens a URL without MCP, and keeps
   await page.locator('#desk-menu').click();await page.getByRole('button',{name:'Tabletopについて…'}).click();const notice=await page.getByRole('link',{name:'すべてのライブラリ・ライセンス',exact:true}).getAttribute('href');assert.equal(new URL(notice!,page.url()).pathname,'/tabletop/licenses/THIRD_PARTY_NOTICES.txt');assert.equal((await page.request.get(new URL(notice!,page.url()).href)).status(),200);await page.keyboard.press('Escape');
   await page.locator('[data-add="text"]').click();await page.locator('[data-inline-text]').fill('offline edit');await page.keyboard.press('Enter');
   const savedBeforeSwitch=page.waitForEvent('download');await page.locator('[data-open-desk="other"]').click();await page.locator('[data-dialog-choice="save"]').click();
-  const savedDesk=await decodeDeskFile(await readFile((await (await savedBeforeSwitch).path())!));assert.equal(savedDesk.objects.length,4);await page.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Other product');assert.equal(await page.locator('#count').textContent(),'1');
+  const savedDesk=await decodeDeskFile(await readFile((await (await savedBeforeSwitch).path())!));assert.equal(savedDesk.objects.length,4);await page.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Other product');assert.equal(await page.locator('#count').textContent(),'2');
+  const photo=await page.locator('[data-id="photo"] image').getAttribute('href');
+  assert.match(photo!,/^blob:/);
+  assert.equal(await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();return img.naturalWidth;},photo!),1);
   await page.goto(base+'/tabletop/?desk='+encodeURIComponent(base+'/another-product/guide.tabletop'));await page.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Other product');
   await page.locator('#desk-file').setInputFiles({name:'uploaded.tabletop',mimeType:'application/zip',buffer:Buffer.from(bytes)});await page.locator('[data-dialog-choice="confirm"]').click();await page.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Pages guide');
   await page.goto(base+'/?desk=desks/guide.tabletop');await page.waitForFunction(()=>document.querySelector('#desk-name')?.textContent==='Pages guide');

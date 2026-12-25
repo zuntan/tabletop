@@ -50,6 +50,27 @@ test('replacement never uses old dimensions, including late decoding; errors and
   assert.equal(geometry.describe(object()).imageGeometry?.status, 'unobserved');
 });
 
+test('bitmap size probes reuse the displayed URL and retry a failed URL only while still current', async () => {
+  const geometry = new ImageGeometry();
+  const urls: string[] = [];
+  const create = () => ({
+    set src(url: string) { urls.push(url); },
+    naturalWidth: 80, naturalHeight: 40,
+    decode: async () => { if (urls.at(-1) === 'blob:short') throw Error('decode'); },
+  }) as unknown as HTMLImageElement;
+  const bitmaps = {sourceFor: (src: string) => src === source ? 'blob:short' : src};
+  geometry.observe([object()], create, bitmaps);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(urls, ['blob:short', source]);
+  assert.deepEqual(geometry.describe(object()).imageGeometry?.natural, {width: 80, height: 40});
+  geometry.observe([], create, bitmaps);
+  geometry.observe([object()], create, bitmaps);
+  geometry.observe([], create, bitmaps);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(urls, ['blob:short', source, 'blob:short']);
+  assert.equal(geometry.describe(object()).imageGeometry?.status, 'unobserved');
+});
+
 test('read metadata is additive; snapshots and files stay unchanged; no revision or undo changes', async () => {
   const desk = new Desk();
   desk.execute({ operations: [{ kind: 'add', object: object() }] });

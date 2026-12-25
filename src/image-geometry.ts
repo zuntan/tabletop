@@ -1,4 +1,5 @@
 import type { DeskObject } from './model';
+import type { SceneBitmaps } from './scene-bitmaps';
 
 export const IMAGE_TITLE_HEIGHT = 34;
 type Size = { width: number; height: number };
@@ -8,7 +9,7 @@ type Entry = { src: string; status: 'loading' | 'ready' | 'error'; natural: Size
 export class ImageGeometry {
   private entries = new Map<string, Entry>();
 
-  observe(objects: DeskObject[], createImage: () => HTMLImageElement = () => new Image()) {
+  observe(objects: DeskObject[], createImage: () => HTMLImageElement = () => new Image(), bitmaps?: Pick<SceneBitmaps, 'sourceFor'>) {
     const ids = new Set(objects.filter(o => o.type === 'image' || o.type === 'svg' || o.type === 'prop').map(o => o.id));
     for (const id of this.entries.keys()) if (!ids.has(id)) this.entries.delete(id);
     for (const object of objects) {
@@ -17,8 +18,16 @@ export class ImageGeometry {
       const entry: Entry = { src: object.src, status: 'loading', natural: null };
       this.entries.set(object.id, entry);
       const image = createImage();
-      image.src = object.src;
-      void image.decode().then(() => {
+      // Use the same resource as the SVG card so the browser need not decode both URLs.
+      const url = object.type === 'image' && bitmaps ? bitmaps.sourceFor(entry.src) : entry.src;
+      image.src = url;
+      const decoded = image.decode();
+      const ready = url === entry.src ? decoded : decoded.catch(error => {
+        if (this.entries.get(object.id) !== entry) throw error;
+        image.src = entry.src;
+        return image.decode();
+      });
+      void ready.then(() => {
         if (image.naturalWidth > 0 && image.naturalHeight > 0) {
           entry.natural = { width: image.naturalWidth, height: image.naturalHeight };
           entry.status = 'ready';

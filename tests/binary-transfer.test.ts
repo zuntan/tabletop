@@ -6,6 +6,14 @@ import {temporaryTransferSink} from '../src/binary-transfer-node';
 import {sha256Hex} from '../src/portable-crypto';
 import {MAX_ASSET_BYTES,MAX_DESK_BYTES,MAX_MANIFEST_BYTES,MAX_WS_BYTES} from '../src/data-limits';
 
+test('data URL fallback preserves every byte, accepts wrapped base64 and rejects malformed input', () => {
+  const bytes = Uint8Array.from({length: 256}, (_, i) => i);
+  const wrapped = bytesDataUrl(bytes, 'image/png').replace(/(.{64})/g, '$1\r\n ');
+  assert.deepEqual(dataBytes(wrapped), bytes);
+  assert.deepEqual(dataBytes('data:image/png;base64,'), new Uint8Array());
+  assert.throws(() => dataBytes('data:image/png;base64,%%%'));
+});
+
 test('binary envelope removes base64 expansion, deduplicates and preserves metadata',()=>{
  const raw=new Uint8Array(2_000_000).fill(91),src=bytesDataUrl(raw,'image/png');
  const value={id:'result',result:{objects:[{src},{src}],base64:src.split(',')[1]}};
