@@ -1,3 +1,5 @@
+import {t} from './i18n';
+import type {PinVisibility} from './pin-series';
 import { uiText, type UiKey } from './i18n/dom';
 import { createIcon, type IconName } from './icons';
 
@@ -61,4 +63,15 @@ export function toolButtonContent(button: HTMLButtonElement, icon: string, label
   if (key) uiText(caption, `toolbar:${key}.caption` as UiKey); else caption.textContent = label;
   button.classList.toggle('compact-caption', [...caption.textContent.replace(/\s/g,'')].length >= 2);
   button.classList.add('tool-button'); button.replaceChildren(symbol, caption);
+}
+
+export function setPinVisibilityLabel(button: HTMLElement, pinVisibility: PinVisibility, compact=false) {
+  button.removeAttribute('aria-pressed');
+  const key = pinVisibility === 'all' ? 'toolbar:pinText.caption' : pinVisibility === 'pins' ? 'controls:pinsOnly' : 'controls:hidePins';
+  const name = t(key);
+  button.title = t('controls:pinsTitle', { name });
+  button.setAttribute('aria-label', button.title);
+  const caption=button.querySelector('.tool-caption');
+  if(caption)uiText(caption,compact ? `toolbar:compact.pinVisibility.${pinVisibility}` : key);
+  button.dataset.pinVisibility = pinVisibility;
 }

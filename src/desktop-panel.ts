@@ -1,3 +1,7 @@
+import {imageTypes} from './asset-format';
+import {MAX_ASSET_BYTES} from './data-limits';
+import {setPinVisibilityLabel} from './tool-caption';
+import {createTextListView} from './text-list-view';
 import {installContextMenu} from './desktop-context-menu';
 import {initializePreferences,watchStyle} from "./desktop-preferences";
 await initializePreferences();watchStyle();
@@ -109,7 +113,7 @@ function send(action:PanelAction,target=state?.stamp,accepted?:(packet:PanelPack
 function isMutation(action:PanelAction){return ['operations','create','format','stamp','sticker','files'].includes(action.kind);}
 function submit(action:PanelAction):Promise<void>{
  if(discarding)return Promise.resolve();
- if(action.kind==='search'&&action.action!=='tab'){action={...action,listNumber:state.search.active+1,listId:state.search.lists[state.search.active].listId};}
+ if(action.kind==='search'&&action.action!=='tab'&&state.search){action={...action,listNumber:state.search.active+1,listId:state.search.lists[state.search.active].listId};}
  pending++;body.setAttribute('aria-busy','true');
  const result=send(action).then(()=>{if(isMutation(action)&&!hasDrafts()){commitFailed=false;discard.hidden=true;}status.hidden=!commitFailed;}).catch(error=>{failures++;if(isMutation(action)){commitFailed=true;discard.hidden=false;}report(error);throw error;}).finally(()=>{pending--;body.setAttribute('aria-busy',String(pending>0));queueMicrotask(endEdit);});
  void result.catch(()=>{});return result;
@@ -150,11 +154,25 @@ function initializeTools(view:ControlDesk){
  element<HTMLButtonElement>('#clipboard').onclick=()=>tool('clipboard');
  element<HTMLButtonElement>('#numbering-settings').onclick=()=>tool('numbering-settings');
  // File selection belongs to this window, preserving the user's native activation.
- const file=document.createElement('input');file.type='file';file.accept='image/*';file.multiple=true;file.hidden=true;body.append(file);
+ const file=document.createElement('input');file.type='file';file.accept=imageTypes.join(',');file.multiple=true;file.hidden=true;body.append(file);
  let fileTarget:PanelPacket['stamp']|undefined,fileLease:Promise<unknown>=Promise.resolve();
  element<HTMLButtonElement>('#image').onclick=()=>{fileTarget={...state.stamp};filePicking=true;editing=true;fileLease=send({kind:'editing',value:true});void fileLease.catch(report);file.click();};
  file.oncancel=()=>{filePicking=false;editing=false;void send({kind:'editing',value:false}).catch(report);};
- file.onchange=()=>{const files=[...file.files??[]];let target=fileTarget;file.value='';void (async()=>{try{await fileLease;for(const f of files){if(f.size>10*1024*1024)throw Error('Image exceeds the 10 MB limit');await send({kind:'files',files:[{name:f.name,type:f.type,data:bytesDataUrl(new Uint8Array(await f.arrayBuffer()))}]},target,packet=>{target={...packet.stamp};});}status.hidden=true;}catch(error){report(error);}finally{filePicking=false;editing=false;await send({kind:'editing',value:false}).catch(report);}})();};
+ file.onchange=async()=>{
+  const files=[...file.files??[]];let target=fileTarget;file.value='';
+  try{
+   await fileLease;
+   // Keep one file per IPC request, but preserve its position in the selection.
+   for(const [startIndex,f] of files.entries()){
+    if(!imageTypes.includes(f.type))throw Error(t('messages:unsupportedImage'));
+    if(f.size>MAX_ASSET_BYTES)throw Error(t('messages:imageLimit'));
+    const data=bytesDataUrl(new Uint8Array(await f.arrayBuffer()));
+    await send({kind:'files',startIndex,files:[{name:f.name,type:f.type,data}]},target,packet=>{target={...packet.stamp};});
+   }
+   status.hidden=true;
+  }catch(error){report(error);}
+  finally{filePicking=false;editing=false;await send({kind:'editing',value:false}).catch(report);}
+ };
  const parts=element('.toolbar-parts');
  for(const[id,icon,key]of [['wayfinder-create','directions','wayfinder'],['clip-create','paperclip','clip'],['file-create','file-lock','clearFolder'],['ruler-create','ruler-2','ruler'],['doodle-create','pencil','doodle'],['cutout-create','scissors','cutout'],['image-trim','photo','trim']] as const)parts.append(toolButton(id,icon,t(key==='trim'?'editing:trim.title':`messages:${key}` as 'messages:clip')));
  const formatArea=element('#authoring-tools');
@@ -172,6 +190,7 @@ function initializeTools(view:ControlDesk){
 
  refreshView=()=>{authoring.setChosen(state.chosenSeries);authoring.setOpen(state.seriesOpen);authoring.update();format.update();tone.update();stamp.update(selected());reaction.update(selected());sticker.update();
   element<HTMLButtonElement>('#clear-ai-pointing').disabled=!state.pointed;
+  setPinVisibilityLabel(element('#label-descriptions'),state.pinVisibility);
   element('#grid-snap').setAttribute('aria-pressed',String(state.grid));};
  closePalettes=()=>authoring.close();
  clearView=()=>{authoring.bindDesk(desk());format.bindDesk(desk());tone.bindDesk(desk());};
@@ -221,27 +240,20 @@ function initializeInspector(view:ControlDesk){
  clearView=()=>{if(editor.isEditing())report(t('editing:changedDraft'));editor.bindDesk(desk());authoring.bindDesk(desk());tone.bindDesk(desk());};
 }
 function initializeSearch(){
- body.innerHTML='<section id="text-list-controls"><div id="text-list-tabs" role="tablist"></div><form class="text-list-search"><input id="text-list-query" type="search" maxlength="1000"><button type="submit"></button></form><h3 id="text-list-heading"></h3><div class="text-list-toolbar"><span id="text-list-count"></span><button id="text-list-clear"></button></div><p id="text-list-notice"></p><div class="text-list-results"></div></section>';
- const input=element<HTMLInputElement>('#text-list-query'),form=element<HTMLFormElement>('form');
+ const view=createTextListView(body,index=>submit({kind:'search',action:'tab',number:index+1}),false);
+ const {input,form,clear}=view;
  input.oninput=()=>submit({kind:'search',action:'draft',query:input.value});
- form.onsubmit=event=>{event.preventDefault();submit({kind:'search',action:'search',query:input.value});};element<HTMLButtonElement>('#text-list-clear').onclick=()=>submit({kind:'search',action:'clear'});
+ form.onsubmit=event=>{event.preventDefault();submit({kind:'search',action:'search',query:input.value});};
+ clear.onclick=()=>submit({kind:'search',action:'clear'});
  let last='';
  refreshView=()=>{
   const snapshot=state.search;if(!snapshot)return;
   const list=snapshot.lists[snapshot.active];
-  form.hidden=list.mode==='custom';input.placeholder=t('controls:search.query');input.setAttribute('aria-label',input.placeholder);
   if(document.activeElement!==input)input.value=list.draftQuery;
-  form.querySelector('button')!.textContent=t('controls:search.submit');element('#text-list-clear').textContent=t('controls:search.clear');
-  element('#text-list-heading').hidden=list.mode!=='custom';element('#text-list-heading').textContent=list.title??'';
-  element('#text-list-count').textContent=t('controls:search.results',{count:list.items.length});
-  element('#text-list-notice').textContent=list.searching?t('controls:search.searching'):list.truncated?t('controls:search.truncated'):!list.items.length?t('controls:search.hint'):'';
-  const key=JSON.stringify(snapshot);if(last===key)return;last=key;
-  const tabs=element('#text-list-tabs');tabs.replaceChildren();snapshot.lists.forEach((_:unknown,index:number)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.setAttribute('aria-selected',String(index===snapshot.active));b.textContent=t('controls:search.tab',{number:index+1});b.onclick=()=>submit({kind:'search',action:'tab',number:index+1});tabs.append(b);});
-  const results=element('.text-list-results');results.replaceChildren();list.items.forEach((item:any,index:number)=>{
-   const row=document.createElement('button');row.className='text-list-row';row.type='button';row.setAttribute('aria-current',String(index===list.active));row.disabled=!snapshot.existing.includes(item.id);
-   const meta=document.createElement('span');meta.className='text-list-meta';const number=document.createElement('span');number.className='text-list-number';number.textContent=`${index+1}.`;const id=document.createElement('span');id.className='text-list-id';id.textContent=item.id;const kind=document.createElement('span');kind.className='text-list-kind';kind.textContent=item.kind==='text'?t('controls:search.body'):item.kind==='mermaid'?'Mermaid':'Wireloom';meta.append(number,id,kind);
-   const snippet=document.createElement('span');snippet.className='text-list-snippet';const mark=document.createElement('mark');mark.textContent=item.snippet.match;snippet.append((item.snippet.leading?'…':'')+item.snippet.before,mark,item.snippet.after+(item.snippet.trailing?'…':''));row.append(meta,snippet);row.onclick=()=>submit({kind:'search',action:'choose',number:index+1});results.append(row);
-  });
+  const key=JSON.stringify([getUiLanguage(),snapshot.active,list,snapshot.existing]);if(last===key)return;last=key;
+  view.updateStatus(list,snapshot.active);
+  view.paintRows(list,index=>submit({kind:'search',action:'choose',number:index+1}));
+  view.refreshRows(list,new Set(snapshot.existing));
  };
 }
 // Keep native text editing in its own WebView. Main-window commands never handle field Undo.
@@ -327,6 +339,6 @@ await api.event.listen<{instance:string}>('desktop-panel-close-requested',event=
 
 import './ui-theme.css';import './reactions.css';import './stickers.css';
 
-import './text-list.css';import './desk-identity.css';
+import './desk-identity.css';
 
 installContextMenu(error=>views.get(active.split(':')[0] as DesktopPanel)?.controls.report(error));

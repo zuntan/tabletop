@@ -4,9 +4,8 @@ import {randomUuid} from './portable-crypto';
 import {listItem,searchTextDocuments,type TextListItem,type TextListKind} from './text-list';
 import {TEXT_LIST_LIMIT,TEXT_LIST_COUNT,textListGetSchema,textListSetSchema,type TextListGetInput,type TextListInput} from './text-list-input';
 import {t,languageChangeEvent} from './i18n';
-import {uiText,uiAttribute} from './i18n/dom';
+import {createTextListView,type TextListViewState,type TextListSnapshot} from './text-list-view';
 import {MAX_MANIFEST_BYTES} from './data-limits';
-import './text-list.css';
 
 type Hooks={
   node:(id:string)=>SVGGElement|undefined;
@@ -18,43 +17,22 @@ type Hooks={
   controls:{generation:()=>number;exit:()=>void;activate:(id:string,host:HTMLElement,range?:Range)=>void};
   report:(message:string,error?:boolean)=>void;
 };
-type ListState={
-  listNumber:number;mode:'search'|'custom';draftQuery:string;query:string|null;title:string|null;
-  listId:string|null;createdRevision:number|null;items:TextListItem[];truncated:boolean;active:number;
-  searchRun:number;searching:boolean;
+type ListState=TextListViewState & {
+  listNumber:number;query:string|null;createdRevision:number|null;searchRun:number;
 };
 const newList=(listNumber:number):ListState=>({listNumber,mode:'search',draftQuery:'',query:null,title:null,
   listId:null,createdRevision:null,items:[],truncated:false,active:-1,searchRun:0,searching:false});
 
 export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
-  const section=panel.querySelector('section')??document.createElement('section');
-  section.id='text-list-controls';if(!section.parentElement)panel.append(section);
-  const heading=uiText(document.createElement('h2'),'controls:search.title');
-  const tabs=document.createElement('div');tabs.id='text-list-tabs';tabs.setAttribute('role','tablist');
-  uiAttribute(tabs,'aria-label','controls:search.lists');
-  const body=document.createElement('div');body.id='text-list-body';body.setAttribute('role','tabpanel');
-  const form=document.createElement('form');form.className='text-list-search';form.id='text-list-search';
-  const input=document.createElement('input');input.type='search';input.id='text-list-query';input.maxLength=1000;
-  uiAttribute(input,'aria-label','controls:search.query');uiAttribute(input,'placeholder','controls:search.query');
-  const submit=uiText(document.createElement('button'),'controls:search.submit');submit.type='submit';
-  form.append(input,submit);
-  const customHeading=document.createElement('h3');customHeading.id='text-list-heading';customHeading.hidden=true;
-  const toolbar=document.createElement('div');toolbar.className='text-list-toolbar';
-  const count=document.createElement('span');count.id='text-list-count';count.setAttribute('role','status');
-  const clear=uiText(document.createElement('button'),'controls:search.clear');clear.type='button';clear.id='text-list-clear';
-  toolbar.append(count,clear);
-  const notice=document.createElement('p');notice.id='text-list-notice';notice.setAttribute('role','status');
-  const results=document.createElement('div');results.className='text-list-results';results.id='text-list-results';
-  body.append(form,customHeading,toolbar,notice,results);section.append(heading,tabs,body);
-  section.addEventListener('keydown',event=>event.stopPropagation());
-
+  const view=createTextListView(panel,switchList,true);
+  view.section.addEventListener('keydown',event=>event.stopPropagation());
+  const {input,form,clear,rows}=view;
   let generation=desk.documentGeneration,lastRevision=-1,activeIndex=0,navigationRun=0;
   let navigationOwner:ListState|undefined,textOwner:{list:ListState;generation:number;startNode:Node;startOffset:number;endNode:Node;endOffset:number}|undefined;
   let lists=Array.from({length:TEXT_LIST_COUNT},(_,i)=>newList(i+1));
   let tokens=new Map<string,{source:string;text:string;kind:TextListKind;token:string}>();
   const states=new WeakMap<Desk,{generation:string;activeIndex:number;lists:ListState[];tokens:typeof tokens}>();
   let needsPaint=false;
-  const rows:HTMLButtonElement[]=[],tabButtons:HTMLButtonElement[]=[];
   const current=()=>lists[activeIndex];
   const stamp=()=>({sessionId:desk.sessionId,revision:desk.revision});
   function cancelNavigation(owner?:ListState){
@@ -92,11 +70,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     if(lastRevision===desk.revision)return;
     lastRevision=desk.revision;
     const existing=new Set(hooks.objects().map(o=>o.id));
-    rows.forEach((row,i)=>{
-      const item=current().items[i];if(!item)return;
-      const deleted=!existing.has(item.id);row.disabled=deleted;
-      row.querySelector('.text-list-kind')!.textContent=deleted?t('controls:search.deleted'):kindName(item.kind);
-    });
+    view.refreshRows(current(),existing);
   }
   function readOne(id:string,issueToken=true){
     const object=desk.get(id);
@@ -121,31 +95,10 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     const {kind,text,contentToken}=readOne(id,issueToken);
     return{id,kind,text,contentToken};
   }
-  const kindName=(kind:TextListKind)=>kind==='text'?t('controls:search.body'):kind==='mermaid'?'Mermaid':'Wireloom';
-  function updateStatus(){
-    const list=current();
-    tabButtons.forEach((tab,i)=>{tab.textContent=t('controls:search.tab',{number:i+1});tab.setAttribute('aria-selected',String(i===activeIndex));tab.tabIndex=i===activeIndex?0:-1;});
-    body.setAttribute('aria-labelledby',tabButtons[activeIndex].id);
-    form.hidden=list.mode==='custom';customHeading.hidden=list.mode!=='custom';customHeading.textContent=list.title??'';
-    count.textContent=t('controls:search.results',{count:list.items.length})+' · '+t('controls:search.cards',{count:new Set(list.items.map(item=>item.id)).size});
-    notice.textContent=list.searching?t('controls:search.searching'):list.truncated?t('controls:search.truncated'):
-      !list.items.length?t(list.listId!==null?'controls:search.empty':'controls:search.hint'):'';
-    notice.hidden=!notice.textContent;submit.disabled=list.searching;
-  }
+  function updateStatus(){view.updateStatus(current(),activeIndex);}
   function paint(){
-    input.value=current().draftQuery;results.replaceChildren();rows.length=0;
-    current().items.forEach((item,i)=>{
-      const row=document.createElement('button');row.type='button';row.className='text-list-row';row.dataset.kind=item.kind;
-      row.dataset.cardId=item.id;row.dataset.number=String(i+1);row.setAttribute('aria-current',String(i===current().active));
-      const meta=document.createElement('span');meta.className='text-list-meta';
-      const number=document.createElement('span');number.className='text-list-number';number.textContent=`${i+1}.`;
-      const id=document.createElement('span');id.className='text-list-id';id.textContent=item.id;id.title=item.id;
-      const kind=document.createElement('span');kind.className='text-list-kind';kind.textContent=kindName(item.kind);meta.append(number,id,kind);
-      const snippet=document.createElement('span');snippet.className='text-list-snippet';
-      const mark=document.createElement('mark');mark.textContent=item.snippet.match;
-      snippet.append((item.snippet.leading?'…':'')+item.snippet.before,mark,item.snippet.after+(item.snippet.trailing?'…':''));
-      row.append(meta,snippet);row.onclick=()=>{void choose(i);};results.append(row);rows.push(row);
-    });
+    input.value=current().draftQuery;
+    view.paintRows(current(),choose);
     lastRevision=-1;refresh();updateStatus();
   }
   function switchList(index:number){
@@ -153,19 +106,6 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
     cancelNavigation();hooks.controls.exit();textOwner=undefined;
     activeIndex=index;paint();
   }
-  lists.forEach((_,i)=>{
-    const tab=document.createElement('button');tab.type='button';tab.id=`text-list-tab-${i+1}`;
-    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',body.id);tab.dataset.listNumber=String(i+1);
-    tab.onclick=()=>switchList(i);
-    tab.onkeydown=event=>{
-      let index:number;
-      if(event.key==='ArrowRight')index=(activeIndex+1)%lists.length;
-      else if(event.key==='ArrowLeft')index=(activeIndex+lists.length-1)%lists.length;
-      else if(event.key==='Home')index=0;else if(event.key==='End')index=lists.length-1;else return;
-      event.preventDefault();switchList(index);tabButtons[index].focus();
-    };
-    tabs.append(tab);tabButtons.push(tab);
-  });
   async function choose(i:number){
     refresh();const list=current(),item=list.items[i];if(!item||rows[i].disabled||!hooks.ready())return;
     cancelNavigation();const run=navigationRun,documentGeneration=generation;
@@ -213,7 +153,7 @@ export function createTextListPanel(panel:HTMLElement,desk:Desk,hooks:Hooks){
   document.addEventListener(languageChangeEvent,()=>paint());
   refresh();paint();
   return{
-    uiSnapshot(){return {active:activeIndex,lists:lists.map(list=>({listId:list.listId,mode:list.mode,draftQuery:list.draftQuery,title:list.title,items:list.items,active:list.active,searching:list.searching,truncated:list.truncated})),existing:hooks.objects().map(o=>o.id)};},
+    uiSnapshot():TextListSnapshot{return {active:activeIndex,lists:lists.map(list=>({listId:list.listId,mode:list.mode,draftQuery:list.draftQuery,title:list.title,items:list.items,active:list.active,searching:list.searching,truncated:list.truncated})),existing:hooks.objects().map(o=>o.id)};},
     async uiAction(action:{action:string;number?:number;query?:string;listNumber?:number;listId?:string|null}){if(action.action!=='tab'&&action.listNumber!==undefined&&(action.listNumber!==activeIndex+1||action.listId!==current().listId))throw Error('The search list changed; no change was made.');if(action.action==='draft'){current().draftQuery=action.query??'';input.value=current().draftQuery;}else if(action.action==='tab'){if(action.number!==undefined&&action.number>=1&&action.number<=TEXT_LIST_COUNT)switchList(action.number-1);}else if(action.action==='search'){input.value=action.query??'';await search();}else if(action.action==='choose'){if(action.number!==undefined)await choose(action.number-1);}else if(action.action==='clear')clearList(current());},
     isBusy:()=>lists.some(list=>list.searching),
     bindDesk(next:Desk){

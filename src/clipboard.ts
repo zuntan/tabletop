@@ -1,7 +1,7 @@
 import { t } from './i18n';
 import {checkAssetBytes} from './data-limits';
 import {partClipboardType} from './part-clipboard';
-const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
+import {imageTypes} from './asset-format';
 
 /** Validate standalone SVG without inserting any nodes into the page. */
 export function svgClipboardFile(text: string): File | null {

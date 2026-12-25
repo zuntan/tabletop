@@ -1,5 +1,7 @@
 import {MAX_ASSET_BYTES} from './data-limits';
 
+export const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
+
 export function assetMime(bytes:Uint8Array){
   if (!bytes.length || bytes.length > MAX_ASSET_BYTES) throw new Error('Asset must be between 1 byte and 10MB');
   let mimeType: string;

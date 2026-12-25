@@ -81,11 +81,29 @@ test('floating views share one owner, edit, search, align and return to docks',{
   await until("return document.querySelector('#selected-label').textContent.includes('2');");
   await at('alignment');await until("return document.querySelector('#alignment-count').textContent.includes('2')&&!document.querySelector('[data-align=left]').disabled;");await click('[data-align=left]');
   await at('main');await until("return document.querySelector('#properties [name=x]').dataset.mixed==='false';");
+  await at('search');
+  const hint=await js("return document.querySelector('#text-list-notice').textContent;");
+  await js("const input=document.querySelector('#text-list-query');input.value='no-such-phrase';input.form.requestSubmit();return true;");
+  await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
+  const emptyResult=await js("return [document.querySelector('#text-list-count').textContent,document.querySelector('#text-list-notice').textContent];");
+  await at('main');
+  const ownerEmpty=await js("return [document.querySelector('#text-list-count').textContent,document.querySelector('#text-list-notice').textContent];");
+  assert.notEqual(ownerEmpty[1],hint);
+  assert.deepEqual(emptyResult,ownerEmpty,'Both views show a completed search with zero matches');
   await at('search');await js("const input=document.querySelector('#text-list-query');input.value='Float';document.querySelector('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));return true;");
   await until("return document.querySelectorAll('.text-list-row').length===1;");await click('.text-list-row');
   await at('main');await until("return getSelection()?.toString()==='Float';");
   // Slots are owned by the main editor; floating capture must survive redocking.
   await at('tools');await until("return document.body.dataset.selectedType==='text';");
+  const pinTitles=new Set<string>();
+  for(const mode of ['all','pins','hidden']){
+   const [current,title,aria]=await js("const b=document.querySelector('#label-descriptions');return [b.dataset.pinVisibility,b.title,b.getAttribute('aria-label')];");
+   assert.equal(current,mode);
+   assert.ok(title);assert.equal(aria,title);pinTitles.add(title);
+   await click('#label-descriptions');
+   await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
+  }
+  assert.equal(pinTitles.size,3);
   await click('#format-open');await click('#format-capture-1');
   await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
   await at('main');assert.ok(await js("return window.__TAURI__.core.invoke('desktop_config').then(data=>!!JSON.parse(data.settings.controls['tabletop.format-styles.v1']).slots[0]);"));
@@ -143,9 +161,23 @@ test('floating views share one owner, edit, search, align and return to docks',{
   // Exercise the real multi-file change handler with two selected image files.
   await at('tools');await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
   await js("const input=document.querySelector('input[type=file]');input.click=()=>{};document.querySelector('#image').click();const data=new DataTransfer(),canvas=document.createElement('canvas');canvas.width=4;canvas.height=4;canvas.getContext('2d').fillRect(0,0,4,4);const source=atob(canvas.toDataURL('image/png').split(',')[1]);for(let i=0;i<2;i++){data.items.add(new File([Uint8Array.from(source,c=>c.charCodeAt(0))],'pair-'+i+'.png',{type:'image/png'}));}input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;");
-  await at('main');await until("return document.querySelectorAll('#objects > [data-id]').length===4;");const imagesRevision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");await at('tools');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(imagesRevision)};`);await at('tools');assert.ok(await js("const s=document.querySelector('#floating-panel-status');return s.hidden||!s.textContent;"),'Successful image insertion must not show a draft conflict');
-  await js("const input=document.querySelector('input[type=file]');input.click=()=>{};document.querySelector('#image').click();const data=new DataTransfer(),canvas=document.createElement('canvas');canvas.width=4;canvas.height=4;const source=atob(canvas.toDataURL('image/png').split(',')[1]);data.items.add(new File([Uint8Array.from(source,c=>c.charCodeAt(0))],'first.png',{type:'image/png'}));data.items.add(new File([new Uint8Array(11*1024*1024)],'too-large.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;");
-  await at('main');await until("return document.querySelectorAll('#objects > [data-id]').length===5;");const partialRevision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");await at('tools');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(partialRevision)}&&document.querySelector('#floating-panel-status').textContent.includes('10 MB');`);assert.equal(await js("return document.querySelector('#floating-discard').hidden;"),true,'Image failure must not create a form-draft discard lock');
+  await at('main');await until("return document.querySelectorAll('#objects > [data-id]').length===4;");
+  const positions=await js("return Array.from(document.querySelectorAll('#objects > [data-id^=image-]'),node=>{const {x,y}=node.getBoundingClientRect();return [x,y];});");
+  assert.equal(positions.length,2);
+  assert.notEqual(positions[0][0],positions[1][0]);
+  assert.notEqual(positions[0][1],positions[1][1]);
+  const imagesRevision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");await at('tools');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(imagesRevision)};`);await at('tools');assert.ok(await js("const s=document.querySelector('#floating-panel-status');return s.hidden||!s.textContent;"),'Successful image insertion must not show a draft conflict');
+  await js("const input=document.querySelector('input[type=file]');input.click=()=>{};document.querySelector('#image').click();const data=new DataTransfer(),canvas=document.createElement('canvas');canvas.width=4;canvas.height=4;const source=atob(canvas.toDataURL('image/png').split(',')[1]);data.items.add(new File([Uint8Array.from(source,c=>c.charCodeAt(0))],'first.png',{type:'image/png'}));data.items.add(new File([new Uint8Array(10_000_001)],'too-large.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));return true;");
+  await at('main');await until("return document.querySelectorAll('#objects > [data-id]').length===5;");const partialRevision=await js("return document.querySelector('#revision').textContent.match(/\\d+/)[0];");await at('tools');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(partialRevision)}&&document.querySelector('#floating-panel-status').textContent.replaceAll(' ', '').includes('10MB');`);assert.equal(await js("return document.querySelector('#floating-discard').hidden;"),true,'Image failure must not create a form-draft discard lock');
+  // Search buttons forward desk history keys. Search inputs keep native text history.
+  await at('search');await until(`return document.body.dataset.ownerRevision===${JSON.stringify(partialRevision)};`);
+  assert.equal(await js("return document.querySelector('#text-list-query').dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true}));"),true);
+  for(const [key,count] of [['z',4],['y',5]] as const){
+   assert.equal(await js("return document.querySelector('#text-list-clear').dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],ctrlKey:true,bubbles:true,cancelable:true}));",[key]),false);
+   await until("return document.querySelector('#floating-panel-body').getAttribute('aria-busy')==='false';");
+   await at('main');await until(`return document.querySelectorAll('#objects > [data-id]').length===${count};`);
+   await at('search');
+  }
   await at('main');await click('#desk-tab-new');await until(`return document.querySelectorAll('.desk-tab').length===${priorTabs+1};`);
   console.log('Four native panels, owner creation/property edit/search/focus and dock return: PASS');
  }catch(error){try{console.error('PANEL',await js("return {role:document.documentElement.dataset.panelWindow,status:document.querySelector('#floating-panel-status')?.textContent};"));await at('main');console.error('OWNER',await js("return document.querySelector('#message')?.textContent;"));}catch{}throw error;}finally{

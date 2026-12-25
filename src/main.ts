@@ -46,6 +46,8 @@ import {initialFocusTarget} from './initial-focus';
 import {KeyboardGeometryEdit} from './keyboard-geometry';
 import {newPartGridSize} from './grid';
 import {snapInterval} from './grid-settings';
+import {imageTypes} from './asset-format';
+import {setPinVisibilityLabel} from './tool-caption';
 import {MAX_ASSET_BYTES,checkAssetBytes} from './data-limits';
 import {encodeDeskFile,decodeDeskFile} from './desk-file';
 import {bytesDataUrl,dataBytes} from './binary-envelope';
@@ -228,7 +230,7 @@ ${sidebarMarkup}
     </aside>
   </main>
   <footer>${pagesMode?'':'<span id="desk-file-status" hidden></span>'}<span id="message" role="status" data-i18n="shell:ready"></span></footer>
-  <input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
+  <input id="file" type="file" accept="${imageTypes.join(',')}" hidden>
 `;
 translateUi(app);
 groupToolbar(app.querySelector<HTMLElement>('nav')!);
@@ -555,9 +557,12 @@ if(desktopMode){
  uiText($('#open-url span'),'desktop:openBrowser');
 }
 function notify(message: string, error = false) { $('#message').removeAttribute('data-i18n'); $('#message').textContent = message; $('#message').classList.toggle('error', error); }
+function applyHumanAction(action: () => void) {
+  if(floating?.blocked()&&!floatingActionDepth)throw Error(t('files:desktopSwitchBusy'));
+  action(); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count}));
+}
 function attempt(action: () => void) {
-  if(floating?.blocked()&&!floatingActionDepth){notify(t('files:desktopSwitchBusy'),true);return;}
-  try { action(); render(); notify(t('messages:revisionObjects',{revision:desk.revision,count:desk.summary().count})); }
+  try { applyHumanAction(action); }
   catch (error) { notify(uiErrorMessage(error), true); }
 }
 function execute(operations: Operation[], snap: 'desk' | 'exact' = 'exact') { if(floating?.blocked()&&!floatingActionDepth)throw Error(t('files:desktopSwitchBusy'));desk.execute({ actor: 'human', operations, snap }); }
@@ -1125,14 +1130,7 @@ $('#grid-snap').onclick = () => {
   if (!busy && !editor.isActive()) attempt(() => execute([{ kind: 'grid_update', patch: { enabled: !gridEnabled } }]));
 };
 function updatePinVisibilityButton() {
-  const button = $('#label-descriptions');
-  button.removeAttribute('aria-pressed');
-  const key = pinVisibility === 'all' ? 'toolbar:pinText.caption' : pinVisibility === 'pins' ? 'controls:pinsOnly' : 'controls:hidePins';
-  const name = t(key);
-  button.title = t('controls:pinsTitle', { name });
-  button.setAttribute('aria-label', button.title);
-  uiText(button.querySelector('.tool-caption')!, desktopMode ? key : `toolbar:compact.pinVisibility.${pinVisibility}`);
-  button.dataset.pinVisibility = pinVisibility;
+  setPinVisibilityLabel($('#label-descriptions'),pinVisibility,!desktopMode);
 }
 $('#label-descriptions').onclick = () => {
   pinVisibility = pinVisibility === 'all' ? 'pins' : pinVisibility === 'pins' ? 'hidden' : 'all';
@@ -1451,7 +1449,10 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => { if (event.code === 'Space') space = false; });
 
-async function addFiles(files: File[],at?:Point) {
+function addFiles(files: File[],at?:Point) {
+  return insertFiles(files,at).catch(error=>notify(uiErrorMessage(error),true));
+}
+async function insertFiles(files: File[],at?:Point,startIndex=0) {
   const target=sessions.active,epoch=sessionEpoch,generation=desk.documentGeneration,revision=desk.revision;
   const assertTarget=()=>{if(sessions.active!==target||sessionEpoch!==epoch||desk.documentGeneration!==generation||desk.revision!==revision)throw Error(t('messages:pasteChanged'));};
   pendingHumanTasks++;
@@ -1459,7 +1460,7 @@ async function addFiles(files: File[],at?:Point) {
   busy = true;
   try {
     for (const file of files) {
-      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'].includes(file.type)) throw new Error(t('messages:unsupportedImage'));
+      if (!imageTypes.includes(file.type)) throw new Error(t('messages:unsupportedImage'));
       if (file.size > MAX_ASSET_BYTES) throw new Error(t('messages:imageLimit'));
       const src = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error(t('messages:imageReadFailed'))); reader.readAsDataURL(file);
@@ -1467,16 +1468,17 @@ async function addFiles(files: File[],at?:Point) {
       const image = new Image(); image.src = src;
       await image.decode();assertTarget();
       const type=file.type==='image/svg+xml'?'svg':'image';
-      const size=newPartGridSize({type,...initialImageSize(image.naturalWidth,image.naturalHeight)},desk.settingsSnapshot().grid);
+      const grid=desk.settingsSnapshot().grid;
+      const size=newPartGridSize({type,...initialImageSize(image.naturalWidth,image.naturalHeight)},grid);
+      const offset=(startIndex+operations.length)*(grid.enabled?Math.max(24,snapInterval(grid)):24);
       operations.push({ kind: 'add', object: objectSchema.parse({
         id: `image-${randomUuid().slice(0, 8)}`, type: file.type === 'image/svg+xml' ? 'svg' : 'image', src,
-        ...size,...gridPosition(at?{x:at.x+operations.length*24,y:at.y+operations.length*24}:centeredPartPoint(camera,cameraSize(),size,operations.length*24)),text:file.name,
+        ...size,...gridPosition(at?{x:at.x+offset,y:at.y+offset}:centeredPartPoint(camera,cameraSize(),size,offset)),text:file.name,
       }) });
     }
     assertTarget();
-    if (operations.length) attempt(() => { execute(operations); desk.select(operations.map(op => op.kind === 'add' ? op.object.id : '')); });
-  } catch (error) { notify(uiErrorMessage(error), true); }
-  finally {pendingHumanTasks--;busy=false;}
+    if (operations.length) applyHumanAction(() => { execute(operations); desk.select(operations.map(op => op.kind === 'add' ? op.object.id : '')); });
+  } finally {pendingHumanTasks--;busy=false;}
 }
 function clipboardTextTarget(target: EventTarget | null) {
   return editor.isActive() || identityControls.isEditing() || colorControls.isOpen()
@@ -2004,7 +2006,8 @@ async function applyFloatingAction(action:PanelAction,panel:DesktopPanel){
  }
  if(action.kind==='files'){
   if(panel!=='tools')throw Error('Unexpected panel action');
-  const files=action.files.map(file=>new File([new Uint8Array(dataBytes(file.data)).buffer],file.name,{type:file.type}));await addFiles(files);return;
+  const files=action.files.map(file=>new File([new Uint8Array(dataBytes(file.data)).buffer],file.name,{type:file.type}));
+  await insertFiles(files,undefined,action.startIndex);return;
  }
  if(action.kind==='deskLink'){if(panel!=='tools')throw Error('Unexpected panel action');return placeDeskLink(action.path);}
  if(action.kind==='tool'){
