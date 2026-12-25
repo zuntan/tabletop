@@ -114,6 +114,46 @@ for(const lan of [true,false])test('file roundtrip, unsaved imports and inline d
      const roundtrip=await decodeDeskFile(await readFile(copy));
      assert.deepEqual(roundtrip.objects.map(o=>o.src===large.get(o.id).src),[true,true]);
      assert.deepEqual(await readdir(appDir),[]);
+   }else{
+     // Dispatch a human action between the real native commit and delivery
+     // of its result, without mocking file IO or relying on a timing delay.
+     const onCommit=(selector:string)=>app.js(`
+       const core=window.__TAURI__.core,selector=arguments[0];
+       window.__TAURI__.core={...core,async invoke(command,...args){
+         const result=await core.invoke(command,...args);
+         if(command==='desktop_file_io'&&args[0]?.operation?.action==='commit'){
+           window.__TAURI__.core=core;
+           document.querySelector(selector).click();
+         }
+         return result;
+       }};
+       return true;
+     `,[selector]);
+     const recent=():Promise<{path:string;name:string}[]>=>app.js("return window.__TAURI__.core.invoke('desktop_config').then(c=>c.recent)");
+     const rename=(name:string)=>call('desk_execute',{deskId:imported.deskId,operations:[{kind:'desk_rename',name}]});
+     const save=(path:string)=>call('desk_save',{deskId:imported.deskId,path});
+     const first=join(appDir,'first.tabletop'),second=join(appDir,'second.tabletop');
+     await rename('Saved A');
+     await onCommit('#desk-tab-new');
+     assert.equal((await save(first)).browserSavedState,'updated');
+     assert.equal(await status(),unsaved);
+     await app.click('#desk-tab-'+imported.sessionId);
+     assert.equal(await status(),first);
+     assert.equal(await dirty(),false);
+
+     await rename('Saved B');
+     await onCommit('#undo');
+     assert.equal((await save(second)).browserSavedState,'unchanged');
+     assert.equal(await dirty(),true);
+     assert.equal((await decodeDeskFile(await readFile(second))).settings.name,'Saved B');
+     const paths=[first,second];
+     // Both recent entries must use the original desk's name at save time.
+     assert.equal(await status(),second);
+     await until(async()=> (await recent()).some(e=>e.path===second));
+     const history=(await recent()).filter(e=>paths.includes(e.path)).map(e=>[e.path,e.name]);
+     assert.deepEqual(history,[[second,'Saved B'],[first,'Saved A']]);
+     await app.click('#save-desk');await until(async()=>!await dirty());
+     assert.equal((await decodeDeskFile(await readFile(second))).settings.name,'Saved A');
    }
    assert.deepEqual((await readdir(bridgeDir)).filter(f=>f.endsWith('.tmp')),[]);
  }finally{await client.close();await app.stop();}

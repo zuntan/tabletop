@@ -25,7 +25,7 @@ export type FileCommand =
 export interface FileHooks {
   create():Desk;
   show(desk:Desk):void;
-  saved():void;
+  saved(path:string,name:string):void;
   allowed(method:string):void;
   execute(target:DeskSession,request:Request):Promise<unknown>;
 }
@@ -130,10 +130,17 @@ export async function runFileCommand(op:FileCommand,sessions:DeskSessions,hooks:
       hooks.allowed('file_snapshot');
       const path=await reference(op);
       await check();
-      const count=desk.summary().count,bytes=await encodeDeskFile(desk);
+      const {count,name}=desk.summary(),previousPath=desk.filePath;
+      const bytes=await encodeDeskFile(desk);
       const {diskVersion,...saved}=await host({action:'save',path,overwrite:op.overwrite??false,bytes,sessionId});
-      const updated=desk.documentGeneration===generation&&desk.markSaved(revision);
-      if(updated){rememberDesktopFile(desk,saved.path,diskVersion);hooks.saved();}
+      // Native commit may finish after a tab switch or edit. Keep the save
+      // destination for this document, but never mark a newer revision clean.
+      let updated=false;
+      if(desk.documentGeneration===generation&&desk.filePath===previousPath){
+        rememberDesktopFile(desk,saved.path,diskVersion);
+        updated=desk.markSaved(revision);
+        hooks.saved(saved.path,name);
+      }
       return {...saved,sessionId,revision,count,formatVersion:1,filename:op.filename,browserSavedState:updated?'updated':'unchanged'};
     }
     case 'asset_import':return importImage(op,desk,apply);

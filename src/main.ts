@@ -1940,9 +1940,9 @@ async function installNativeMenus(ai:HTMLButtonElement){
    allowed:method=>thinkingMode.assertAllowed(method),
    create:()=>new Desk(newDeskSettings()),
    show:showDesktopTab,
-   saved(){
+   saved(path,name){
      deskTabs?.refresh();refreshFileStatus();
-     if(desk.filePath)deskFiles.record(desk.filePath);
+     deskFiles.history.record(path,name);
    },
  },desktopError);
  agents.refresh();bindPopup(ai,agents.items,desktopError);
