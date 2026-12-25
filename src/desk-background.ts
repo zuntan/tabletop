@@ -64,7 +64,8 @@ export function createDeskBackground(canvas: SVGSVGElement) {
     }
   }
   return {
-    update(background: Settings['background'], camera: { x: number; y: number; zoom: number }) {
+    move(transform: string) { pattern.setAttribute('patternTransform', transform); },
+    update(background: Settings['background']) {
       if (background.wallpaper !== previous) { draw(background.wallpaper); previous = background.wallpaper; }
       const gray = Math.round(background.underlayBrightness * 255).toString(16).padStart(2, '0');
       underlay.setAttribute('fill', '#' + gray.repeat(3));
@@ -72,7 +73,6 @@ export function createDeskBackground(canvas: SVGSVGElement) {
       base.setAttribute('fill', background.color ?? wallpaperColors[background.wallpaper]);
       base.dataset.wallpaper = background.wallpaper;
       texture.setAttribute('fill', background.wallpaper === 'none' || background.wallpaper === 'charcoal' ? 'none' : 'url(#desk-surface-pattern)');
-      pattern.setAttribute('patternTransform', `translate(${camera.x} ${camera.y}) scale(${camera.zoom})`);
       grid.setAttribute('visibility', (background.showGrid ?? background.wallpaper === 'none') ? 'visible' : 'hidden');
     },
   };

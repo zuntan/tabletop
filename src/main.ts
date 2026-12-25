@@ -272,6 +272,7 @@ if(desktopMode)installContextMenu(desktopError,(event,target)=>{
 const deskBackground = createDeskBackground(canvas);
 const originGuides=createOriginGuides(canvas,app.querySelector<HTMLElement>('#empty')!);
 const viewport = app.querySelector<SVGGElement>('#viewport')!;
+const dots = canvas.querySelector('#dots')!;
 const objectsLayer = app.querySelector<SVGGElement>('#objects')!;
 const overlays = app.querySelector<SVGGElement>('#overlays')!;
 const drawnNodes = new Map<string, SVGGElement>();
@@ -307,7 +308,7 @@ const wayfinderMarker=svg('g',{'pointer-events':'none','aria-hidden':'true','dat
 const objectAnimator = new ObjectMoveAnimator();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const wheelZoom = new WheelZoom(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
-const wheelPan = new WheelPan(()=>({...camera}),next=>{Object.assign(camera,next);cameraChanged();drawSelection(undefined,renderedScene,false);});
+const wheelPan = new WheelPan(()=>({...camera}),next=>{Object.assign(camera,next);cameraPanned();});
 // Chromium emits Ctrl+wheel for trackpad pinch without a physical Ctrl key.
 let physicalControl=false;
 for(const type of ['keydown','keyup'] as const)window.addEventListener(type,event=>{physicalControl=event.ctrlKey;},true);
@@ -507,7 +508,7 @@ const deskMenu = createDeskMenu($('header'), desk, patch => {
   attempt(() => execute([{ kind: 'background_update', patch }]));
 }, preview => {
   const background = desk.settingsSnapshot().background;
-  deskBackground.update({ ...background, ...preview }, camera);
+  deskBackground.update({ ...background, ...preview });
 }, () => {
   if (busy || gesture || editor.isActive()) { notify(t('messages:finishExperiment'), true); return; }
   void rasterPointedCard(desk, id => drawnNodes.get(id)).then(raster => openBhPreview(raster.dataUrl))
@@ -552,25 +553,40 @@ function world(event: MouseEvent) {
   const p = screen(event);
   return { x: (p.x - camera.x) / camera.zoom, y: (p.y - camera.y) / camera.zoom };
 }
+function positionCamera(background = desk.settingsSnapshot().background) {
+  const transform = `translate(${camera.x} ${camera.y}) scale(${camera.zoom})`;
+  originGuides.update(background,camera);
+  viewport.setAttribute('transform', transform);
+  dots.setAttribute('patternTransform', transform);
+  deskBackground.move(transform);
+  editor.reposition();
+  deskOverview.cameraChanged();
+}
+
+// At constant scale the whole scene, including selections and badges, moves as a unit.
+// Only controls outside the SVG and the floating tools' insertion point need updating.
+function cameraPanned() {
+  positionCamera();
+  const ids = desk.selected();
+  const single = ids.length === 1 ? renderedById.get(ids[0]) : undefined;
+  if (single?.type === 'label' || single?.type === 'wayfinder') updateNavigation(single, renderedScene);
+  floating?.refresh();
+}
+
 function cameraChanged() {
-  const settings = desk.settingsSnapshot();
-  deskBackground.update(settings.background, camera);
-  originGuides.update(settings.background,camera);
-  applyTitleBackground($('header'),settings.background.titleBackground);
-  viewport.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.zoom})`);
-  const grid = settings.grid, dots = app.querySelector('#dots')!;
+  const {background, grid} = desk.settingsSnapshot();
+  deskBackground.update(background);
+  applyTitleBackground($('header'),background.titleBackground);
   dots.setAttribute('width', String(grid.interval)); dots.setAttribute('height', String(grid.interval));
   dots.setAttribute('x', String(grid.origin.x - grid.interval / 2)); dots.setAttribute('y', String(grid.origin.y - grid.interval / 2));
   dots.querySelector('circle')!.setAttribute('cx', String(grid.interval / 2));
   dots.querySelector('circle')!.setAttribute('cy', String(grid.interval / 2));
-  const gridLines=settings.background.gridStyle==='lines',gridColor=settings.background.gridColor??'#cbd5e1';
+  const gridLines=background.gridStyle==='lines',gridColor=background.gridColor??'#cbd5e1';
   dots.querySelector('circle')!.setAttribute('fill',gridColor);dots.querySelector('circle')!.setAttribute('display',gridLines?'none':'inline');
-  const gridPath=dots.querySelector('path')!;gridPath.setAttribute('d',`M ${grid.interval/2} 0 V ${grid.interval} M 0 ${grid.interval/2} H ${grid.interval}`);gridPath.setAttribute('stroke',gridColor);gridPath.setAttribute('display',settings.background.gridStyle!=='dots'&&settings.background.gridStyle!==undefined?'inline':'none');
-  dots.setAttribute('patternTransform', `translate(${camera.x} ${camera.y}) scale(${camera.zoom})`);
+  const gridPath=dots.querySelector('path')!;gridPath.setAttribute('d',`M ${grid.interval/2} 0 V ${grid.interval} M 0 ${grid.interval/2} H ${grid.interval}`);gridPath.setAttribute('stroke',gridColor);gridPath.setAttribute('display',background.gridStyle!=='dots'&&background.gridStyle!==undefined?'inline':'none');
   $('#zoom-reset .tool-icon').textContent = zoomCaption(camera.zoom);
   refreshPinPresentation();
-  editor.reposition();
-  deskOverview.cameraChanged();
+  positionCamera(background);
 }
 function zoom(factor: number, center = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }) {
   wheelPan.stop();
@@ -710,6 +726,13 @@ function drawObjectRaw(object: DeskObject) {
   drawStickers(group, object, camera.zoom);
   objectsLayer.append(group);
 }
+function updateNavigation(single: DeskObject | undefined, scene: DeskObject[]) {
+  const travelling = navigation?.status === 'moving' || navigation?.status === 'waiting';
+  const pin = single?.type === 'label' && pinIsVisible(single) ? single : undefined;
+  const series = pin && pinSeriesMap.get(pin.seriesId!);
+  pinNavigation.update(editor.isActive() ? undefined : pin, pin && series ? pinNeighbours(scene,series,pin.id) : undefined, camera, travelling);
+  wayfinderNavigation.update(single?.type === 'wayfinder' ? single : undefined, scene, camera, travelling);
+}
 function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=true) {
   for (const object of refreshStamps ? scene ?? renderedScene : []) {
     const node = drawnNodes.get(object.id);
@@ -734,10 +757,7 @@ function drawSelection(preview?: DeskObject[], scene = preview, refreshStamps=tr
   uiText(operationHint,textSelection.isActive()?(textSelection.blocksWheel()?'shell:touchTextSelectionHint':'shell:textSelectionHint'):'shell:operationHint');
   overlays.replaceChildren();
   const selected = preview ?? desk.selected().map(id => scene?.find(object=>object.id===id) ?? desk.get(id));
-  const pin=selected.length===1&&selected[0].type==='label'&&pinIsVisible(selected[0])?selected[0]:undefined;
-  const series=pin&&pinSeriesMap.get(pin.seriesId!);
-  pinNavigation.update(editor.isActive()?undefined:pin,series?pinNeighbours(scene??renderedScene,series,pin!.id):undefined,camera,navigation?.status==='moving'||navigation?.status==='waiting');
-  wayfinderNavigation.update(selected.length===1&&selected[0].type==='wayfinder'?selected[0]:undefined,scene??renderedScene,camera,navigation?.status==='moving'||navigation?.status==='waiting');
+  updateNavigation(selected.length === 1 ? selected[0] : undefined, scene ?? renderedScene);
   drawClipMembershipGuides(overlays, scene ?? renderedScene, selected.map(object => object.id), camera.zoom, colors.selection);
   for (const object of desk.pointed().map(id => scene?.find(object => object.id === id) ?? desk.get(id)).filter(pinIsVisible))
     drawAiPointing(overlays, [connectorForView(object)], camera.zoom, pinDescriptionVisible(object), colors.pointing);
@@ -1277,8 +1297,7 @@ canvas.addEventListener('pointermove', event => {
   const p = world(event), delta = { x: p.x - gesture.start.x, y: p.y - gesture.start.y };
   if (gesture.mode !== 'pan' && gesture.mode !== 'marquee') { previewGesture(gesture, p); return; }
   if (gesture.mode === 'pan') {
-    const s = screen(event); camera.x = gesture.camera.x + s.x - gesture.screen.x; camera.y = gesture.camera.y + s.y - gesture.screen.y; cameraChanged();
-
+    const s = screen(event); camera.x = gesture.camera.x + s.x - gesture.screen.x; camera.y = gesture.camera.y + s.y - gesture.screen.y; cameraPanned();
   } else {
     drawSelection();
     const color = frameColors(desk.settingsSnapshot().background).selection;
@@ -1708,7 +1727,7 @@ function panFromOverview(center:{x:number;y:number},context:string){
   if(!Number.isFinite(center.x)||!Number.isFinite(center.y))throw Error('Invalid map position');
   const next=movedCamera(camera,cameraSize(),{center}).camera;
   cancelWayfinding('human');cameraAnimator.cancel('Map drag');objectAnimator.finish();wheelZoom.stop();wheelPan.stop();
-  Object.assign(camera,next);cameraChanged();
+  Object.assign(camera,next);cameraPanned();
 }
 const deskOverview=createDeskOverview($('#workspace'),canvas,$('#message'),camera,{context:overviewContext,canStart:()=>canSwitchDesk(),move:(center,context)=>{try{panFromOverview(center,context);}catch(error){notify(uiErrorMessage(error),true);}}});
 if(desktopMode)$('#message').after($('#desk-file-status'));
