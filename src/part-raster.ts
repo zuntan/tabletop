@@ -5,6 +5,7 @@ import {dataBytes} from './binary-envelope';
 import type { Desk, DeskObject } from './model';
 import { cutoutTitle } from './logical-cutout';
 import { markdownImageUnavailable } from './markdown-images';
+import { originalBitmapSource } from './scene-bitmaps';
 
 /** Experimental single-card capture. No screen capture, edits, or selection changes. */
 export async function rasterPointedCard(desk: Desk, node: (id: string) => SVGGElement | undefined, scale = 1) {
@@ -80,6 +81,10 @@ export async function cloneSvgForRaster<T extends SVGElement>(source:T):Promise<
   const originals = source.querySelectorAll('*'), copies = clone.querySelectorAll('*');
   originals.forEach((element, index) => {
     const copy = copies[index];
+    if (element instanceof SVGImageElement) {
+      const src = originalBitmapSource(element);
+      if (src) copy.setAttribute('href', src);
+    }
     if (element instanceof HTMLElement && copy instanceof HTMLElement) {
       const style = getComputedStyle(element);
       for (const key of style) copy.style.setProperty(key, style.getPropertyValue(key));

@@ -17,6 +17,7 @@ import {native} from './desktop-host';
 import {openDesktopExport} from './desktop-export';
 import {openDesktopMedia} from './desktop-media';
 import {configureMediaViewer} from './media-viewer';
+import { SceneBitmaps } from './scene-bitmaps';
 import {installDesktopLinks} from './desktop-links';
 import {toolMarkup,sidebarMarkup} from './editor-markup';
 import {createDesktopDocks} from './desktop-docks';
@@ -276,6 +277,7 @@ const dots = canvas.querySelector('#dots')!;
 const objectsLayer = app.querySelector<SVGGElement>('#objects')!;
 const overlays = app.querySelector<SVGGElement>('#overlays')!;
 const drawnNodes = new Map<string, SVGGElement>();
+let useBitmapUrls = false;
 let renderedScene: DeskObject[] = [];
 const pinSeriesMap = new Map<string, Series>();
 let renderedRounding = buildJunctionRounding([]);
@@ -715,7 +717,11 @@ function drawObjectRaw(object: DeskObject) {
     title.textContent = (object.text || object.deskPath || object.url || '').slice(0, Math.max(0, Math.floor((w - (object.deskPath?82:isUrlLink(object)?76:52)) / 8))); group.append(title);
     if (['image', 'svg', 'prop'].includes(object.type) && h > IMAGE_TITLE_HEIGHT) {
       // SVG stays in an image context, never inserted as executable markup.
-      group.append(svg('image', { y: IMAGE_TITLE_HEIGHT, width: w, height: h - IMAGE_TITLE_HEIGHT, href: object.doodle?doodleSource(object.doodle,w,Math.max(1,h-IMAGE_TITLE_HEIGHT)):object.src!, preserveAspectRatio: 'xMidYMid meet' }));
+      const image = svg('image', { y: IMAGE_TITLE_HEIGHT, width: w, height: h - IMAGE_TITLE_HEIGHT, preserveAspectRatio: 'xMidYMid meet' });
+      const src = object.doodle ? doodleSource(object.doodle,w,Math.max(1,h-IMAGE_TITLE_HEIGHT)) : object.src!;
+      if (useBitmapUrls && object.type === 'image') (sessions.active.bitmaps ??= new SceneBitmaps()).display(image, src);
+      else image.setAttribute('href', src);
+      group.append(image);
     }
     if (object.type === 'web' && h > 40) {
       const foreign = svg('foreignObject', { x: 0, y: 34, width: w, height: h - 34 });
@@ -863,6 +869,7 @@ function render(rebuild = true) {
     textSelection.exit();
     objectsLayer.replaceChildren(); drawnNodes.clear();
     const objects = desk.snapshot(); renderedScene = objects;
+    sessions.active.bitmaps?.retain(objects);
     renderedById.clear(); for (const object of objects) renderedById.set(object.id, object);
     renderedRounding = buildJunctionRounding(objects.map(connectorForView));
     desk.imageGeometry.observe(objects);
@@ -2002,7 +2009,10 @@ document.addEventListener(languageChangeEvent, () => { translateUi(app); updateP
 if(desktopMode)void startDesktopHost({
   context:()=>`${desk.sessionId}:${desk.documentGeneration}:${sessionEpoch}`,
   ready:platform=>{
-    if(platform==='linux') wheelZoom.onMotionChange = active => objectsLayer.toggleAttribute('data-wheel-zoom', active);
+    if(platform==='linux') {
+      wheelZoom.onMotionChange = active => objectsLayer.toggleAttribute('data-wheel-zoom', active);
+      useBitmapUrls = true;
+    }
     render(false);uiText($('#connection'),'files:desktopReady');
     document.addEventListener('desktop-config-error',e=>desktopError((e as CustomEvent).detail));
     if(desktopConfig?.warnings.length)desktopError(desktopConfig.warnings.join(' '));

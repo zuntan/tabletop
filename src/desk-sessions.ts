@@ -3,6 +3,7 @@ import {PartClipboard} from './part-clipboard';
 import type {Camera} from './camera-control';
 import type {TextSelectionSnapshot} from './text-selection';
 import type {PinVisibility} from './pin-series';
+import type {SceneBitmaps} from './scene-bitmaps';
 
 /** Owns live documents. Switching never serializes/replaces a document or its Undo stack. */
 export class DeskSession {
@@ -10,6 +11,7 @@ export class DeskSession {
   readonly clipboard=new PartClipboard();
   pinVisibility:PinVisibility='all';
   textSelection:TextSelectionSnapshot|undefined;
+  bitmaps?:SceneBitmaps;
   constructor(readonly desk:Desk){}
 }
 export class DeskSessions {
@@ -33,6 +35,7 @@ export class DeskSessions {
   activate(id:string){this.active=this.get(id);return this.active;}
   remove(id:string){
     const session=this.get(id);if(session===this.active)throw Error('Activate a different desk before closing this session');
+    session.bitmaps?.retain([]);
     this.entries.delete(id);
   }
 }
