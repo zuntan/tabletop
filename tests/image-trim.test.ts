@@ -27,6 +27,8 @@ test('display scale uses the contained original image, preserves one-pixel crops
 test('trim target and replacement policy reject cutout history and protect filed/locked images',()=>{
  const image=objectSchema.parse({id:'a',type:'image',src});
  assert.ok(trimTarget(image));assert.equal(trimTarget({...image,type:'svg'}),false);
+ assert.equal(trimTarget({...image,height:34}),false);
+ assert.equal(trimTarget({...image,height:35}),true);
  for(const enabled of [true,false])assert.equal(trimTarget({...image,cutout:{enabled,path:'M0 0H1V1H0Z',source:{x:0,y:0,width:1,height:1},layout:{width:180,height:66}}}),false);
  assert.equal(trimCanReplace({...image,locked:true},[]),false);
  const file=objectSchema.parse({id:'file',type:'file',fileMembers:['a']});assert.equal(trimCanReplace(image,[file,image]),false);

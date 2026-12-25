@@ -1403,9 +1403,13 @@ function finishKeyboardEdit(){
   try{
     const operations=current.edit.operations();
     if(operations.length)desk.commitGeometry({actor:'human',snap:'exact',expectedRevision:current.revision,operations});
-    // Geometry changes do not alter the object list, tools, paint or selection.
     // Preserve unrelated DOM/media instead of rebuilding the entire desk on release.
     drawMoveFrame(desk.snapshot(),true);
+    // A height change can expose or hide the entire image below its title.
+    if(operations.some(op=>op.kind==='update'&&op.patch.height!==undefined)){
+      desk.imageGeometry.observe(renderedScene,undefined,sessions.active.bitmaps);
+      imageTrim?.update();
+    }
     deskOverview.setObjects(renderedScene.filter(pinIsVisible));
     $('#revision').textContent=`rev. ${desk.revision}`;
     $<HTMLButtonElement>('#undo').disabled=!desk.summary().canUndo;

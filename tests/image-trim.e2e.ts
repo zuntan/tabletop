@@ -103,3 +103,33 @@ test('English dark editor keeps the animation default frame for both preview and
   const pixel=await page.locator('#image-trim-surface').evaluate(el=>{const c=el as HTMLCanvasElement;return [...c.getContext('2d')!.getImageData(c.width/2,c.height/2,1,1).data];});assert.deepEqual(pixel,[255,0,0,255]);await page.locator('#image-trim-apply').click();await page.locator('#image-trim-editor').waitFor({state:'detached'});const copy=(await call('desk_state')).objects.find((o:any)=>o.id!=='a');assert.deepEqual(await pixels(page,copy.src),{width:2,height:2,first:[255,0,0,255]});assert.deepEqual(errors,[]);
  }finally{await close();}
 });
+
+test('keyboard resizing across the image header refreshes trim and natural dimensions', {timeout:30_000},async()=>{
+ const {page,call,close,errors}=await openTestDesk('image-trim-keyboard');
+ try{
+  const src=await fixture(page);
+  await call('desk_execute',{operations:[34,35].map((height,i)=>({kind:'add',object:{
+   id:'photo'+i,type:'image',src,width:200,height,x:240*i,y:100,
+  }}))});
+  const trim=page.locator('#image-trim');
+  const info=async()=> (await call('desk_get',{id:'photo0'})).imageGeometry;
+  await call('desk_select',{ids:['photo1']});
+  assert.equal(await trim.isEnabled(),true);
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  const afterShrink=await trim.isEnabled();
+  assert.equal(await page.locator('[data-id="photo1"] image').count(),0);
+
+  await call('desk_select',{ids:['photo0']});
+  assert.equal(await trim.isEnabled(),false);
+  assert.equal((await info()).status,'not-displayed');
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  assert.equal(await page.locator('[data-id="photo0"] image').count(),1);
+  const afterGrow=await trim.isEnabled();
+  let geometry=await info();
+  for(let i=0;i<50&&geometry.status==='loading';i++){await page.waitForTimeout(40);geometry=await info();}
+  assert.deepEqual({afterShrink,afterGrow,status:geometry.status},{afterShrink:false,afterGrow:true,status:'ready'});
+  assert.deepEqual(geometry.natural,{width:800,height:600});
+  await open(page);await page.keyboard.press('Escape');
+  assert.deepEqual(errors,[]);
+ }finally{await close();}
+});

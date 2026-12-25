@@ -3,7 +3,7 @@ import {fileFor} from './clear-files';
 import {IMAGE_TITLE_HEIGHT} from './image-geometry';
 export type PixelRect={x:number;y:number;width:number;height:number};
 export type PixelSize={width:number;height:number};
-export const trimTarget=(o:DeskObject)=>o.type==='image'&&!!o.src&&!o.cutout;
+export const trimTarget=(o:DeskObject)=>o.type==='image'&&!!o.src&&!o.cutout&&o.height>IMAGE_TITLE_HEIGHT;
 export const trimCanReplace=(o:DeskObject,scene:DeskObject[])=>trimTarget(o)&&!o.locked&&!fileFor(scene,o.id);
 export function trimSelection(a:{x:number;y:number},b:{x:number;y:number},size:PixelSize,square=false):PixelRect|null{
  const clamp=(v:number,max:number)=>Math.max(0,Math.min(max,Math.round(v)));
