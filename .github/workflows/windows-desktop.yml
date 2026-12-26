@@ -1,0 +1,54 @@
+name: Windows desktop build
+on:
+  workflow_dispatch:
+  # GitHub enables manual dispatch only after the workflow reaches the default branch.
+  push:
+    branches: [feature/v0.6.0]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[windows-build]')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+      TARGET: x86_64-pc-windows-msvc
+      OUT: tmp/tabletop-windows
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build:desktop
+      - name: Build the GUI and MCP executable
+        run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml --target $env:TARGET --bin tabletop
+      - name: Run native tests
+        run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --target $env:TARGET --bin tabletop
+      - name: Check the executable and prepare the Windows folder
+        id: package
+        run: node --import tsx scripts/package-windows.ts "$env:CARGO_TARGET_DIR/$env:TARGET/release/tabletop.exe" "$env:OUT"
+      - name: Check the Windows icon and file version
+        run: |
+          $exe = Get-Item "$env:OUT/tabletop.exe"
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($exe.VersionInfo.ProductVersion -ne $version) { throw "Unexpected Windows product version: $($exe.VersionInfo.ProductVersion)" }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe.FullName)
+          if ($null -eq $icon) { throw "Missing Windows icon" }
+          $icon.Dispose()
+      - name: Test the packaged executable over MCP stdio
+        run: |
+          $env:TABLETOP_DESKTOP_BINARY = "$env:OUT/tabletop.exe"
+          node --import tsx --test --test-isolation=none --test-name-pattern="Rust desktop" tests/desktop-mcp.e2e.ts
+      - name: Upload the Windows test ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          retention-days: 14
